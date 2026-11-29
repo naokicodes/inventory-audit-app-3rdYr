@@ -250,6 +250,7 @@ PASS/FAIL lines; builders read the rules digest. No app code. Naoki's lane, any 
 session-status.md -> "Step token-diet".
 
 ### Step roles-guard - no admin lockout; admin and read-only as base roles only  [blocked: sign-the-cookie (order)]
+**CLOSED 2026-11-30, PR #100 (`640260d`).**
 Touches: server/db/permissions.js, server/db/permissions.test.js, server/routes/roles.js, server/routes/roles.test.js, server/index.js, scripts/import-settings.js, server/db/importSettings.test.js, public/roles.html
 ADR-099 (Fable U-17 = PERM-10, PERM-09 = C-14, PERM-14): the built-in admin role and your own base
 role cannot be switched off or lose admin, nor your own base role changed; admin and read-only only

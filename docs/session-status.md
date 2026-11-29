@@ -6266,6 +6266,7 @@ Not in scope: changing the build's model; turning claude-in-chrome off; `/usage`
 the 55k start (after `/context`, if Naoki runs it).
 
 ## Step roles-guard - no admin lockout; admin and read-only as base roles only; look-alike names (A0, Fable)
+**CLOSED 2026-11-30, PR #100 (`640260d`).**
 
 Decided 2026-11-17 (ADR-099; Fable U-17 = PERM-10, PERM-09 = C-14, PERM-14) and 2026-11-22 (Naoki:
 an admin cannot switch off or demote the role they use, nor change their own base role; old extra
