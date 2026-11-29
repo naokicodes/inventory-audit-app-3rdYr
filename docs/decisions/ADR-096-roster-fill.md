@@ -1,7 +1,7 @@
 # ADR-096 Roster: shift rows, day offs first, and Fill
 
-- Status: Accepted 2026-11-16; superseded in part by ADR-107 (any number of placements a day) and
-  ADR-129 (the views at every width; the print paper)
+- Status: Accepted 2026-11-16; superseded in part by ADR-107 (any number of placements a day),
+  ADR-129 (the views at every width; the print paper) and ADR-131 (Fill's covers and row choice)
 - Decided by: Naoki
 - Supersedes: ADR-013 in part (a new week as a full copy of last week; one placement per person per day)
 

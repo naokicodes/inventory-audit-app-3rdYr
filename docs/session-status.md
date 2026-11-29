@@ -132,9 +132,34 @@ the runner reads the last count line in each file.
 **Decision records - from 2026-10-20 (ADR-001).** New and harvested decisions live in
 `docs/decisions/` (one file each, with the why); retired handoffs live in
 `docs/archive/handoffs/` (history, not current). Recorded so far: ADR-001
-to ADR-130; the index, and a map from handoff item numbers to records, is in
+to ADR-131; the index, and a map from handoff item numbers to records, is in
 `docs/decisions/README.md`. If an entry here and an ADR
 disagree, that is a bug: ask Naoki and fix both the same day.
+
+### 2026-11-30 architect, late (issue #103: save-safety-i's three questions) - answered
+
+- PR #102 (save-safety-i, `a3527fa`; 908 tests) parked on issue #103. Answers (Naoki: "rec"): (a) a
+  conversion's two amounts stay positive, as built - the negative is the one the route writes; (b)
+  the count Saves check only the rows they will write, so an old number nobody typed never blocks a
+  Save - PR #102 builds it; (c) the too-large message names the item, as built. See the step's
+  2026-11-30 block.
+
+### 2026-11-30 architect, late (Fill's dry run) - decided (recorded: ADR-131)
+
+- **Fill's dry run** on the supervisor's Nov 16-22 sheet (the newest week with the kitchen's shift
+  rows; 172 person-days; his day offs, a leave, a day at Likod and a part day kept as he set them;
+  the architect's private script and report): as specced, the right station 94% and the right row
+  49% (67% with the Sunday before taken as this week's). Four rule gaps, fixed in the script and
+  recorded in ADR-131: covers in the supervisor's order; a cover taking over the off person's "also
+  works"; one make-room move; "can do both" (the head chef and the cold-station head chef's
+  opener-closer). With them, the right station 97%; the rest are gaps in the sheet (a person in no
+  cell, or closing and in the day-off list), which Naoki takes as human mistakes and one record per
+  person per day prevents.
+- **Rows (Naoki):** his opener, mid and closer turns depend on last week, yesterday and the day offs.
+  Fill now tries last week's same-weekday row first; better rules wait for more data, which Fill's
+  entries and his hand edits already keep (filled, activity_log).
+- **To ask the supervisor:** the scullery's minimums. On Monday one cover worked both; on Tuesday
+  and Thursday a row stayed empty. "Can do both" is set only for the head chef pair until he says.
 
 ### 2026-11-30 architect, later (A18: the roster pages; roles-guard merged) - decided (recorded: ADR-130)
 
@@ -3972,6 +3997,19 @@ above.
 - Tests add: also works at a station with no rows is stored; also_shift_id at another station
   refused; the import lists a changed main station without writing it.
 
+**Decisions 2026-11-30 (ADR-131, Fill's dry run; Naoki).** These add to the blocks above.
+- staff_stations gains cover_order INTEGER (on SUB rows: the station's covers in the supervisor's
+  order, 1 first) and both INTEGER NOT NULL DEFAULT 0 (on SUB rows: this cover can also work the
+  station on top of their own, as the head chef pair's "opener-closer"). Both go in the CREATE TABLE
+  (the table is new in this step).
+- The Staff page: under each station, its covers in order with up and down buttons, and a "Can do
+  both" tick per cover.
+- Import: a new SUB row's cover_order follows the Staff tab's row order, after the station's
+  existing covers; a new column covers_both lists the sub-stations (site:station) this person can do
+  both. For an existing person, both are compared and reported, never written (C-15).
+- Tests add: cover_order stored and reordered; both only on a SUB row; the import's order and
+  covers_both.
+
 ## Step roster-week - the weekly roster: placements, rest days, copy last week (A6)
 **Hold lifted 2026-11-16 (ADR-096):** see the decision block at the end of this step.
 
@@ -4319,6 +4357,23 @@ text above.
   (his day offs and leave kept; the rest placed by the rules; compared cell by cell). Its rule fixes
   land here as a dated block first.
 - Click-through adds (390px): the four steps, Fill, and a short row opening its day.
+
+**Decisions 2026-11-30 (ADR-131, Fill's dry run; Naoki).** These override steps 2 and 5 above where
+they differ.
+- **Row choice (step 2):** first the row the person had on the same weekday last week, when it
+  still exists and the rest rule allows; then yesterday's kind, as above; then the existing order.
+- **Covers (step 5):** candidates in the station's cover_order, then by name. Each in turn moves
+  when their row is above its minimum, or when the off person's "also works" they take over is that
+  same row (it gets its count back). Otherwise one make-room move: another Fill-placed person of the
+  cover's own station, from a row above its minimum, takes the cover's row (rest rule kept), then
+  the cover moves. Otherwise the next candidate.
+- **Both (step 5b):** a row still short takes, as an extra placement, the first cover marked "both"
+  for that station, who keeps their own row (covering set; "opener-closer").
+- Tests add (made-up names): covers taken in cover_order; a cover on a row at its minimum moves when
+  they take over the off person's also works on that row; a make-room move, then the cover; a
+  "both" cover gets a second placement and keeps their own; last week's same-weekday row first.
+- The dry run (2026-11-30): on the supervisor's Nov 16-22 sheet, the right station 94% as specced
+  and 97% with these rules; the right row 49% to 71%. Rerun it when more weeks exist.
 
 ## Step tonight-picks - tonight's kitchen counter and other picks, with reassignment (A6)
 
@@ -6552,6 +6607,19 @@ server/routes/stockReceipts.js, server/routes/stockReceipts.test.js, server/rout
 server/routes/allocations.test.js.
 
 Not in scope: the parent's; rules 6 to 9 and the pages (save-safety-ii).
+
+**Decisions 2026-11-30 (issue #103 answered; Naoki).** PR #102 builds (b); (a) and (c) stand as built.
+- (a) A conversion takes two positive amounts, as built: the negative is the one the route writes
+  itself, and the caller never sends one (rule 4's "and /allocations/conversion" was a mistake). A
+  conversion is undone by converting back.
+- (b) The count Saves check only the rows they will write: a row marked touched, or one with no
+  saved count yet (saveCount writes nothing else). An untouched row with a saved count is neither
+  checked nor written, so an old number the person did not type never blocks their Save. Prepped is
+  checked only on touched rows, the only ones it writes.
+- (c) The too-large message names the item and the field, as built: "<item>: the count is too large
+  - check it. Nothing was saved."
+- Tests add: an untouched row carrying a saved -3 neither blocks the Save nor is written; the same
+  row touched with -3 is refused, naming it.
 
 ## Step save-safety-ii - bad dates, doubled fields and ids refused; plain errors; the pages say what happened (A0, Fable; split 2026-11-30)
 

@@ -138,7 +138,7 @@ flight. (ADR-001 explains the split.)
 | ADR-093 | No browser pop-ups | Accepted 2026-11-15 |
 | ADR-094 | FC's sales follow its landing sheet | Accepted 2026-11-15 |
 | ADR-095 | Roles page: switch wording, removing extra roles, the copy default | Accepted 2026-11-15 |
-| ADR-096 | Roster: shift rows, day offs first, and Fill | Accepted 2026-11-16; superseded in part by ADR-107 (any number of placements a day) and ADR-129 (the views at every width; the print paper) |
+| ADR-096 | Roster: shift rows, day offs first, and Fill | Accepted 2026-11-16; superseded in part by ADR-107 (any number of placements a day), ADR-129 (the views at every width; the print paper) and ADR-131 (Fill's covers and row choice) |
 | ADR-097 | The app runs without a coder | Accepted 2026-11-16 |
 | ADR-098 | Sign the cookie now; one shared password for admin accounts | Accepted 2026-11-17 |
 | ADR-099 | Admin and management are base roles only | Accepted 2026-11-17 |
@@ -173,6 +173,7 @@ flight. (ADR-001 explains the split.)
 | ADR-128 | The four guiding colors are the Look section's | Accepted 2026-11-30 |
 | ADR-129 | The roster for the supervisors: three views, a People tab, printing, changes as they are | Accepted 2026-11-30; its pages detailed by ADR-130 |
 | ADR-130 | The roster pages, made staff-friendly | Accepted 2026-11-30 |
+| ADR-131 | Fill's cover rules, from a dry run on a real week | Accepted 2026-11-30 |
 
 **Reversal pairs (A14a, recorded 2026-11-12).** ADR-048 to ADR-059 record swings decided before
 these records existed, in pairs: each older record is marked superseded by the one after it, and

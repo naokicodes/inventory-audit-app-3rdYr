@@ -172,6 +172,8 @@ is. Read the step's own section in `session-status.md` before starting.
 > gain ADR-130's blocks (the staff-friendly pass); roster-words is planned. site-picker also fixes
 > site access for old admin extra roles (its Touches add siteAccess.js). A dry run of Fill on the
 > supervisor's real weeks comes before the roster steps build.
+> **2026-11-30 (late):** the dry run is done (ADR-131): roster-staff keeps each station's covers in
+> order with "can do both"; roster-fill's covers and row choice gain a block. No new step.
 
 #### Fable fixes (2026-11-17)
 
@@ -275,6 +277,8 @@ Touches: server/validate.js, server/validate.test.js, server/db/activityLog.js, 
 save-safety's rules 1 to 5 (split 2026-11-30): one validator; a Save is all or nothing and names a
 bad row; BEGIN IMMEDIATE and nested transactions; allocations keep negatives. Server only, no
 click-through. Full spec: session-status.md -> "Step save-safety-i" (and "Step save-safety").
+**2026-11-30:** issue #103 answered (the spec's 2026-11-30 block): PR #102 builds (b) - only the rows a
+Save writes are checked - then `/naoki-qs 102` merges it.
 
 ### Step save-safety-ii - bad dates, doubled fields and ids refused; plain errors  [blocked: save-safety-i (order)]
 Touches: server/middleware/requireSiteAccess.js, server/middleware/requireSiteAccess.test.js, server/middleware/errors.js, server/middleware/errors.test.js, server/index.js, public/daily-audit.html, public/commissary.html, public/stock-receipts.html, public/commissary-shipments.html, public/allocations.html
