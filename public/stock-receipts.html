@@ -49,7 +49,7 @@
     <label id="new-restaurant-label">Restaurant <select id="new-restaurant"></select></label>
     <label id="new-meat-label">Meat <select id="new-meat"></select></label>
     <label id="new-commissary-meat-label" style="display:none;">Commissary Meat <select id="new-commissary-meat"></select></label>
-    <label>Quantity <input type="number" step="0.01" min="0" inputmode="decimal" id="new-qty" placeholder="0"></label>
+    <label>Quantity <input type="text" inputmode="decimal" id="new-qty" placeholder="0"></label>
     <label>Source
       <select id="new-source">
         <option value="DIRECT">Direct</option>
@@ -324,7 +324,7 @@
 
       tr.classList.add('editing');
       tr.querySelector('.cell-date').innerHTML = `<input type="date" class="edit-date" value="${row.business_date}">`;
-      tr.querySelector('.cell-qty').innerHTML = `<input type="number" step="0.01" min="0" inputmode="decimal" class="edit-qty" value="${row.quantity}">`;
+      tr.querySelector('.cell-qty').innerHTML = `<input type="text" inputmode="decimal" class="edit-qty" value="${row.quantity}">`;
       tr.querySelector('.cell-source').innerHTML = `
         <select class="edit-source">
           <option value="DIRECT" ${row.source === 'DIRECT' ? 'selected' : ''}>Direct</option>

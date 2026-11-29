@@ -405,7 +405,7 @@ router.patch('/commissary/opening-stock', (req, res) => {
 // commissary meat vs. portion-units of a named output) make a strict
 // equality check not generally meaningful. Purely informational if a
 // caller wants to compute it; not computed or returned here.
-router.post('/commissary/shipments', (req, res) => {
+router.post('/commissary/shipments', (req, res, next) => {
   const { commissary_meat_id, restaurant_id, business_date, total_quantity, notes, actor, lines } = req.body;
 
   if (!commissary_meat_id || !restaurant_id || !business_date
@@ -487,7 +487,7 @@ router.post('/commissary/shipments', (req, res) => {
 
     res.json({ ok: true, id: shipmentId, ...getShipmentWithLines(shipmentId) });
   } catch (err) {
-    res.status(500).json({ error: 'Failed to save shipment: ' + err.message });
+    next(err);
   }
 });
 
@@ -542,7 +542,7 @@ router.get('/commissary/shipment-presets', (req, res) => {
 // restaurant, every line's meat belongs to that restaurant and is
 // active) so a preset can never point at something the shipment form
 // itself wouldn't allow.
-router.post('/commissary/shipment-presets', requireAdmin, (req, res) => {
+router.post('/commissary/shipment-presets', requireAdmin, (req, res, next) => {
   const { commissary_meat_id, restaurant_id, name, lines } = req.body;
 
   if (!commissary_meat_id || !restaurant_id || !name) {
@@ -591,7 +591,7 @@ router.post('/commissary/shipment-presets', requireAdmin, (req, res) => {
 
     res.json({ ok: true, id: presetId, ...getPresetWithLines(presetId) });
   } catch (err) {
-    res.status(500).json({ error: 'Failed to save preset: ' + err.message });
+    next(err);
   }
 });
 
@@ -605,7 +605,7 @@ router.post('/commissary/shipment-presets', requireAdmin, (req, res) => {
 // version against, and this is settings data, not an audited log.
 // Omitting `lines` leaves the existing lines untouched (e.g. a
 // deactivate-only call).
-router.put('/commissary/shipment-presets/:id', requireAdmin, (req, res) => {
+router.put('/commissary/shipment-presets/:id', requireAdmin, (req, res, next) => {
   const id = Number(req.params.id);
   const { name, active, lines } = req.body;
 
@@ -648,7 +648,7 @@ router.put('/commissary/shipment-presets/:id', requireAdmin, (req, res) => {
 
     res.json({ ok: true, ...getPresetWithLines(id) });
   } catch (err) {
-    res.status(500).json({ error: 'Failed to update preset: ' + err.message });
+    next(err);
   }
 });
 
@@ -858,7 +858,7 @@ function validateYieldOutputAndInputQty(sourceMeat, outputCommissaryMeatId, inpu
 // output_commissary_meat_id/input_quantity are both optional and default to
 // NULL, preserving prior behavior exactly - see validateYieldOutputAndInputQty
 // above for their rules. miscut_weight is optional and defaults to 0 (24d-i).
-router.post('/commissary/yield-log', (req, res) => {
+router.post('/commissary/yield-log', (req, res, next) => {
   const { commissary_meat_id, business_date, raw_weight_in, backed_weight_out, output_commissary_meat_id, input_quantity, miscut_weight, notes, actor } = req.body;
 
   if (!commissary_meat_id || !business_date || raw_weight_in === undefined || raw_weight_in === null || raw_weight_in === ''
@@ -912,7 +912,7 @@ router.post('/commissary/yield-log', (req, res) => {
 
     res.json({ ok: true, id });
   } catch (err) {
-    res.status(500).json({ error: 'Failed to save yield event: ' + err.message });
+    next(err);
   }
 });
 
@@ -929,7 +929,7 @@ router.post('/commissary/yield-log', (req, res) => {
 // explicit `null` (or `''`) CLEARS it to NULL. miscut_weight is NOT NULL
 // (0 = no miscut), so it follows the weight fields' pattern instead:
 // undefined/null/'' all keep the current value.
-router.patch('/commissary/yield-log/:id', (req, res) => {
+router.patch('/commissary/yield-log/:id', (req, res, next) => {
   const id = Number(req.params.id);
   const { raw_weight_in, backed_weight_out, business_date, output_commissary_meat_id, input_quantity, miscut_weight, notes, actor } = req.body;
 
@@ -986,14 +986,14 @@ router.patch('/commissary/yield-log/:id', (req, res) => {
 
     res.json({ ok: true, id });
   } catch (err) {
-    res.status(500).json({ error: 'Failed to update yield event: ' + err.message });
+    next(err);
   }
 });
 
 // DELETE /api/commissary/yield-log/:id
 // Soft delete only - sets deleted_at, never a hard DELETE. Body may
 // include { actor } for the activity log.
-router.delete('/commissary/yield-log/:id', (req, res) => {
+router.delete('/commissary/yield-log/:id', (req, res, next) => {
   const id = Number(req.params.id);
   const { actor } = req.body || {};
 
@@ -1018,7 +1018,7 @@ router.delete('/commissary/yield-log/:id', (req, res) => {
 
     res.json({ ok: true, id });
   } catch (err) {
-    res.status(500).json({ error: 'Failed to delete yield event: ' + err.message });
+    next(err);
   }
 });
 
@@ -1103,7 +1103,7 @@ router.get('/commissary/adjustments/destinations', (req, res) => {
 // POST /api/commissary/adjustments
 // Body: { commissary_meat_id, business_date, kind, quantity, destination_commissary_meat_id, notes, actor }
 // quantity is in the source meat's own unit - never converted here.
-router.post('/commissary/adjustments', (req, res) => {
+router.post('/commissary/adjustments', (req, res, next) => {
   const { commissary_meat_id, business_date, kind, quantity, destination_commissary_meat_id, notes, actor } = req.body;
 
   if (!commissary_meat_id || !business_date || !kind
@@ -1148,7 +1148,7 @@ router.post('/commissary/adjustments', (req, res) => {
 
     res.json({ ok: true, id: result.lastInsertRowid });
   } catch (err) {
-    res.status(500).json({ error: 'Failed to save adjustment: ' + err.message });
+    next(err);
   }
 });
 
@@ -1156,7 +1156,7 @@ router.post('/commissary/adjustments', (req, res) => {
 // Body: { business_date?, kind?, quantity?, destination_commissary_meat_id?, notes?, actor }
 // commissary_meat_id (the source) is not editable here - a different source
 // is a different adjustment, same reasoning yield-log's PATCH already uses.
-router.patch('/commissary/adjustments/:id', (req, res) => {
+router.patch('/commissary/adjustments/:id', (req, res, next) => {
   const id = Number(req.params.id);
   const { business_date, kind, quantity, destination_commissary_meat_id, notes } = req.body;
 
@@ -1208,14 +1208,14 @@ router.patch('/commissary/adjustments/:id', (req, res) => {
 
     res.json({ ok: true, id });
   } catch (err) {
-    res.status(500).json({ error: 'Failed to update adjustment: ' + err.message });
+    next(err);
   }
 });
 
 // DELETE /api/commissary/adjustments/:id
 // Soft delete only - sets deleted_at, never a hard DELETE. Body may include
 // { actor } but it's unused (no activity_log entry - see module note above).
-router.delete('/commissary/adjustments/:id', (req, res) => {
+router.delete('/commissary/adjustments/:id', (req, res, next) => {
   const id = Number(req.params.id);
 
   const existing = getAdjustmentRow(id);
@@ -1227,7 +1227,7 @@ router.delete('/commissary/adjustments/:id', (req, res) => {
     db.prepare(`UPDATE commissary_adjustments SET deleted_at = datetime('now') WHERE id = ?`).run(id);
     res.json({ ok: true, id });
   } catch (err) {
-    res.status(500).json({ error: 'Failed to delete adjustment: ' + err.message });
+    next(err);
   }
 });
 
