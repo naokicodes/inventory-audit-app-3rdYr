@@ -9,8 +9,15 @@ const { withTransaction, logActivity } = require('../db/activityLog.js');
 const { isIsoDate, isBlocked, getMonthOpeningStatus, recordRecount, copyAll } = require('../engines/monthOpening.js');
 const { listSiteCodes } = require('../db/siteAccess.js');
 const { isBlind, canOrderRecount, blindView, saveCount, createRecountOrders, cancelRecountOrder, countHistory } = require('../engines/blindCount.js');
+const { isBlank, firstBadCount } = require('../validate.js');
 
 const router = express.Router();
+
+// Step save-safety-i: names for a refused row's message.
+const nameIn = (table, fallback) => id => ((typeof id === 'number' || typeof id === 'string')
+  && db.prepare(`SELECT name FROM ${table} WHERE id = ?`).get(id)?.name) || `${fallback} ${id}`;
+const meatName = nameIn('meats', 'Meat');
+const dishName = nameIn('dishes', 'Dish');
 
 // Step blind-count: the restaurant's code, the siteCode isBlind takes.
 function siteCodeOf(restaurantId) {
@@ -179,24 +186,37 @@ router.post('/daily-audit', (req, res) => {
     ON CONFLICT(restaurant_id, meat_id, business_date) DO UPDATE SET quantity = excluded.quantity, notes = excluded.notes, created_by = excluded.created_by, created_by_user_id = excluded.created_by_user_id
   `);
 
-  let saved = 0;
-  const refused = [];
-  for (const row of rows) {
-    if (row.ending_actual !== null && row.ending_actual !== undefined && row.ending_actual !== '') {
-      if (isBlocked(db, 'restaurant', restaurant_id, row.meat_id, business_date)) {
-        refused.push(row.meat_id);
-        continue;
+  // Step save-safety-i (rule 2): every row is checked first; one bad number
+  // refuses the whole Save, naming the meat, and nothing is written. Only
+  // the rows saveCount will write are checked (decision (b), issue #103):
+  // touched, or no saved count yet.
+  const hasEnding = db.prepare(`SELECT 1 FROM ending_actual WHERE restaurant_id = ? AND meat_id = ? AND business_date = ?`);
+  const writesEnding = row => row.touched === true || !hasEnding.get(Number(restaurant_id), Number(row.meat_id), business_date);
+  const bad = firstBadCount(rows, 'meat_id', [['ending_actual', 'the count', writesEnding]], meatName);
+  if (bad) return res.status(400).json(bad);
+
+  // Then the whole Save is one transaction (saveCount's own nests inside).
+  const { saved, refused } = withTransaction(db, () => {
+    let saved = 0;
+    const refused = [];
+    for (const row of rows) {
+      if (!isBlank(row.ending_actual)) {
+        if (isBlocked(db, 'restaurant', restaurant_id, row.meat_id, business_date)) {
+          refused.push(row.meat_id);
+          continue;
+        }
+        // Step blind-count: the upsert and its count_entries row together.
+        // Step stale-saves: `saved` counts only the rows saveCount wrote.
+        const quantity = Number(row.ending_actual);
+        const wrote = saveCount(db, {
+          restaurantId: Number(restaurant_id), date: business_date, kind: 'MEAT', itemId: Number(row.meat_id),
+          quantity, remark: row.remarks || null, touched: row.touched === true, user: req.user
+        }, remark => upsertEndingActual.run(restaurant_id, row.meat_id, business_date, quantity, remark, req.user?.name ?? null, req.user?.id ?? null));
+        if (wrote) saved++;
       }
-      // Step blind-count: the upsert and its count_entries row together.
-      // Step stale-saves: `saved` counts only the rows saveCount wrote.
-      const quantity = Number(row.ending_actual);
-      const wrote = saveCount(db, {
-        restaurantId: Number(restaurant_id), date: business_date, kind: 'MEAT', itemId: Number(row.meat_id),
-        quantity, remark: row.remarks || null, touched: row.touched === true, user: req.user
-      }, remark => upsertEndingActual.run(restaurant_id, row.meat_id, business_date, quantity, remark, req.user?.name ?? null, req.user?.id ?? null));
-      if (wrote) saved++;
     }
-  }
+    return { saved, refused };
+  });
 
   res.json({ ok: true, saved, refused });
 });
@@ -300,56 +320,70 @@ router.post('/daily-audit/portions', (req, res) => {
     ON CONFLICT(restaurant_id, dish_id, business_date) DO UPDATE SET portions_counted = excluded.portions_counted, created_by = excluded.created_by, created_by_user_id = excluded.created_by_user_id
   `);
 
-  let saved = 0;
-  for (const row of rows) {
-    let wrote = false;
+  // Step save-safety-i (rule 2): every row is checked first (count and
+  // prepped); one bad number refuses the whole Save, naming the dish. Only
+  // what will be written is checked (decision (b), issue #103): prepped on a
+  // touched row; the count on a touched row or one with no saved count yet.
+  const hasPortionCount = db.prepare(`SELECT 1 FROM portion_ending_actual WHERE restaurant_id = ? AND dish_id = ? AND business_date = ?`);
+  const touched = row => row.touched === true;
+  const writesPortion = row => touched(row) || !hasPortionCount.get(Number(restaurant_id), Number(row.dish_id), business_date);
+  const bad = firstBadCount(rows, 'dish_id', [['prepped', 'the prepped number', touched], ['portion_actual', 'the count', writesPortion]], dishName);
+  if (bad) return res.status(400).json(bad);
 
-    // Step stale-saves (ADR-104, U-04): prepped is written only for a row
-    // marked touched. The page shows 0 for "no prepped row" and posts it
-    // back on every save; storing that 0 made "Sync batch stock" skip every
-    // dish, and an untouched phone put back an older number.
-    if (row.touched === true && row.prepped !== null && row.prepped !== undefined && row.prepped !== '') {
-      const value = Number(row.prepped);
-      const existing = getPrepped.get(restaurant_id, row.dish_id, business_date);
-      // A repost of the same value must not clear an inferred SYSTEM stamp
-      // or log a no-op correction (session-status.md "25d-ii", third half).
-      // Only a genuine change to portions_produced counts as a correction.
-      if (!existing || existing.portions_produced !== value) {
-        withTransaction(db, () => {
-          if (existing) {
-            updatePrepped.run(value, req.user?.id ?? null, restaurant_id, row.dish_id, business_date);
-          } else {
-            insertPrepped.run(restaurant_id, row.dish_id, business_date, value, req.user?.id ?? null);
-          }
-          const after = getPrepped.get(restaurant_id, row.dish_id, business_date);
-          logActivity(db, {
-            actor: null,
-            entityType: 'prepped',
-            entityId: after.id,
-            action: existing ? 'UPDATE' : 'CREATE',
-            before: existing || null,
-            after,
-            source: 'MANUAL'
+  // Then the whole Save is one transaction (the inner ones nest).
+  const saved = withTransaction(db, () => {
+    let saved = 0;
+    for (const row of rows) {
+      let wrote = false;
+
+      // Step stale-saves (ADR-104, U-04): prepped is written only for a row
+      // marked touched. The page shows 0 for "no prepped row" and posts it
+      // back on every save; storing that 0 made "Sync batch stock" skip every
+      // dish, and an untouched phone put back an older number.
+      if (row.touched === true && !isBlank(row.prepped)) {
+        const value = Number(row.prepped);
+        const existing = getPrepped.get(restaurant_id, row.dish_id, business_date);
+        // A repost of the same value must not clear an inferred SYSTEM stamp
+        // or log a no-op correction (session-status.md "25d-ii", third half).
+        // Only a genuine change to portions_produced counts as a correction.
+        if (!existing || existing.portions_produced !== value) {
+          withTransaction(db, () => {
+            if (existing) {
+              updatePrepped.run(value, req.user?.id ?? null, restaurant_id, row.dish_id, business_date);
+            } else {
+              insertPrepped.run(restaurant_id, row.dish_id, business_date, value, req.user?.id ?? null);
+            }
+            const after = getPrepped.get(restaurant_id, row.dish_id, business_date);
+            logActivity(db, {
+              actor: null,
+              entityType: 'prepped',
+              entityId: after.id,
+              action: existing ? 'UPDATE' : 'CREATE',
+              before: existing || null,
+              after,
+              source: 'MANUAL'
+            });
           });
-        });
-        wrote = true;
+          wrote = true;
+        }
       }
-    }
 
-    if (row.portion_actual !== null && row.portion_actual !== undefined && row.portion_actual !== '') {
-      // Step blind-count: the upsert and its count_entries row together.
-      // remark is new for portions and lives in count_entries only;
-      // omitted = keep the current one.
-      const quantity = Number(row.portion_actual);
-      const entryType = saveCount(db, {
-        restaurantId: Number(restaurant_id), date: business_date, kind: 'PORTION', itemId: Number(row.dish_id),
-        quantity, remark: row.remark, touched: row.touched === true, user: req.user
-      }, () => upsertPortionActual.run(restaurant_id, row.dish_id, business_date, quantity, req.user?.name ?? null, req.user?.id ?? null));
-      if (entryType) wrote = true;
-    }
+      if (!isBlank(row.portion_actual)) {
+        // Step blind-count: the upsert and its count_entries row together.
+        // remark is new for portions and lives in count_entries only;
+        // omitted = keep the current one.
+        const quantity = Number(row.portion_actual);
+        const entryType = saveCount(db, {
+          restaurantId: Number(restaurant_id), date: business_date, kind: 'PORTION', itemId: Number(row.dish_id),
+          quantity, remark: row.remark, touched: row.touched === true, user: req.user
+        }, () => upsertPortionActual.run(restaurant_id, row.dish_id, business_date, quantity, req.user?.name ?? null, req.user?.id ?? null));
+        if (entryType) wrote = true;
+      }
 
-    if (wrote) saved++;
-  }
+      if (wrote) saved++;
+    }
+    return saved;
+  });
 
   res.json({ ok: true, saved });
 });

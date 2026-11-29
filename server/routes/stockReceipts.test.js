@@ -12,7 +12,9 @@
 // in-memory node:sqlite DB, real schema, plain assertions, small
 // helpers mirroring stockReceipts.js's exact current logic (not a live
 // Express server). Also verified live against a real booted server
-// this session - see the changelog entry.
+// this session - see the changelog entry. Step save-safety-i adds a
+// section at the end that runs the real router over HTTP; the number
+// check (rule 3) is tested there, not in the mirrored helpers.
 
 const { DatabaseSync } = require('node:sqlite');
 const assert = require('assert');
@@ -178,5 +180,90 @@ test('CHECK constraint rejects one-sided NULL (restaurant set, meat NULL)', () =
   });
 });
 
-console.log(`\n${passed} passed, ${failed} failed`);
-process.exit(failed > 0 ? 1 : 0);
+// ---------- Step save-safety-i: the real stock-receipts routes over HTTP ----------
+// The real router and currentUser on an ephemeral port, against a throwaway
+// database file in the OS temp dir - never the live inventory.db.
+async function saveSafetyOverHttp() {
+  console.log('\nStock Receipts Route Tests (step save-safety-i: real POST/PATCH /stock-receipts)\n');
+  const os = require('os');
+  const express = require('express');
+  const DB_FILE = path.join(os.tmpdir(), `stock-receipts-save-safety-test-${process.pid}-${Date.now()}.db`);
+  process.env.DB_PATH = DB_FILE;
+  const liveDb = require('../db/connection.js');
+  const { currentUser, cookieFor } = require('./auth.js');
+  const app = express();
+  app.use(express.json());
+  app.use('/api', currentUser);
+  app.use('/api', require('./stockReceipts.js'));
+
+  liveDb.prepare(`INSERT INTO restaurants (id, name, code) VALUES (1, 'Restaurant A', 'RA')`).run();
+  liveDb.prepare(`INSERT INTO meats (id, restaurant_id, meat_code, name, unit) VALUES (1, 1, 'M01', 'Whole Chicken', 'kg')`).run();
+  liveDb.prepare(`INSERT INTO meats (id, restaurant_id, meat_code, name, unit) VALUES (2, 1, 'M02', 'Pork Belly', 'kg')`).run();
+  const roleId = Number(liveDb.prepare(
+    'INSERT INTO roles (name, can_enter_counts, can_finalize, can_admin, read_only) VALUES (?, 1, 1, 1, 0)'
+  ).run('test-admin').lastInsertRowid);
+  const admin = Number(liveDb.prepare('INSERT INTO users (name, default_role_id) VALUES (?, ?)').run('Test Admin', roleId).lastInsertRowid);
+
+  const server = await new Promise(resolve => { const srv = app.listen(0, () => resolve(srv)); });
+  const base = `http://localhost:${server.address().port}`;
+  const call = async (method, url, body) => {
+    const res = await fetch(base + url, {
+      method, headers: { 'Content-Type': 'application/json', Cookie: cookieFor(admin) }, body: JSON.stringify(body),
+    });
+    return { status: res.status, body: await res.json() };
+  };
+  const count = table => liveDb.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get().n;
+
+  const httpTests = [
+    ['a receipt of -20 is refused with its message; nothing is written', async () => {
+      const r = await call('POST', '/api/stock-receipts', { restaurant_id: 1, meat_id: 1, business_date: '2026-11-12', quantity: -20, source: 'DIRECT' });
+      assert.deepStrictEqual(r, { status: 400, body: { error: 'quantity must be a number, 0 or more' } });
+      assert.strictEqual(count('stock_receipts'), 0);
+      assert.strictEqual(count('activity_log'), 0);
+    }],
+    ['a receipt of "1,5", "abc" or 100001 is refused; "1.5" saves', async () => {
+      for (const bad of ['1,5', 'abc', 100001]) {
+        const r = await call('POST', '/api/stock-receipts', { restaurant_id: 1, meat_id: 1, business_date: '2026-11-12', quantity: bad, source: 'DIRECT' });
+        assert.strictEqual(r.status, 400, JSON.stringify(bad));
+      }
+      assert.strictEqual(count('stock_receipts'), 0);
+      const ok = await call('POST', '/api/stock-receipts', { restaurant_id: 1, meat_id: 1, business_date: '2026-11-12', quantity: '1.5', source: 'DIRECT' });
+      assert.strictEqual(ok.status, 200, JSON.stringify(ok.body));
+      assert.strictEqual(liveDb.prepare('SELECT quantity FROM stock_receipts WHERE id = ?').get(ok.body.id).quantity, 1.5);
+    }],
+    ['an edit to -20 is refused and the receipt keeps its number; an edit without a quantity still works', async () => {
+      const id = liveDb.prepare('SELECT id FROM stock_receipts').get().id;
+      assert.deepStrictEqual(await call('PATCH', `/api/stock-receipts/${id}`, { quantity: '-20' }),
+        { status: 400, body: { error: 'quantity must be a number, 0 or more' } });
+      assert.strictEqual(liveDb.prepare('SELECT quantity FROM stock_receipts WHERE id = ?').get(id).quantity, 1.5);
+      assert.strictEqual((await call('PATCH', `/api/stock-receipts/${id}`, { notes: 'checked' })).status, 200);
+      assert.strictEqual((await call('PATCH', `/api/stock-receipts/${id}`, { quantity: 3 })).status, 200);
+      assert.strictEqual(liveDb.prepare('SELECT quantity FROM stock_receipts WHERE id = ?').get(id).quantity, 3);
+    }],
+  ];
+  try {
+    for (const [name, fn] of httpTests) {
+      try {
+        await fn();
+        console.log(`  PASS: ${name}`);
+        passed++;
+      } catch (err) {
+        console.log(`  FAIL: ${name}`);
+        console.log(`    ${err.message}`);
+        failed++;
+      }
+    }
+  } finally {
+    // Close the kept-alive fetch sockets and wait, so the process never
+    // exits while a handle is closing (a libuv assertion on Windows).
+    server.closeAllConnections();
+    await new Promise(resolve => server.close(resolve));
+    liveDb.close();
+    for (const f of [DB_FILE, `${DB_FILE}-wal`, `${DB_FILE}-shm`]) fs.rmSync(f, { force: true });
+  }
+}
+
+saveSafetyOverHttp().then(() => {
+  console.log(`\n${passed} passed, ${failed} failed`);
+  process.exitCode = failed > 0 ? 1 : 0;
+});

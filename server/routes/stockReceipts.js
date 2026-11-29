@@ -31,6 +31,7 @@
 const express = require('express');
 const db = require('../db/connection.js');
 const { withTransaction, logActivity } = require('../db/activityLog.js');
+const { isBlank, fieldError } = require('../validate.js');
 const { listSiteCodes, siteCodeIn } = require('../db/siteAccess.js');
 
 const router = express.Router();
@@ -119,6 +120,11 @@ router.post('/stock-receipts', (req, res) => {
   if (source !== 'DIRECT') {
     return res.status(400).json({ error: 'Manual stock receipt entry is DIRECT only - a COMMISSARY-sourced receipt is created automatically by logging a Shipment on the Commissary Shipments page, not entered here.' });
   }
+  // Step save-safety-i (rule 3): 0 or more, at most 100,000.
+  const badQuantity = fieldError('quantity', quantity);
+  if (badQuantity) {
+    return res.status(400).json({ error: badQuantity });
+  }
 
   try {
     const id = withTransaction(db, () => {
@@ -162,6 +168,11 @@ router.patch('/stock-receipts/:id', (req, res) => {
   const existing = getReceiptRow(id);
   if (!existing || existing.deleted_at) {
     return res.status(404).json({ error: 'Receipt not found' });
+  }
+  // Step save-safety-i (rule 3): a quantity sent is 0 or more, at most 100,000.
+  const badQuantity = isBlank(quantity) ? null : fieldError('quantity', quantity);
+  if (badQuantity) {
+    return res.status(400).json({ error: badQuantity });
   }
 
   const nextQuantity = quantity !== undefined && quantity !== null && quantity !== '' ? Number(quantity) : existing.quantity;

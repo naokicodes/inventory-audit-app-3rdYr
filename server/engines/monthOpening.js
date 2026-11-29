@@ -14,6 +14,7 @@
 // require it without a circular require through auditEngine.js.
 
 const { withTransaction } = require('../db/activityLog.js');
+const { isIsoDate } = require('../validate.js');
 
 const LEDGERS = {
   restaurant: {
@@ -37,9 +38,7 @@ const REASON_REQUIRED = 'required';
 const REASON_NOT_COUNTED = 'last ending not counted';
 const REASON_NEW = 'new';
 
-function isIsoDate(s) {
-  return typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !isNaN(Date.parse(s + 'T00:00:00Z'));
-}
+// isIsoDate lives in server/validate.js (step save-safety-i); re-exported below.
 
 /** { start, end, prevEnd } for the calendar month containing `date` - all 'YYYY-MM-DD'. */
 function monthBounds(date) {

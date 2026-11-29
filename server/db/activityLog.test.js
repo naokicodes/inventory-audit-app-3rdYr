@@ -143,6 +143,100 @@ test('logActivity: rejects an invalid source', () => {
   }, /invalid source/);
 });
 
+// ---- Step save-safety-i (rule 5): BEGIN IMMEDIATE, nesting, rollback ----
+const countYield = () => db.prepare('SELECT COUNT(*) AS n FROM commissary_yield_log').get().n;
+const insertYield = date => db.prepare(
+  `INSERT INTO commissary_yield_log (commissary_meat_id, business_date, raw_weight_in, backed_weight_out) VALUES (?, ?, 10, 8)`
+).run(jowlId, date);
+
+test('save-safety-i: a call inside an open withTransaction runs directly (no nested BEGIN), and both writes commit', () => {
+  const before = countYield();
+  const result = withTransaction(db, () => {
+    insertYield('2026-11-01');
+    return withTransaction(db, () => {
+      insertYield('2026-11-02');
+      return 'inner';
+    });
+  });
+  assert.strictEqual(result, 'inner');
+  assert.strictEqual(countYield(), before + 2);
+});
+
+test('save-safety-i: an inner withTransaction throw rolls back the outer one', () => {
+  const before = countYield();
+  assert.throws(() => withTransaction(db, () => {
+    insertYield('2026-11-03');
+    withTransaction(db, () => {
+      insertYield('2026-11-04');
+      throw new Error('inner failed');
+    });
+  }), /inner failed/);
+  assert.strictEqual(countYield(), before);
+});
+
+test('save-safety-i: an inner throw the outer fn catches still rolls back the outer transaction', () => {
+  const before = countYield();
+  assert.throws(() => withTransaction(db, () => {
+    insertYield('2026-11-05');
+    try {
+      withTransaction(db, () => { throw new Error('swallowed inner'); });
+    } catch { /* the outer carries on */ }
+    insertYield('2026-11-06');
+  }), /swallowed inner/);
+  assert.strictEqual(countYield(), before);
+});
+
+test('save-safety-i: a caught inner `throw null` still rolls back the outer transaction', () => {
+  const before = countYield();
+  let caught = 'not thrown';
+  try {
+    withTransaction(db, () => {
+      insertYield('2026-11-08');
+      try {
+        withTransaction(db, () => { throw null; }); // eslint-disable-line no-throw-literal
+      } catch { /* the outer carries on */ }
+    });
+  } catch (err) {
+    caught = err;
+  }
+  assert.strictEqual(caught, null);
+  assert.strictEqual(countYield(), before);
+});
+
+test('save-safety-i: after a rollback the next withTransaction starts fresh (depth reset)', () => {
+  const before = countYield();
+  withTransaction(db, () => insertYield('2026-11-07'));
+  assert.strictEqual(countYield(), before + 1);
+});
+
+test('save-safety-i: withTransaction starts with BEGIN IMMEDIATE', () => {
+  const seen = [];
+  const spy = { exec: sql => { seen.push(sql); } };
+  withTransaction(spy, () => {
+    withTransaction(spy, () => {});
+  });
+  assert.deepStrictEqual(seen, ['BEGIN IMMEDIATE', 'COMMIT']);
+});
+
+test("save-safety-i: a refusal returned from inside withTransaction (roles-guard's) still writes nothing", () => {
+  const { updateRole, setRoleToggle } = require('./permissions.js');
+  const adminRole = Number(db.prepare(
+    "INSERT INTO roles (name, can_enter_counts, can_finalize, can_admin, read_only) VALUES ('admin', 1, 1, 1, 0)"
+  ).run().lastInsertRowid);
+  const actor = { id: Number(db.prepare("INSERT INTO users (name, default_role_id) VALUES ('Test Admin', ?)").run(adminRole).lastInsertRowid), name: 'Test Admin' };
+  const logsBefore = db.prepare('SELECT COUNT(*) AS n FROM activity_log').get().n;
+
+  const alone = updateRole(db, { roleId: adminRole, active: false }, actor);
+  assert.strictEqual(alone.status, 400, JSON.stringify(alone));
+  // Inside an outer Save: the refusal comes back through the nested call.
+  const nested = withTransaction(db, () => setRoleToggle(db, { roleId: adminRole, capability: 'admin', on: false }, actor));
+  assert.strictEqual(nested.status, 400, JSON.stringify(nested));
+
+  const role = db.prepare('SELECT active, can_admin FROM roles WHERE id = ?').get(adminRole);
+  assert.deepStrictEqual({ ...role }, { active: 1, can_admin: 1 });
+  assert.strictEqual(db.prepare('SELECT COUNT(*) AS n FROM activity_log').get().n, logsBefore);
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 db.close();
 process.exit(failed > 0 ? 1 : 0);

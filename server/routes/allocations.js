@@ -28,6 +28,16 @@
 const express = require('express');
 const db = require('../db/connection.js');
 const { withTransaction } = require('../db/activityLog.js');
+const { quantity: checkQuantity } = require('../validate.js');
+
+// Step save-safety-i (rule 4): a number, negative allowed, never 0, at most
+// 100,000 either way. The message names the field, or null.
+function allocationQuantityError(field, value) {
+  const checked = checkQuantity(value, { negative: true });
+  if (checked.reason) return `${field} ${checked.reason}`;
+  if (checked.value === 0) return `${field} cannot be 0`;
+  return null;
+}
 
 const router = express.Router();
 
@@ -87,6 +97,13 @@ router.post('/allocations', (req, res) => {
   if (!restaurant_id || !meat_id || !business_date || !adjustment_type_id
       || quantity === undefined || quantity === null || quantity === '') {
     return res.status(400).json({ error: 'restaurant_id, meat_id, business_date, adjustment_type_id, and quantity are required' });
+  }
+  // Step save-safety-i (rule 4): allocations keep negatives (a reversal is
+  // today's only undo); 0, non-numbers and anything beyond 100,000 either
+  // way are refused.
+  const badQuantity = allocationQuantityError('quantity', quantity);
+  if (badQuantity) {
+    return res.status(400).json({ error: badQuantity });
   }
 
   const restaurant = db.prepare('SELECT id FROM restaurants WHERE id = ? AND active = 1').get(restaurant_id);
@@ -165,6 +182,13 @@ router.post('/allocations/conversion', (req, res) => {
   }
   if (from_meat_id === to_meat_id) {
     return res.status(400).json({ error: 'from_meat_id and to_meat_id must be different - this converts one item into another' });
+  }
+  // Step save-safety-i (rule 4): the same number check as POST /allocations
+  // (its negative is the one this route writes for the to-row); the
+  // direction rule below stays.
+  const badQuantity = allocationQuantityError('from_quantity', from_quantity) || allocationQuantityError('to_quantity', to_quantity);
+  if (badQuantity) {
+    return res.status(400).json({ error: badQuantity });
   }
   if (Number(from_quantity) <= 0 || Number(to_quantity) <= 0) {
     return res.status(400).json({ error: 'from_quantity and to_quantity must both be positive - the direction is implied, not signed by the caller' });
