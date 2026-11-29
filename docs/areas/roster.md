@@ -187,9 +187,10 @@ Redrafted 2026-11-16 (ADR-096); it replaces the 11-01 draft.
   person saves under their name unless they log out. Decide with the tablets (much later); for
   example a shared-tablet setting with the name shown large, "Not you?", and a log-out after each
   Save or a few idle minutes.
-- A dry run of Fill (2026-11-30): before the roster steps build, Fill's rules on the supervisor's
-  last two or three real weeks (his day offs and leave kept), compared cell by cell; Naoki sends
-  the newest roster workbook.
+- A dry run of Fill: done 2026-11-30 on the Nov 16-22 sheet (the newest week with shift rows; the
+  other tabs are October weeks): the right station 94% as specced, 97% with ADR-131's rules; the
+  rest were gaps in the sheet. To ask the supervisor: the scullery's minimums (on Monday one cover
+  did both, on Tuesday and Thursday a row stayed empty).
 - Silingan's stations, rows, minimums and people are drafted in the private notes (2026-11-16). Naoki
   (2026-11-22): build with the draft; the supervisor corrects names, times and minimums on the Staff
   page after the update.
