@@ -273,6 +273,7 @@ keep negatives), dates, repeated query fields and non-number ids refused. PUBLIC
 Full spec: session-status.md -> "Step save-safety".
 
 ### Step save-safety-i - one Save is one transaction; bad numbers refused  [blocked: roles-guard (order)]
+**CLOSED 2026-11-30, PR #102 (`730123e`).**
 Touches: server/validate.js, server/validate.test.js, server/db/activityLog.js, server/db/activityLog.test.js, server/engines/monthOpening.js, server/routes/dailyAudit.js, server/routes/dailyAudit.test.js, server/routes/commissary.js, server/routes/commissary.test.js, server/routes/stockReceipts.js, server/routes/stockReceipts.test.js, server/routes/allocations.js, server/routes/allocations.test.js
 save-safety's rules 1 to 5 (split 2026-11-30): one validator; a Save is all or nothing and names a
 bad row; BEGIN IMMEDIATE and nested transactions; allocations keep negatives. Server only, no

@@ -6569,6 +6569,7 @@ Not in scope: Settings' saves (cost-guard's saveRow, settings-safety); a limit p
 page-errors items; Loyverse.
 
 ## Step save-safety-i - one Save is one transaction; bad numbers refused (A0, Fable; split 2026-11-30)
+**CLOSED 2026-11-30, PR #102 (`730123e`).**
 
 Split from "Step save-safety" (above) on 2026-11-30 (Naoki): build its rules 1 to 5 exactly as
 written there, with its tests for them. DEPENDS ON roles-guard (order). Server only; no schema change.
