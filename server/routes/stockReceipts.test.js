@@ -195,6 +195,11 @@ async function saveSafetyOverHttp() {
   app.use(express.json());
   app.use('/api', currentUser);
   app.use('/api', require('./stockReceipts.js'));
+  // Step save-safety-ii (issue #105): the routes pass their errors to the
+  // shared handler, mounted last as server/index.js does.
+  const { DatabaseSync } = require('node:sqlite');
+  const { apiErrorHandler, SERVER_TROUBLE, BUSY } = require('../middleware/errors.js');
+  app.use(apiErrorHandler);
 
   liveDb.prepare(`INSERT INTO restaurants (id, name, code) VALUES (1, 'Restaurant A', 'RA')`).run();
   liveDb.prepare(`INSERT INTO meats (id, restaurant_id, meat_code, name, unit) VALUES (1, 1, 'M01', 'Whole Chicken', 'kg')`).run();
@@ -239,6 +244,42 @@ async function saveSafetyOverHttp() {
       assert.strictEqual((await call('PATCH', `/api/stock-receipts/${id}`, { notes: 'checked' })).status, 200);
       assert.strictEqual((await call('PATCH', `/api/stock-receipts/${id}`, { quantity: 3 })).status, 200);
       assert.strictEqual(liveDb.prepare('SELECT quantity FROM stock_receipts WHERE id = ?').get(id).quantity, 3);
+    }],    // Step save-safety-ii (issue #105): a failed receipt Save answers
+    // through the shared handler, never with SQLite's own words.
+    ['save-safety-ii: a locked database on a receipt Save answers 503 with the busy message; nothing is written', async () => {
+      const before = count('stock_receipts');
+      const realError = console.error;
+      const logged = [];
+      console.error = (...args) => { logged.push(args.map(String).join(' ')); };
+      const other = new DatabaseSync(DB_FILE);
+      other.exec('BEGIN IMMEDIATE');
+      let r;
+      try {
+        r = await call('POST', '/api/stock-receipts', { restaurant_id: 1, meat_id: 2, business_date: '2026-11-12', quantity: '4', source: 'DIRECT' });
+      } finally {
+        other.exec('ROLLBACK');
+        other.close();
+        console.error = realError;
+      }
+      assert.deepStrictEqual(r, { status: 503, body: { error: BUSY } });
+      assert.strictEqual(count('stock_receipts'), before);
+      assert.ok(logged.length === 1 && logged[0].startsWith('POST /api/stock-receipts failed:'), logged.join('\n'));
+    }],
+    ['save-safety-ii: another error on a receipt Save answers 500 with the plain message and no SQLite text', async () => {
+      liveDb.exec("CREATE TEMP TRIGGER save_safety_ii_boom BEFORE INSERT ON stock_receipts BEGIN SELECT RAISE(ABORT, 'test trigger refused the receipt'); END");
+      const realError = console.error;
+      const logged = [];
+      console.error = (...args) => { logged.push(args.map(String).join(' ')); };
+      let r;
+      try {
+        r = await call('POST', '/api/stock-receipts', { restaurant_id: 1, meat_id: 2, business_date: '2026-11-12', quantity: '4', source: 'DIRECT' });
+      } finally {
+        console.error = realError;
+        liveDb.exec('DROP TRIGGER temp.save_safety_ii_boom');
+      }
+      assert.deepStrictEqual(r, { status: 500, body: { error: SERVER_TROUBLE } });
+      assert.ok(!/trigger|sqlite|Failed to/i.test(JSON.stringify(r.body)));
+      assert.ok(logged.length === 1 && logged[0].includes('test trigger refused the receipt'), 'the error goes to the server window');
     }],
   ];
   try {

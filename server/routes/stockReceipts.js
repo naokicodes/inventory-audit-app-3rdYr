@@ -111,7 +111,7 @@ router.get('/stock-receipts', (req, res) => {
 // source must be DIRECT - see the module-level retirement note above.
 // A COMMISSARY-sourced row only ever gets written by
 // POST /api/commissary/shipments now, not through this route.
-router.post('/stock-receipts', (req, res) => {
+router.post('/stock-receipts', (req, res, next) => {
   const { restaurant_id, meat_id, business_date, quantity, source, notes, actor } = req.body;
 
   if (!restaurant_id || !meat_id || !business_date || quantity === undefined || quantity === null || quantity === '' || !source) {
@@ -148,7 +148,7 @@ router.post('/stock-receipts', (req, res) => {
 
     res.json({ ok: true, id });
   } catch (err) {
-    res.status(500).json({ error: 'Failed to save receipt: ' + err.message });
+    next(err);
   }
 });
 
@@ -161,7 +161,7 @@ router.post('/stock-receipts', (req, res) => {
 // different receipt (delete + re-create instead). This is narrower
 // than the route used to be - the "assign a previously Unallocated
 // receipt" capability it had is retired along with Unallocated itself.
-router.patch('/stock-receipts/:id', (req, res) => {
+router.patch('/stock-receipts/:id', (req, res, next) => {
   const id = Number(req.params.id);
   const { quantity, business_date, notes, actor } = req.body;
 
@@ -200,14 +200,14 @@ router.patch('/stock-receipts/:id', (req, res) => {
 
     res.json({ ok: true, id });
   } catch (err) {
-    res.status(500).json({ error: 'Failed to update receipt: ' + err.message });
+    next(err);
   }
 });
 
 // DELETE /api/stock-receipts/:id
 // Soft delete only - sets deleted_at, never a hard DELETE. Body may
 // include { actor } for the activity log.
-router.delete('/stock-receipts/:id', (req, res) => {
+router.delete('/stock-receipts/:id', (req, res, next) => {
   const id = Number(req.params.id);
   const { actor } = req.body || {};
 
@@ -232,7 +232,7 @@ router.delete('/stock-receipts/:id', (req, res) => {
 
     res.json({ ok: true, id });
   } catch (err) {
-    res.status(500).json({ error: 'Failed to delete receipt: ' + err.message });
+    next(err);
   }
 });
 

@@ -24,9 +24,16 @@ function quantity(value, { negative = false, max = MAX_QUANTITY } = {}) {
 }
 
 // A real calendar date written YYYY-MM-DD (moved here from monthOpening.js,
-// which re-exports it).
+// which re-exports it). Step save-safety-ii: the year, month and day must come
+// back unchanged from Date.UTC, so 2026-02-30, 2026-11-31 and 2026-02-29 are
+// refused (Date.parse rolls them into the next month) and 2024-02-29 passes.
 function isIsoDate(s) {
-  return typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !isNaN(Date.parse(s + 'T00:00:00Z'));
+  if (typeof s !== 'string') return false;
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  if (!m) return false;
+  const [year, month, day] = m.slice(1).map(Number);
+  const d = new Date(Date.UTC(year, month - 1, day));
+  return d.getUTCFullYear() === year && d.getUTCMonth() === month - 1 && d.getUTCDate() === day;
 }
 
 // The value a Save left blank: not sent, null or ''. Such a field is not

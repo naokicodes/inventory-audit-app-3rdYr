@@ -68,6 +68,16 @@ test('isIsoDate lives here; monthOpening.js re-exports the same function', () =>
   assert.strictEqual(isIsoDate(20261122), false);
 });
 
+test('save-safety-ii: isIsoDate needs a real calendar date', () => {
+  for (const s of ['2026-02-30', '2026-11-31', '2026-02-29', '2026-13-01', '2026-00-10', '2026-11-00', '2026-11-16T10:00']) {
+    assert.strictEqual(isIsoDate(s), false, s);
+    assert.strictEqual(monthOpening.isIsoDate(s), false, `monthOpening ${s}`);
+  }
+  for (const s of ['2024-02-29', '2026-11-30', '2026-12-31', '2026-01-01']) {
+    assert.strictEqual(isIsoDate(s), true, s);
+  }
+});
+
 test('firstBadCount names the first bad row\'s item and skips blank fields', () => {
   const names = { 1: 'Whole Chicken', 2: 'Ground Beef', 3: 'Pork Belly' };
   const rows = [

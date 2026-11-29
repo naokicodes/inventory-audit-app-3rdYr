@@ -1472,6 +1472,10 @@ async function staleSavesOverHttp() {
   app.use(express.json());
   app.use('/api', currentUser);
   app.use('/api', require('./commissary.js'));
+  // Step save-safety-ii (issue #105): the routes pass their errors to the
+  // shared handler, mounted last as server/index.js does.
+  const { apiErrorHandler, SERVER_TROUBLE, BUSY } = require('../middleware/errors.js');
+  app.use(apiErrorHandler);
 
   const comId = Number(liveDb.prepare("INSERT INTO commissaries (code, name) VALUES ('COM-T', 'Test Commissary')").run().lastInsertRowid);
   const meat = code => Number(liveDb.prepare(
@@ -1632,6 +1636,55 @@ async function staleSavesOverHttp() {
       assert.deepStrictEqual(await yieldCall('PATCH', `/api/commissary/yield-log/${created.body.id}`, { backed_weight_out: 200000 }),
         { status: 400, body: { error: 'backed_weight_out is too large - check it' } });
       assert.strictEqual(liveDb.prepare('SELECT backed_weight_out FROM commissary_yield_log WHERE id = ?').get(created.body.id).backed_weight_out, 8);
+    }],
+    // Step save-safety-ii (issue #105): a failed shipment Save answers
+    // through the shared handler, never with SQLite's own words.
+    ['save-safety-ii: a locked database on a shipment Save answers 503 with the busy message; nothing is written', async () => {
+      const lineMeat = liveDb.prepare("SELECT id FROM meats WHERE restaurant_id = 77 AND meat_code = 'R01'").get().id;
+      const shipments = () => liveDb.prepare('SELECT COUNT(*) AS n FROM commissary_shipments').get().n;
+      const before = shipments();
+      const realError = console.error;
+      const logged = [];
+      console.error = (...args) => { logged.push(args.map(String).join(' ')); };
+      const other = new DatabaseSync(DB_FILE);
+      other.exec('BEGIN IMMEDIATE');
+      let res;
+      try {
+        res = await fetch(base + '/api/commissary/shipments', {
+          method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: cookieFor(ana) },
+          body: JSON.stringify({ commissary_meat_id: pork, restaurant_id: 77, business_date: DATE, total_quantity: '2', lines: [{ meat_id: lineMeat, quantity: '2' }] }),
+        });
+      } finally {
+        other.exec('ROLLBACK');
+        other.close();
+        console.error = realError;
+      }
+      assert.strictEqual(res.status, 503);
+      assert.deepStrictEqual(await res.json(), { error: BUSY });
+      assert.strictEqual(shipments(), before);
+      assert.ok(logged.length === 1 && logged[0].startsWith('POST /api/commissary/shipments failed:'), logged.join('\n'));
+    }],
+    ['save-safety-ii: another error on a shipment Save answers 500 with the plain message and no SQLite text', async () => {
+      const lineMeat = liveDb.prepare("SELECT id FROM meats WHERE restaurant_id = 77 AND meat_code = 'R01'").get().id;
+      liveDb.exec("CREATE TEMP TRIGGER save_safety_ii_boom BEFORE INSERT ON commissary_shipments BEGIN SELECT RAISE(ABORT, 'test trigger refused the shipment'); END");
+      const realError = console.error;
+      const logged = [];
+      console.error = (...args) => { logged.push(args.map(String).join(' ')); };
+      let res;
+      try {
+        res = await fetch(base + '/api/commissary/shipments', {
+          method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: cookieFor(ana) },
+          body: JSON.stringify({ commissary_meat_id: pork, restaurant_id: 77, business_date: DATE, total_quantity: '2', lines: [{ meat_id: lineMeat, quantity: '2' }] }),
+        });
+      } finally {
+        console.error = realError;
+        liveDb.exec('DROP TRIGGER temp.save_safety_ii_boom');
+      }
+      assert.strictEqual(res.status, 500);
+      const text = await res.text();
+      assert.deepStrictEqual(JSON.parse(text), { error: SERVER_TROUBLE });
+      assert.ok(!/trigger|sqlite|Failed to/i.test(text), text);
+      assert.ok(logged.length === 1 && logged[0].includes('test trigger refused the shipment'), 'the error goes to the server window');
     }],
   ];
   try {
