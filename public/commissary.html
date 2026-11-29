@@ -115,6 +115,19 @@
 
   <script src="month-opening.js"></script>
   <script>
+    // Step save-safety-ii: a Save's answer. The server's message is shown as
+    // given; an answer that is not JSON reads as the plain server message,
+    // never "Unexpected token '<'".
+    const SERVER_TROUBLE = 'Something went wrong on the server. Nothing was saved. Try again; if it happens again, tell the admin.';
+    async function saveAnswer(res) {
+      let body = null;
+      try { body = await res.json(); } catch (e) { /* not JSON */ }
+      if (body && body.ok) return body;
+      const err = new Error((body && body.error) || SERVER_TROUBLE);
+      err.fromServer = true;
+      throw err;
+    }
+    const errorText = (err, prefix) => (err.fromServer ? err.message : prefix + err.message);
     const actorInput = document.getElementById('actor-name');
     const commissarySelect = document.getElementById('commissary');
     const newDate = document.getElementById('new-date');
@@ -305,7 +318,7 @@
             <tr data-id="${r.commissary_meat_id}">
               <td>${r.code} - ${r.name} <span class="hint">(${r.unit})</span></td>
               <td class="calculated">${beginningCellText(r)}</td>
-              <td><input type="number" step="0.01" class="count-actual" value="${r.actual ?? ''}" placeholder="0"${r.status === 'MISSING_PERIOD_OPENING' ? ' disabled' : ''}></td>
+              <td><input type="number" step="0.01" min="0" inputmode="decimal" class="count-actual" value="${r.actual ?? ''}" placeholder="0"${r.status === 'MISSING_PERIOD_OPENING' ? ' disabled' : ''}></td>
               <td><input type="text" class="count-notes" value="${esc(r.notes)}" placeholder="optional"></td>
               <td class="status-${r.status}">${r.status === 'MISSING_PERIOD_OPENING' ? BLOCKED_STATUS_TEXT : r.status.replace(/_/g, ' ')}</td>
             </tr>
@@ -322,6 +335,11 @@
       document.getElementById('save-counts').addEventListener('click', saveCounts);
     }
 
+    // save-safety-ii: a number box holding text it cannot read ("1,5")
+    // reports an empty value. Send the text instead, so the server refuses
+    // it by name rather than saving the row as if nothing was typed.
+    const countFrom = input => (input.validity && input.validity.badInput ? 'not a number' : input.value);
+
     async function saveCounts() {
       const countStatus = document.getElementById('count-status');
       const commissaryId = Number(commissarySelect.value);
@@ -330,7 +348,7 @@
 
       const rows = Array.from(document.querySelectorAll('#count-entry tbody tr')).map(tr => ({
         commissary_meat_id: Number(tr.dataset.id),
-        ending_actual: tr.querySelector('.count-actual').value,
+        ending_actual: countFrom(tr.querySelector('.count-actual')),
         notes: tr.querySelector('.count-notes').value.trim() || null,
         touched: touchedCounts.has(tr.dataset.id)
       }));
@@ -344,8 +362,7 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ commissary_id: commissaryId, business_date: date, actor: actor(), rows })
         });
-        const result = await res.json();
-        if (!result.ok) throw new Error(result.error || 'Unknown error');
+        const result = await saveAnswer(res);
 
         // Step 26a-ii: name any meat the server refused (no month opening yet).
         const refusedNames = (result.refused || []).map(id => {
@@ -358,7 +375,7 @@
         countStatus.className = refusedNames.length ? 'status-message error' : 'status-message success';
         await loadBalances();
       } catch (err) {
-        countStatus.textContent = 'Error: ' + err.message;
+        countStatus.textContent = errorText(err, 'Error: ');
         countStatus.className = 'status-message error';
       }
     }
@@ -449,13 +466,12 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(body)
         });
-        const result = await res.json();
-        if (!result.ok) throw new Error(result.error || 'Unknown error');
+        const result = await saveAnswer(res);
 
         closeAdjustForm();
         await Promise.all([loadBalances(), loadAdjustments()]);
       } catch (err) {
-        adjustStatus.textContent = 'Error: ' + err.message;
+        adjustStatus.textContent = errorText(err, 'Error: ');
         adjustStatus.className = 'status-message error';
       }
     });
@@ -523,11 +539,10 @@
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ actor: actor() })
             });
-            const result = await res.json();
-            if (!result.ok) throw new Error(result.error || 'Unknown error');
+            const result = await saveAnswer(res);
             await Promise.all([loadBalances(), loadAdjustments()]);
           } catch (err) {
-            alert('Error deleting: ' + err.message);
+            alert(errorText(err, 'Error deleting: '));
           }
         });
       });
@@ -647,11 +662,10 @@
             notes: notes || null, actor: actor()
           })
         });
-        const result = await res.json();
-        if (!result.ok) throw new Error(result.error || 'Unknown error');
+        const result = await saveAnswer(res);
         await Promise.all([loadBalances(), loadYieldLog()]);
       } catch (err) {
-        alert('Error saving edit: ' + err.message);
+        alert(errorText(err, 'Error saving edit: '));
         await loadYieldLog();
       }
     }
@@ -666,11 +680,10 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ actor: actor() })
         });
-        const result = await res.json();
-        if (!result.ok) throw new Error(result.error || 'Unknown error');
+        const result = await saveAnswer(res);
         await Promise.all([loadBalances(), loadYieldLog()]);
       } catch (err) {
-        alert('Error deleting: ' + err.message);
+        alert(errorText(err, 'Error deleting: '));
       }
     }
 
@@ -711,8 +724,7 @@
             notes: notes || null, actor: actor()
           })
         });
-        const result = await res.json();
-        if (!result.ok) throw new Error(result.error || 'Unknown error');
+        const result = await saveAnswer(res);
 
         addStatus.textContent = 'Yield event logged.';
         addStatus.className = 'status-message success';
@@ -724,7 +736,7 @@
         newNotes.value = '';
         await Promise.all([loadBalances(), loadYieldLog()]);
       } catch (err) {
-        addStatus.textContent = 'Error: ' + err.message;
+        addStatus.textContent = errorText(err, 'Error: ');
         addStatus.className = 'status-message error';
       }
     });

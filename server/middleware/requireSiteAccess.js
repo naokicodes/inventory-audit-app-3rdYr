@@ -24,6 +24,7 @@
 const express = require('express');
 const db = require('../db/connection.js');
 const { canUseSite, siteOfRow } = require('../db/siteAccess.js');
+const { isIsoDate, isBlank } = require('../validate.js');
 
 // The field a route reads: GET (and HEAD, which Express routes as GET) read
 // the query string, writes the body.
@@ -84,6 +85,65 @@ const commissaryRowMeats = requireSites('commissary_meat', 'rows[].commissary_me
 const byRow = kind => requireSite(kind, 'id', rowId);
 
 const router = express.Router();
+
+// Step save-safety-ii (save-safety rules 6 to 8): checks for every /api
+// request, logged in or not, before any route runs. Nothing is written on a
+// 400. A request with none of these fields passes as before.
+const isWrite = req => ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method);
+const DATE_LIKE = 'must be a date like 2026-11-22';
+
+// Rule 7 (PERM-12): a query field given twice (an array) or as an object
+// (`a[x]=1`) is refused, so no route reads a list it did not ask for.
+router.use((req, res, next) => {
+  if (!readsQuery(req)) return next();
+  for (const [name, value] of Object.entries(req.query)) {
+    if (typeof value !== 'string') return res.status(400).json({ error: `${name} was given more than once` });
+  }
+  next();
+});
+
+// Rule 6 (I-09): a business date is one real YYYY-MM-DD date (validate.js'
+// isIsoDate). On a write, a body business_date that is sent (anything but
+// undefined or null) must be one; on a GET, a query date or business_date
+// that is not blank ('' is "not chosen", as the Loyverse preview reads it).
+router.use((req, res, next) => {
+  if (isWrite(req)) {
+    const value = (req.body || {}).business_date;
+    if (value !== undefined && value !== null && !isIsoDate(value)) {
+      return res.status(400).json({ error: `business_date ${DATE_LIKE}` });
+    }
+  } else if (readsQuery(req)) {
+    for (const name of ['date', 'business_date']) {
+      const value = req.query[name];
+      if (!isBlank(value) && !isIsoDate(value)) return res.status(400).json({ error: `${name} ${DATE_LIKE}` });
+    }
+  }
+  next();
+});
+
+// Rule 8 (run 1's `{}` lead): on a write, every body field whose name ends in
+// _id - at the top level and in each rows[], lines[] and items[] entry - is
+// absent or one whole number above 0 (parseId, ADR-074).
+const ID_LISTS = ['rows', 'lines', 'items'];
+function badIdField(obj, prefix) {
+  for (const [name, value] of Object.entries(obj)) {
+    if (name.endsWith('_id') && parseId(value).bad) return prefix + name;
+  }
+  return null;
+}
+router.use((req, res, next) => {
+  const body = req.body;
+  if (!isWrite(req) || !body || typeof body !== 'object' || Array.isArray(body)) return next();
+  let bad = badIdField(body, '');
+  for (const list of ID_LISTS) {
+    if (bad || !Array.isArray(body[list])) continue;
+    for (const entry of body[list]) {
+      if (entry && typeof entry === 'object' && (bad = badIdField(entry, `${list}[].`))) break;
+    }
+  }
+  if (bad) return res.status(400).json({ error: `${bad} must be one whole number` });
+  next();
+});
 
 // (a) The site is named in the request.
 router.get(['/daily-audit', '/daily-audit/mixed', '/daily-audit/month-opening',

@@ -57,6 +57,19 @@
   <div id="allocations-table">Loading...</div>
 
   <script>
+    // Step save-safety-ii: a Save's answer. The server's message is shown as
+    // given; an answer that is not JSON reads as the plain server message,
+    // never "Unexpected token '<'".
+    const SERVER_TROUBLE = 'Something went wrong on the server. Nothing was saved. Try again; if it happens again, tell the admin.';
+    async function saveAnswer(res) {
+      let body = null;
+      try { body = await res.json(); } catch (e) { /* not JSON */ }
+      if (body && body.ok) return body;
+      const err = new Error((body && body.error) || SERVER_TROUBLE);
+      err.fromServer = true;
+      throw err;
+    }
+    const errorText = (err, prefix) => (err.fromServer ? err.message : prefix + err.message);
     const newDate = document.getElementById('new-date');
     const newRestaurant = document.getElementById('new-restaurant');
     const newMeat = document.getElementById('new-meat');
@@ -250,8 +263,7 @@
               notes: notesOrNull
             })
           });
-          const result = await res.json();
-          if (!result.ok) throw new Error(result.error || 'Unknown error');
+          const result = await saveAnswer(res);
 
           addStatus.textContent = 'Conversion recorded.';
           addStatus.className = 'status-message success';
@@ -260,7 +272,7 @@
           newNotes.value = '';
           await loadAllocations();
         } catch (err) {
-          addStatus.textContent = `Error: ${err.message}`;
+          addStatus.textContent = errorText(err, 'Error: ');
           addStatus.className = 'status-message error';
         }
         return;
@@ -289,8 +301,7 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload)
         });
-        const result = await res.json();
-        if (!result.ok) throw new Error(result.error || 'Unknown error');
+        const result = await saveAnswer(res);
 
         addStatus.textContent = 'Entry added.';
         addStatus.className = 'status-message success';
@@ -298,7 +309,7 @@
         newNotes.value = '';
         await loadAllocations();
       } catch (err) {
-        addStatus.textContent = 'Error: ' + err.message;
+        addStatus.textContent = errorText(err, 'Error: ');
         addStatus.className = 'status-message error';
       }
     });

@@ -56,7 +56,7 @@ const app = express();
 app.use(express.json());
 app.use('/api', currentUser);
 app.use('/api', requireSiteAccess);
-for (const r of ['dailyAudit', 'stockReceipts', 'sales', 'commissary']) app.use('/api', require(`../routes/${r}.js`));
+for (const r of ['dailyAudit', 'stockReceipts', 'sales', 'commissary', 'allocations', 'dashboard']) app.use('/api', require(`../routes/${r}.js`));
 
 let base;
 const call = (method, url, { body, as } = {}) => fetch(base + url, {
@@ -192,7 +192,6 @@ for (const route of ['/api/commissary/daily-audit?date=2026-11-01&', '/api/commi
       const bad = [
         [`commissary_id=${comA}&commissary_meat_id=abc`, 'commissary_meat_id'],
         ['commissary_id=1abc', 'commissary_id'],
-        [`commissary_id=${comA}&commissary_id=${comB}`, 'commissary_id'],
         ['commissary_id=1.5', 'commissary_id'],
         ['commissary_id=0', 'commissary_id'],
         ['commissary_id=-1', 'commissary_id'],
@@ -202,6 +201,10 @@ for (const route of ['/api/commissary/daily-audit?date=2026-11-01&', '/api/commi
         assert.strictEqual(res.status, 400, qs);
         assert.deepStrictEqual(await res.json(), ONE_NUMBER(name));
       }
+      // save-safety-ii rule 7: a field given twice is refused before the id check.
+      const twice = await call('GET', `${route}commissary_id=${comA}&commissary_id=${comB}`, { as });
+      assert.strictEqual(twice.status, 400);
+      assert.deepStrictEqual(await twice.json(), { error: 'commissary_id was given more than once' });
     }
   });
   test(`a missing or empty id still passes on GET ${path}`, async () => {
@@ -263,6 +266,103 @@ test('a receipt with neither restaurant nor commissary is admin-only', async () 
   }
   assert.strictEqual((await call('PATCH', `/api/stock-receipts/${lost}`, { as: bypass.admin, body: { quantity: 4 } })).status, 200);
   assert.strictEqual((await call('DELETE', `/api/stock-receipts/${lost}`, { as: bypass['super-admin'] })).status, 200);
+});
+
+// ---- Step save-safety-ii (save-safety rules 6 to 8) ----
+const DATE_ERROR = { error: 'business_date must be a date like 2026-11-22' };
+const receiptCount = () => db.prepare('SELECT COUNT(*) AS n FROM stock_receipts').get().n;
+// Every write route Fable I-09 lists, with a body that names its site.
+const I09_ROUTES = [
+  ['POST', '/api/daily-audit', { restaurant_id: likod, rows: [{ meat_id: likodMeat, ending_actual: '7', touched: true }] }],
+  ['POST', '/api/daily-audit/portions', { restaurant_id: likod, rows: [] }],
+  ['POST', '/api/stock-receipts', { restaurant_id: likod, meat_id: likodMeat, quantity: 40, source: 'DIRECT' }],
+  ['PATCH', `/api/stock-receipts/${likodReceipt}`, { quantity: 4 }],
+  ['POST', '/api/allocations', { restaurant_id: likod, meat_id: likodMeat, adjustment_type_id: 1, quantity: 4 }],
+  ['POST', '/api/allocations/conversion', { restaurant_id: likod, from_meat_id: likodMeat, from_quantity: 1, to_meat_id: likodMeat, to_quantity: 1 }],
+  ['POST', '/api/commissary/daily-audit', { commissary_id: comA, rows: [{ commissary_meat_id: comMeat, ending_actual: 5 }] }],
+  ['POST', '/api/commissary/shipments', { commissary_meat_id: comMeat, restaurant_id: likod, total_quantity: 3 }],
+  ['POST', '/api/commissary/yield-log', { commissary_meat_id: comMeat, raw_weight_in: 10, backed_weight_out: 9 }],
+  ['PATCH', '/api/commissary/yield-log/999999', { raw_weight_in: 10 }],
+  ['POST', '/api/commissary/adjustments', { commissary_meat_id: comMeat, kind: 'WASTAGE', quantity: 1 }],
+  ['PATCH', '/api/commissary/adjustments/999999', { quantity: 1 }],
+  ['PATCH', '/api/daily-audit/opening-stock', { restaurant_id: likod, meat_id: likodMeat, quantity: 1 }],
+  ['PATCH', '/api/commissary/opening-stock', { commissary_meat_id: comMeat, quantity: 1 }],
+];
+const BAD_DATES = ['2026-11-2', '11/16/2026', '2026-11-16T10:00', '2026-02-30', '2026-11-31', '2026-02-29', '', 20261116];
+
+test('save-safety-ii rule 6: a bad business_date is 400 on every I-09 route, logged in or not, nothing written', async () => {
+  const before = receiptCount();
+  for (const as of [bypass.admin, undefined]) {
+    for (const [method, url, body] of I09_ROUTES) {
+      for (const business_date of BAD_DATES) {
+        const res = await call(method, url, { as, body: { ...body, business_date } });
+        assert.strictEqual(res.status, 400, `${method} ${url} ${business_date}`);
+        assert.deepStrictEqual(await res.json(), DATE_ERROR, `${method} ${url} ${business_date}`);
+      }
+    }
+  }
+  assert.strictEqual(receiptCount(), before);
+});
+
+test('save-safety-ii rule 6: a real date passes the guard (2024-02-29 included); no date passes as before', async () => {
+  const res = await call('POST', '/api/stock-receipts', { as: bypass.admin,
+    body: { restaurant_id: likod, meat_id: likodMeat, business_date: '2024-02-29', quantity: 2, source: 'DIRECT' } });
+  assert.strictEqual(res.status, 200);
+  const noDate = await call('PATCH', `/api/stock-receipts/${likodReceipt}`, { as: bypass.admin, body: { quantity: 3 } });
+  assert.strictEqual(noDate.status, 200);
+});
+
+test('save-safety-ii rule 6: a GET date or business_date must be one real date; blank passes', async () => {
+  for (const [url, name] of [[`/api/daily-audit?restaurant_id=${likod}&date=`, 'date'],
+    [`/api/stock-receipts?restaurant_id=${likod}&business_date=`, 'business_date']]) {
+    for (const bad of ['2026-11-2', '11%2F16%2F2026', '2026-02-30']) {
+      const res = await call('GET', url + bad);
+      assert.strictEqual(res.status, 400, url + bad);
+      assert.deepStrictEqual(await res.json(), { error: `${name} must be a date like 2026-11-22` });
+    }
+  }
+  assert.strictEqual((await call('GET', `/api/daily-audit?restaurant_id=${likod}&date=2026-11-16`)).status, 200);
+  assert.strictEqual((await call('GET', `/api/stock-receipts?restaurant_id=${likod}&business_date=`)).status, 200);
+});
+
+test('save-safety-ii rule 7: a query field given twice or as an object is 400 JSON', async () => {
+  const cases = [
+    [`/api/daily-audit?restaurant_id=${likod}&date=2026-11-16&date=2026-11-17`, 'date'],
+    ['/api/dashboard/stock-rollup?date=2026-11-16&restaurant_ids=1&restaurant_ids=2', 'restaurant_ids'],
+    [`/api/stock-receipts?restaurant_id=${likod}&source[x]=1`, 'source'],
+  ];
+  for (const as of [bypass.admin, undefined]) {
+    for (const [url, name] of cases) {
+      const res = await call('GET', url, { as });
+      assert.strictEqual(res.status, 400, url);
+      assert.match(res.headers.get('content-type'), /application\/json/);
+      assert.deepStrictEqual(await res.json(), { error: `${name} was given more than once` });
+    }
+  }
+  assert.strictEqual((await call('GET', '/api/dashboard/stock-rollup?date=2026-11-16&restaurant_ids=1,2')).status, 200);
+});
+
+test('save-safety-ii rule 8: a body _id that is not one whole number is 400, top level and in rows/lines/items', async () => {
+  const before = receiptCount();
+  const cases = [
+    ['POST', '/api/stock-receipts', { restaurant_id: likod, meat_id: {}, business_date: '2026-11-16', quantity: 1, source: 'DIRECT' }, 'meat_id'],
+    ['POST', '/api/stock-receipts', { restaurant_id: likod, meat_id: likodMeat, business_date: '2026-11-16', quantity: 1, source: 'DIRECT', commissary_meat_id: 1.5 }, 'commissary_meat_id'],
+    ['POST', '/api/daily-audit', { restaurant_id: likod, business_date: '2026-11-16', rows: [{ meat_id: likodMeat, ending_actual: '1' }, { meat_id: {}, ending_actual: '2' }] }, 'rows[].meat_id'],
+    ['POST', '/api/commissary/shipments', { commissary_meat_id: comMeat, restaurant_id: likod, business_date: '2026-11-16', total_quantity: 1, lines: [{ destination_commissary_meat_id: [1] }] }, 'lines[].destination_commissary_meat_id'],
+    ['POST', '/api/daily-audit/recount-orders', { restaurant_id: likod, business_date: '2026-11-16', items: [{ kind: 'MEAT', item_id: '-3' }] }, 'items[].item_id'],
+  ];
+  for (const as of [bypass.admin, undefined]) {
+    for (const [method, url, body, name] of cases) {
+      const res = await call(method, url, { as, body });
+      assert.strictEqual(res.status, 400, `${url} ${name}`);
+      assert.deepStrictEqual(await res.json(), ONE_NUMBER(name));
+    }
+  }
+  assert.strictEqual(receiptCount(), before);
+  // Absent, null and '' ids pass as before (the route decides).
+  const ok = await call('POST', '/api/stock-receipts', { as: bypass.admin,
+    body: { restaurant_id: String(likod), meat_id: likodMeat, business_date: '2026-11-16', quantity: 1, source: 'DIRECT', commissary_meat_id: null, created_by_user_id: '' } });
+  assert.strictEqual(ok.status, 200);
 });
 
 const server = app.listen(0, async () => {

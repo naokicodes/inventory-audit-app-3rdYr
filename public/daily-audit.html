@@ -163,7 +163,7 @@
           <td class="calculated">${fmt(r.usage)}</td>
           <td class="calculated">${fmt(r.adjustments)}</td>
           <td class="calculated ending-calc">${fmt(r.endingCalculated)}</td>
-          <td><input type="number" step="0.01" class="ending_actual" value="${r.actual ?? ''}" placeholder="0"${blocked ? ' disabled' : ''}></td>
+          <td><input type="number" step="0.01" min="0" inputmode="decimal" class="ending_actual" value="${r.actual ?? ''}" placeholder="0"${blocked ? ' disabled' : ''}></td>
           <td class="calculated over-short">${fmt(r.unexplainedVariance)}${overShortTags(r)}</td>
           <td><input type="text" class="remarks" value="${r.remarks || ''}" placeholder=""${blocked ? ' disabled' : ''}></td>
           <td class="row-status status-${r.status}">${statusText}</td>
@@ -184,11 +184,11 @@
         <tr class="dish-row" data-dish-id="${r.item_id}" data-portion-beginning="${r.portionBeginning ?? ''}" data-sold="${r.sold}">
           <td>${r.name} <span class="type-badge">(portions)</span></td>
           <td class="calculated">${fmt(r.portionBeginning)}</td>
-          <td><input type="number" step="0.01" class="prepped" value="${r.prepped ?? ''}" placeholder="0"></td>
+          <td><input type="number" step="0.01" min="0" inputmode="decimal" class="prepped" value="${r.prepped ?? ''}" placeholder="0"></td>
           <td class="calculated">${fmt(r.sold)}</td>
           <td class="na">-</td>
           <td class="calculated portion-ending-calc">${fmt(r.portionEndingCalculated)}</td>
-          <td><input type="number" step="0.01" class="portion_actual" value="${r.portionActual ?? ''}" placeholder="0"></td>
+          <td><input type="number" step="0.01" min="0" inputmode="decimal" class="portion_actual" value="${r.portionActual ?? ''}" placeholder="0"></td>
           <td class="calculated portion-variance">${fmt(r.portionVariance)}</td>
           <td class="na">-</td>
           <td class="dish-row-status status-${r.status}">${r.status.replace(/_/g, ' ')}</td>
@@ -230,7 +230,7 @@
             <dt>Ending (calc)</dt><dd class="ending-calc">${fmt(r.endingCalculated)}</dd>
           </dl>
           <label class="card-field accent">Ending (actual)
-            <input type="number" step="0.01" class="ending_actual" value="${r.actual ?? ''}" placeholder="0"${blocked ? ' disabled' : ''}>
+            <input type="number" step="0.01" min="0" inputmode="decimal" class="ending_actual" value="${r.actual ?? ''}" placeholder="0"${blocked ? ' disabled' : ''}>
           </label>
           <div class="card-variance">Over/Short
             <span class="variance-chip status-${r.status}">${chip}</span>${overShortTags(r)}
@@ -255,10 +255,10 @@
             <dt>Ending (calc)</dt><dd class="portion-ending-calc">${fmt(r.portionEndingCalculated)}</dd>
           </dl>
           <label class="card-field">Prepped
-            <input type="number" step="0.01" class="prepped" value="${r.prepped ?? ''}" placeholder="0">
+            <input type="number" step="0.01" min="0" inputmode="decimal" class="prepped" value="${r.prepped ?? ''}" placeholder="0">
           </label>
           <label class="card-field accent">Ending (actual)
-            <input type="number" step="0.01" class="portion_actual" value="${r.portionActual ?? ''}" placeholder="0">
+            <input type="number" step="0.01" min="0" inputmode="decimal" class="portion_actual" value="${r.portionActual ?? ''}" placeholder="0">
           </label>
           <div class="card-variance">Over/Short
             <span class="variance-chip status-${r.status}">${chipText(r.portionVariance, r.status)}</span>
@@ -274,7 +274,7 @@
       return `
         <div class="enter-row" data-meat-id="${r.meat_id}">
           <span class="enter-name">${r.name} <span class="type-badge">(${r.unit})</span>${blocked ? `<br><span class="card-blocked">${BLOCKED_STATUS_TEXT}</span>` : ''}</span>
-          <input type="number" step="0.01" class="ending_actual" value="${r.actual ?? ''}" placeholder="0" aria-label="${r.name} ending (actual)"${blocked ? ' disabled' : ''}>
+          <input type="number" step="0.01" min="0" inputmode="decimal" class="ending_actual" value="${r.actual ?? ''}" placeholder="0" aria-label="${r.name} ending (actual)"${blocked ? ' disabled' : ''}>
         </div>
       `;
     }
@@ -285,8 +285,8 @@
         <div class="enter-row" data-dish-id="${r.item_id}">
           <span class="enter-name">${r.name} <span class="type-badge">(portions)</span></span>
           <span class="enter-inputs">
-            <label>Prepped<input type="number" step="0.01" class="prepped" value="${r.prepped ?? ''}" placeholder="0"></label>
-            <label>Ending (actual)<input type="number" step="0.01" class="portion_actual" value="${r.portionActual ?? ''}" placeholder="0"></label>
+            <label>Prepped<input type="number" step="0.01" min="0" inputmode="decimal" class="prepped" value="${r.prepped ?? ''}" placeholder="0"></label>
+            <label>Ending (actual)<input type="number" step="0.01" min="0" inputmode="decimal" class="portion_actual" value="${r.portionActual ?? ''}" placeholder="0"></label>
           </span>
         </div>
       `;
@@ -302,7 +302,7 @@
         <div class="enter-row" data-${kind}-id="${r.item_id}">
           <span class="enter-name">${r.name} <span class="type-badge">(${r.unit})</span>${r.recount_open ? ' <span class="carry-tag">(recount)</span>' : ''}</span>
           <span class="enter-inputs">
-            <label>END<input type="number" step="0.01" class="${kind === 'dish' ? 'portion_actual' : 'ending_actual'}" value="${r.count ?? ''}" placeholder="0"></label>
+            <label>END<input type="number" step="0.01" min="0" inputmode="decimal" class="${kind === 'dish' ? 'portion_actual' : 'ending_actual'}" value="${r.count ?? ''}" placeholder="0"></label>
             <label>Remark<input type="text" class="remarks" value="${r.remark || ''}"></label>
           </span>
         </div>
@@ -616,7 +616,7 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ restaurant_id: restaurantId, business_date: dateInput.value, assigned_user_id: Number(person.value), items })
         });
-        const body = await res.json();
+        const body = await res.json().catch(() => ({ error: SERVER_TROUBLE })); // save-safety-ii
         const nameOf = w => (gridRows.find(r => r.item_id === w.item_id && (r.type === 'DISH' ? 'PORTION' : 'MEAT') === w.kind) || {}).name;
         message = res.ok
           ? `Recount ordered.${body.warnings.length ? ` Note: ${person.selectedOptions[0].textContent} did the first count of ${body.warnings.map(nameOf).join(', ')}.` : ''}`
@@ -627,7 +627,7 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ restaurant_id: restaurantId })
         });
-        message = res.ok ? 'Recount cancelled.' : (await res.json()).error;
+        message = res.ok ? 'Recount cancelled.' : (await res.json().catch(() => ({ error: SERVER_TROUBLE }))).error;
       } else {
         return;
       }
@@ -681,6 +681,26 @@
     // Unchanged from before this step: only meat rows carry
     // data-meat-id, so this naturally skips dish rows - nothing to save
     // for them yet.
+    // Step save-safety-ii: a Save's answer. The server's message is shown as
+    // given; an answer that is not JSON reads as the plain server message,
+    // never "Unexpected token '<'".
+    const SERVER_TROUBLE = 'Something went wrong on the server. Nothing was saved. Try again; if it happens again, tell the admin.';
+    async function saveAnswer(res) {
+      let body = null;
+      try { body = await res.json(); } catch (e) { /* not JSON */ }
+      if (body && body.ok) return body;
+      const err = new Error((body && body.error) || SERVER_TROUBLE);
+      err.fromServer = true;
+      throw err;
+    }
+    // A number box holding text it cannot read ("1,5") reports an empty value.
+    // Send the text instead, so the server refuses it by name (one validator,
+    // one message) rather than saving the row as if nothing was typed.
+    function numberFrom(kind, id, field, value) {
+      const boxes = gridContainer.querySelectorAll(`[data-${kind}-id="${id}"] .${field}`);
+      return Array.from(boxes).some(el => el.validity && el.validity.badInput) ? 'not a number' : value;
+    }
+
     async function save() {
       const restaurantId = Number(restaurantSelect.value);
       const date = dateInput.value;
@@ -691,7 +711,7 @@
 
       const rows = Array.from(trs).map(tr => ({
         meat_id: Number(tr.dataset.meatId),
-        ending_actual: tr.querySelector('.ending_actual').value,
+        ending_actual: numberFrom('meat', tr.dataset.meatId, 'ending_actual', tr.querySelector('.ending_actual').value),
         remarks: tr.querySelector('.remarks').value,
         touched: touched.has(`meat:${tr.dataset.meatId}`)
       }));
@@ -705,33 +725,38 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ restaurant_id: restaurantId, business_date: date, rows })
         });
-        const result = await res.json();
-        if (!result.ok) throw new Error(result.error || 'Unknown error');
+        const result = await saveAnswer(res);
 
         // Dish rows (Prepped/Portion Actual) save separately - different
         // table shape, different endpoint (POST /api/daily-audit/portions),
         // same save button/status flow. Only sent if this restaurant/date
         // actually has any BATCH_PREPPED dish rows loaded.
+        // Step save-safety-ii: the meats are saved by now, so a failure here
+        // is named as this part's ("Meats saved. Dish rows not saved: ...")
+        // and the dish rows stay as drafts.
         const dishTrs = holders('dish');
         let portionsSaved = 0;
+        let dishError = null;
         if (dishTrs.length > 0) {
           // The counter's list has no Prepped and the table has no dish
           // remark: a missing input is left out, so the server keeps it.
           const portionRows = Array.from(dishTrs).map(tr => ({
             dish_id: Number(tr.dataset.dishId),
-            prepped: tr.querySelector('.prepped')?.value,
-            portion_actual: tr.querySelector('.portion_actual').value,
+            prepped: tr.querySelector('.prepped') ? numberFrom('dish', tr.dataset.dishId, 'prepped', tr.querySelector('.prepped').value) : undefined,
+            portion_actual: numberFrom('dish', tr.dataset.dishId, 'portion_actual', tr.querySelector('.portion_actual').value),
             remark: tr.querySelector('.remarks')?.value,
             touched: touched.has(`dish:${tr.dataset.dishId}`)
           }));
-          const portionsRes = await fetch('/api/daily-audit/portions', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ restaurant_id: restaurantId, business_date: date, rows: portionRows })
-          });
-          const portionsResult = await portionsRes.json();
-          if (!portionsResult.ok) throw new Error(portionsResult.error || 'Unknown error saving dish rows');
-          portionsSaved = portionsResult.saved;
+          try {
+            const portionsRes = await fetch('/api/daily-audit/portions', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ restaurant_id: restaurantId, business_date: date, rows: portionRows })
+            });
+            portionsSaved = (await saveAnswer(portionsRes)).saved;
+          } catch (err) {
+            dishError = err.message;
+          }
         }
 
         // Step 26a-ii: the server refuses an ending for a meat whose month
@@ -749,7 +774,8 @@
         // kept value stays hidden (blocked inputs are never filled) and comes
         // back once that meat's month opening exists; the 3-day expiry cleans
         // up the rest. No refusals -> the whole draft is safe to drop.
-        if (refusedIds.length === 0) {
+        // save-safety-ii: dish rows that were not saved keep their drafts too.
+        if (refusedIds.length === 0 && !dishError) {
           DraftStore.clear(saveDraftKey);
         } else {
           const draft = DraftStore.load(saveDraftKey);
@@ -759,7 +785,7 @@
               saveDraftKey,
               Object.keys(draft.fields).filter(fk => {
                 const [kind, id] = fk.split(':');
-                return !keep.has(`${kind}:${id}`);
+                return !keep.has(`${kind}:${id}`) && !(dishError && kind === 'dish');
               })
             );
           }
@@ -768,14 +794,20 @@
         statusEl.textContent = `Saved. Reloading...`;
         statusEl.className = 'status-message success';
         await loadGrid();
+        const refusedText = refusedNames.length ? ` Not saved - needs month opening first: ${refusedNames.join(', ')}.` : '';
+        if (dishError) {
+          statusEl.textContent = `Meats saved. Dish rows not saved: ${dishError}${/[.!?]$/.test(dishError) ? '' : '.'}` + refusedText;
+          statusEl.className = 'status-message error';
+          return;
+        }
         // Step stale-saves: both requests count only the rows really written.
         statusEl.textContent = (result.saved === 0 && portionsSaved === 0 && refusedNames.length === 0)
           ? 'Nothing new to save.'
           : `Saved ${result.saved} meat row(s)${portionsSaved ? ` and ${portionsSaved} dish row(s)` : ''}.`
-            + (refusedNames.length ? ` Not saved - needs month opening first: ${refusedNames.join(', ')}.` : '');
+            + refusedText;
         if (refusedNames.length) statusEl.className = 'status-message error';
       } catch (err) {
-        statusEl.textContent = 'Error saving: ' + err.message;
+        statusEl.textContent = err.fromServer ? err.message : 'Error saving: ' + err.message;
         statusEl.className = 'status-message error';
       }
     }
