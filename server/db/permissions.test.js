@@ -417,7 +417,7 @@ test('roles-guard: names whose letters and digits match a built-in role are refu
   const roles = db.prepare('SELECT COUNT(*) AS n FROM roles').get().n;
   for (const [name, builtIn] of [
     ['super admin', 'super-admin'], ['super_admin', 'super-admin'], ['Super.Admin', 'super-admin'],
-    ['admin​', 'admin'], ['headchef', 'head-chef'], ['ＡＤＭＩＮ', 'admin'],
+    ['admin\u200B', 'admin'], ['headchef', 'head-chef'], ['ＡＤＭＩＮ', 'admin'],
   ]) {
     const refused = { status: 400, error: `That name is too close to the built-in role ${builtIn}.` };
     assert.deepStrictEqual(createRole(db, { name }, admin), refused, `create ${JSON.stringify(name)}`);

@@ -275,7 +275,7 @@
       }
       card.append(list);
 
-      if (canEdit && !isSuper) {
+      if (canEdit && !isSuper && extraUsable.length > 0) {
         const role = el('select');
         role.setAttribute('aria-label', `${person.name}: role to add`);
         for (const r of extraUsable) role.append(el('option', { value: r.id, textContent: r.name }));
