@@ -132,9 +132,48 @@ the runner reads the last count line in each file.
 **Decision records - from 2026-10-20 (ADR-001).** New and harvested decisions live in
 `docs/decisions/` (one file each, with the why); retired handoffs live in
 `docs/archive/handoffs/` (history, not current). Recorded so far: ADR-001
-to ADR-127; the index, and a map from handoff item numbers to records, is in
+to ADR-129; the index, and a map from handoff item numbers to records, is in
 `docs/decisions/README.md`. If an entry here and an ADR
 disagree, that is a bug: ask Naoki and fix both the same day.
+
+### 2026-11-30 architect (A0: #100 checked; save-safety split; the four colors; the roster for the supervisors) - decided (recorded: ADR-128, ADR-129)
+
+- **Where things stand:** PR #99 (restaurant-pc-ii) merged 11-27 (`8d420a4`, closed `e5fc472`). PR
+  #100 (roles-guard, built 11-27 as `43f0eb0`) passed its tests, CI, the review and the click-through;
+  the architect checked it against its spec (only the eight files of its Touches; rules 1 to 7, the
+  import's skip and the Roles page as written; 875 tests green; one older test renamed its new role,
+  because "head chef" is now too close to head-chef). `/naoki-qs 100` parked it on issue #101.
+- **Issue #101 answered (Naoki): as built.** "Super-admin stays as today" (roles-guard's rule 4)
+  means the super-admin role keeps its own rules (never edited, never given). The built-in admin role
+  keeps admin and stays on for everyone, the super-admin included: switching it off removes admin
+  from every admin at once, and nothing needs it ("Make a copy to change it"). PR #100 needs no
+  change; `/naoki-qs 100` merges it.
+- **save-safety is built in two PRs (Naoki):** it was 21 files, the largest step yet, and the laptop
+  crashed mid-build on 11-26. save-safety-i builds rules 1 to 5 (the validator, one transaction per
+  Save, the number checks; server only, no click-through); save-safety-ii builds rules 6 to 9 and the
+  pages, with the error handler in a new server/middleware/errors.js. The parent spec stays the
+  source; its own heading is on HOLD. cost-guard waits for save-safety-ii. Checked against today's
+  main before the split: every body `_id` the routes read is a number, the site guard is mounted on
+  all of /api, the Dashboard sends restaurant_ids once (comma-separated), and the date queries are
+  YYYY-MM-DD, so rules 6 to 8 break no page.
+- **The four guiding colors (ADR-128):** ADR-115's four are the Look section's meanings, unchanged
+  since 10-25 (issue #44): the next thing to do = the accent, on the one main action; done = green;
+  needs attention = amber; short or error = red. The roster's pages use them first.
+- **The roster for the supervisors (ADR-129; roster-week's and roster-day-status' 2026-11-30
+  blocks):** Day, 3 days and Week views at every width (Week is the paper grid); a People tab by
+  job; Print on A4, Short or Long bond, from a computer first (the printer is on the shared office
+  laptop, on the cashier network; nobody uses the restaurant PC itself); each change kept as what it
+  is, never blocked. The supervisor prints the week, writes changes on it and types them later.
+  FC's paper roster (the main supervisor's, typed for printing on 11-29) is in roster.md.
+- **Tablets (Naoki):** shared tablets per area come much later; until then the tests use the
+  supervisors' and head chefs' phones and Naoki's tablet. A shared tablet's login (a login lasts to
+  8 AM, ADR-113) is decided with them (roster.md's open questions).
+- **A16:** the PC guide's beta-4 rewrite is drafted (`AuditApp-Assets\exports`); it is applied the
+  day the restaurant PC takes beta-4 (2026-11-25: the guide follows what the PC runs).
+- **Still open:** beta-3.2's tablet check and backup-restore's and restaurant-pc-ii's Windows checks
+  on the laptop (none done yet); rice per tray and the sack; the receipt photos; the tally's three
+  lines with the cashier; Forequarter's switch date and the commissary's October line; the people
+  import at the PC; whether PR #96 had the click-checker's practice reply (A17).
 
 ### 2026-11-26 architect (A0: restaurant-pc-ii unblocked; site-picker; A13's money round) - decided (recorded: ADR-124 to ADR-127)
 
@@ -4035,6 +4074,27 @@ override any reading of the text above, the 11-16 block included.
   replaced; activity_log rows for each.
 - Touches add: nothing (the new table is in schema.sql, already listed).
 
+**Decisions 2026-11-30 (ADR-129; Naoki).** These override any reading of the text above, the 11-16
+and 11-17 blocks included.
+- **Views:** "Day | 3 days | Week" buttons at the top at every width; they replace "the week view at
+  1024px and wider, day tabs under it". Day is the day tabs as specced (a phone opens on it); 3 days
+  shows three day columns from the chosen day; Week is the paper grid, which on a narrow screen
+  scrolls sideways inside its own box (ui-conventions' wide tables). The last view is remembered on
+  the device (localStorage, in try/catch).
+- **People tab:** beside the views, "People": a button per active station of the site at the top
+  ("All" first). Tapping one lists the people with it as their main station, then those who cover it
+  (sub-stations), each with this week's day offs and today's status. It reads getWeek and the staff
+  list; no new table or route.
+- **Print:** a Print button on Week, with a paper choice A4, Short (8.5 x 11 in) and Long (8.5 x 13
+  in), remembered on that computer; the print style sets that page size, landscape, and fits the week
+  on one page (the day notes, the Day off, Leave and Floater blocks and the totals included). Checked
+  from a computer's browser; a phone's print is not checked yet.
+- **Colors:** ADR-128.
+- Click-through adds: Day, 3 days and Week at 390px (Week scrolls sideways); the People tab's Bar
+  button lists main people first, then covers; at 1280px, the print preview for each paper size fits
+  one page.
+- Touches unchanged.
+
 ## Step roster-day-status - leave, sick, absent, floater, covering; the day's totals and head count (A6)
 **Hold lifted 2026-11-16 (ADR-096):** see the decision block at the end of this step.
 
@@ -4094,6 +4154,15 @@ text above.
   message).
 - Tests add: a person with three placements counts once, at slot 1's site; head_count equals
   present + day_off + leave; covering the commissary person adds his kitchen-closer placement.
+
+**Decisions 2026-11-30 (ADR-129; Naoki).** These override any reading of the text above.
+- Each change is kept as what it is: absent, leave and sick are their statuses, and a day off moved is
+  a REST_DAY entry moved, with its history in activity_log; a reason is kept wherever the person
+  sheet takes one. Nothing blocks a change.
+- The People tab (roster-week) shows each person's Absent, Leave and Sick days this month beside
+  their name. A count of moved day offs waits until the supervisors ask for it (it needs the
+  history).
+- Tests add: the month's Absent, Leave and Sick counts per person.
 
 ## Step roster-fill - Fill places the week (A6)
 
@@ -6274,7 +6343,15 @@ message; the extra-role picker has no admin or management. You check: the reason
 Not in scope: real per-person logins (ADR-011); which switch allows which write (write-switches,
 ADR-102).
 
+**Answered 2026-11-30 (issue #101; Naoki): as built - PR #100 needs no change.** "Super-admin stays
+as today" in rule 4 means the super-admin role keeps its own rules (never edited, never given). The
+built-in admin role keeps admin and stays on for everyone, the super-admin included.
+
 ## Step save-safety - one Save is one transaction; bad numbers, dates and ids refused; plain errors (A0, Fable)
+
+**Split 2026-11-30 (Naoki): built as two PRs, never as this heading.** "Step save-safety-i" builds
+rules 1 to 5; "Step save-safety-ii" builds rules 6 to 9 and the Pages paragraph. This text stays the
+source for both.
 
 Decided 2026-11-17 (Fable I-08 = F5, F3, PERM-12, I-07 = U-08, I-09; run 1's `{}` lead) and
 2026-11-22 (Naoki, recs: adjustments keep negatives; a ceiling of 100,000; the landing's two
@@ -6366,6 +6443,85 @@ message on Stock Receipts. You check: the messages read well on a phone.
 
 Not in scope: Settings' saves (cost-guard's saveRow, settings-safety); a limit per meat; the other
 page-errors items; Loyverse.
+
+## Step save-safety-i - one Save is one transaction; bad numbers refused (A0, Fable; split 2026-11-30)
+
+Split from "Step save-safety" (above) on 2026-11-30 (Naoki): build its rules 1 to 5 exactly as
+written there, with its tests for them. DEPENDS ON roles-guard (order). Server only; no schema change.
+
+What staff see: a count, receipt, shipment, yield or allocation number that is not right is refused,
+and nothing of that Save is written; the page shows the server's message the way it shows errors
+today. (save-safety-ii makes every page say it plainly, and names which part of the landing's Save
+went through.)
+
+Builds: server/validate.js with `quantity` and `isIsoDate` (rule 1; monthOpening.js re-exports
+isIsoDate); the three count routes check every row first and save in one withTransaction (rule 2);
+receipts, shipments and yields (rule 3); allocations keep negatives (rule 4); withTransaction starts
+with BEGIN IMMEDIATE and nests (rule 5). Not here: rules 6 to 9 and the pages.
+
+Edge states: Failure - one transaction per Save, nothing half-written. Partial - the server side is
+unchanged (the landing still sends two requests). Empty - stale-saves' "Nothing new to save." Stale -
+stale-saves' rule. Blocked - the month block refuses as today, before anything is written. Inactive -
+unchanged. Two devices - the second Save waits for the first (BEGIN IMMEDIATE and the 5-second
+busy_timeout), then runs; a lock held longer than that fails as today until save-safety-ii's 503.
+
+Tests (from the parent's list): three rows with the middle one "abc" give 400 naming the middle item
+and save none of them (landing, portions, commissary); "-7", " ", "1,5", "1e308" and 100001 are
+refused, "1.5" and 0 accepted; a receipt of -20 is refused; an allocation of -5 is accepted, of 0
+refused; with a second connection holding the write lock for 2 s a landing Save waits and succeeds;
+an inner withTransaction throw rolls back the outer one; a refusal returned from inside
+withTransaction (roles-guard's) still writes nothing.
+
+Server only: no click-through. Claude checks with requests as Test Counter RA: a landing Save with
+"1,5" in its second row gives 400 naming that meat and saves none of its rows; the same Save with
+"1.5" saves.
+
+Touches: server/validate.js (new), server/validate.test.js (new), server/db/activityLog.js,
+server/db/activityLog.test.js, server/engines/monthOpening.js, server/routes/dailyAudit.js,
+server/routes/dailyAudit.test.js, server/routes/commissary.js, server/routes/commissary.test.js,
+server/routes/stockReceipts.js, server/routes/stockReceipts.test.js, server/routes/allocations.js,
+server/routes/allocations.test.js.
+
+Not in scope: the parent's; rules 6 to 9 and the pages (save-safety-ii).
+
+## Step save-safety-ii - bad dates, doubled fields and ids refused; plain errors; the pages say what happened (A0, Fable; split 2026-11-30)
+
+Split from "Step save-safety" on 2026-11-30 (Naoki): build its rules 6 to 9 and its Pages paragraph
+as written there, with its tests for them. DEPENDS ON save-safety-i (merged first: validate.js's
+isIsoDate). No schema change.
+
+One placement made exact: rules 6, 7 and 8 live in server/middleware/requireSiteAccess.js (mounted on
+/api for every request, before the routers). Rule 9's handler is a new module,
+server/middleware/errors.js (`apiNotFound` for an unknown /api path, `apiErrorHandler` for the rest),
+mounted at the end of server/index.js after the routers; its tests mount it on a small app, because
+server/index.js starts the server and exports nothing.
+
+What staff see: the parent's last two lines - a plain message when something goes wrong ("Something
+went wrong on the server. Nothing was saved. ..."; "The app is busy. Wait a moment and save again."),
+never a page of code; the landing names which part of its Save went through, and the unsaved dish
+rows stay as drafts. Count, receipt and shipment boxes open the number keypad.
+
+Edge states: Failure - an unexpected error answers 500 JSON with the plain message; the error and its
+stack go to the server window only, with the method and path. Partial - the landing's dish rows
+failing after its meats saved: named, and the dish rows stay as drafts. Empty - a request with none of
+the checked fields passes as today. Stale - unchanged. Blocked - a bad business_date, a field given
+twice or a bad id: 400 before the route runs, nothing written. Inactive - unchanged. Two devices - a
+write lock held longer than 5 s: 503 with the busy message.
+
+Tests (from the parent's list): a body business_date of "2026-11-2", "11/16/2026" or
+"2026-11-16T10:00" gives 400 on every route I-09 lists (one loop); `date=a&date=b` on GET
+/api/daily-audit and `restaurant_ids=1&restaurant_ids=2` on the stock rollup give 400 JSON; a body
+meat_id of `{}` gives 400; a malformed JSON body gives 400 JSON; a route that throws gives 500 JSON
+with the plain message and no file path in the body; an unknown /api path gives 404 JSON; with a
+second connection holding the write lock for 8 s a landing Save answers 503 after about 5 s.
+
+Touches: server/middleware/requireSiteAccess.js, server/middleware/requireSiteAccess.test.js,
+server/middleware/errors.js (new), server/middleware/errors.test.js (new), server/index.js,
+public/daily-audit.html, public/commissary.html, public/stock-receipts.html,
+public/commissary-shipments.html, public/allocations.html. PUBLIC -> click-through (390px): the
+parent's Claude checks (as Test Counter RA, Test Commi and Test Admin) and its You check.
+
+Not in scope: the parent's.
 
 ## Step site-picker - the pages list only your restaurants; a refusal shows its message (A0, ADR-124)
 

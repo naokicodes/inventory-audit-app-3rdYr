@@ -163,6 +163,11 @@ is. Read the step's own section in `session-status.md` before starting.
 > **2026-11-26 (later):** site-picker specced (ADR-124; Fable U-02, the smoke list's line 6): last in
 > beta-4, after preview-pid. purchaser-run gains cash-out lines and two receipts for a shared one
 > (ADR-126); a short becomes a payroll charge with the charges list (ADR-125).
+> **2026-11-30:** save-safety is built in two PRs: save-safety-i (server only) -> save-safety-ii (the
+> guards, the error handler, the pages); then cost-guard -> preview-pid -> site-picker, and tag beta-4
+> on the laptop. The "save-safety" heading itself is on HOLD: never build it.
+> **2026-11-30 (later):** issue #101 answered as built: `/naoki-qs 100` merges roles-guard first.
+> roster-week and roster-day-status gain ADR-129's blocks (views, the People tab, print, changes).
 
 #### Fable fixes (2026-11-17)
 
@@ -250,13 +255,28 @@ ADR-099 (Fable U-17 = PERM-10, PERM-09 = C-14, PERM-14): the built-in admin role
 role cannot be switched off or lose admin, nor your own base role changed; admin and read-only only
 as base roles (old extra rows grant nothing); look-alike role names refused, the import too.
 PUBLIC -> click-through. Full spec: session-status.md -> "Step roles-guard".
+**2026-11-30:** issue #101 answered as built (the spec's "Answered 2026-11-30" line): PR #100 needs
+no change; `/naoki-qs 100` merges it.
 
-### Step save-safety - one Save is one transaction; bad numbers, dates and ids refused  [blocked: stale-saves, roles-guard (order)]
+### Step save-safety - one Save is one transaction; bad numbers, dates and ids refused  [HOLD: split into save-safety-i and save-safety-ii (2026-11-30)]
 Touches: server/validate.js, server/validate.test.js, server/db/activityLog.js, server/db/activityLog.test.js, server/engines/monthOpening.js, server/routes/dailyAudit.js, server/routes/dailyAudit.test.js, server/routes/commissary.js, server/routes/commissary.test.js, server/routes/stockReceipts.js, server/routes/stockReceipts.test.js, server/routes/allocations.js, server/routes/allocations.test.js, server/middleware/requireSiteAccess.js, server/middleware/requireSiteAccess.test.js, server/index.js, public/daily-audit.html, public/commissary.html, public/stock-receipts.html, public/commissary-shipments.html, public/allocations.html
 Fable I-08 = F5, F3, PERM-12, I-07 = U-08, I-09, run 1's `{}` lead: a Save is all or nothing and
 names a bad row; BEGIN IMMEDIATE; a JSON error handler (no stack traces); bad numbers (allocations
 keep negatives), dates, repeated query fields and non-number ids refused. PUBLIC -> click-through.
 Full spec: session-status.md -> "Step save-safety".
+
+### Step save-safety-i - one Save is one transaction; bad numbers refused  [blocked: roles-guard (order)]
+Touches: server/validate.js, server/validate.test.js, server/db/activityLog.js, server/db/activityLog.test.js, server/engines/monthOpening.js, server/routes/dailyAudit.js, server/routes/dailyAudit.test.js, server/routes/commissary.js, server/routes/commissary.test.js, server/routes/stockReceipts.js, server/routes/stockReceipts.test.js, server/routes/allocations.js, server/routes/allocations.test.js
+save-safety's rules 1 to 5 (split 2026-11-30): one validator; a Save is all or nothing and names a
+bad row; BEGIN IMMEDIATE and nested transactions; allocations keep negatives. Server only, no
+click-through. Full spec: session-status.md -> "Step save-safety-i" (and "Step save-safety").
+
+### Step save-safety-ii - bad dates, doubled fields and ids refused; plain errors  [blocked: save-safety-i (order)]
+Touches: server/middleware/requireSiteAccess.js, server/middleware/requireSiteAccess.test.js, server/middleware/errors.js, server/middleware/errors.test.js, server/index.js, public/daily-audit.html, public/commissary.html, public/stock-receipts.html, public/commissary-shipments.html, public/allocations.html
+save-safety's rules 6 to 9 and its pages (split 2026-11-30): dates, repeated query fields and
+non-number ids refused in the site guard; a JSON error handler (no stack traces, 503 when busy, 404
+for an unknown /api path); the pages show the server's message. PUBLIC -> click-through. Full spec:
+session-status.md -> "Step save-safety-ii" (and "Step save-safety").
 
 ### Step site-picker - the pages list only your restaurants; a refusal shows its message  [blocked: preview-pid (order)]
 Touches: public/shell.js, public/daily-audit.html, public/sales.html, public/stock-receipts.html, public/allocations.html, public/dashboard.html, server/engines/loyversePreview.js, server/engines/loyversePreview.test.js, server/sitePicker.test.js
@@ -652,7 +672,7 @@ landing-sales".
 2026-11-17 block.
 **2026-11-22:** + Silingan's new Kare-Kare as D044 (map only). See the spec's 2026-11-22 block.
 
-### Step cost-guard - unit costs need the see_costs switch  [blocked: save-safety (order)]
+### Step cost-guard - unit costs need the see_costs switch  [blocked: save-safety-ii (order)]
 Touches: server/db/permissions.js, server/db/permissions.test.js, server/routes/commissary.js, server/routes/commissary.test.js, server/routes/settings.js, server/routes/settings.test.js, public/settings.html
 ADR-060: cost fields leave every read for anyone without see_costs, logged out included; adds
 edit_side_items (ADR-062). PUBLIC -> click-through. Full spec: session-status.md -> "Step

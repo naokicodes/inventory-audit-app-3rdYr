@@ -138,7 +138,7 @@ flight. (ADR-001 explains the split.)
 | ADR-093 | No browser pop-ups | Accepted 2026-11-15 |
 | ADR-094 | FC's sales follow its landing sheet | Accepted 2026-11-15 |
 | ADR-095 | Roles page: switch wording, removing extra roles, the copy default | Accepted 2026-11-15 |
-| ADR-096 | Roster: shift rows, day offs first, and Fill | Accepted 2026-11-16; superseded in part by ADR-107 (any number of placements a day) |
+| ADR-096 | Roster: shift rows, day offs first, and Fill | Accepted 2026-11-16; superseded in part by ADR-107 (any number of placements a day) and ADR-129 (the views at every width; the print paper) |
 | ADR-097 | The app runs without a coder | Accepted 2026-11-16 |
 | ADR-098 | Sign the cookie now; one shared password for admin accounts | Accepted 2026-11-17 |
 | ADR-099 | Admin and management are base roles only | Accepted 2026-11-17 |
@@ -157,7 +157,7 @@ flight. (ADR-001 explains the split.)
 | ADR-112 | Kitchen Sales keeps what it fetched from Loyverse for a short time | Accepted 2026-11-22 |
 | ADR-113 | A login lasts one business day | Accepted 2026-11-22 |
 | ADR-114 | The restaurant PC takes a new tag only for a staff test | Accepted 2026-11-23 |
-| ADR-115 | A page goes to staff only after a staff-friendly pass | Accepted 2026-11-23 |
+| ADR-115 | A page goes to staff only after a staff-friendly pass | Accepted 2026-11-23; its four colors named by ADR-128 |
 | ADR-116 | A replaced meat is hidden, never deleted: Forequarter replaces Shortplate | Accepted 2026-11-23 |
 | ADR-117 | The purchaser's run records expenses: receipt totals, cash given, the short | Accepted 2026-11-23; detailed by ADR-122 (the photo optional) |
 | ADR-118 | The click-through runs in its own subagent; builders read the rules digest | Accepted 2026-11-23 |
@@ -170,6 +170,8 @@ flight. (ADR-001 explains the split.)
 | ADR-125 | A purchaser's short is a payroll deduction, charged when the run is checked | Accepted 2026-11-26 |
 | ADR-126 | The run's cash-out lines; a receipt shared by two restaurants is two receipts | Accepted 2026-11-26 |
 | ADR-127 | Windows Update stays off on the restaurant PC; a monthly update by hand | Accepted 2026-11-26 |
+| ADR-128 | The four guiding colors are the Look section's | Accepted 2026-11-30 |
+| ADR-129 | The roster for the supervisors: three views, a People tab, printing, changes as they are | Accepted 2026-11-30 |
 
 **Reversal pairs (A14a, recorded 2026-11-12).** ADR-048 to ADR-059 record swings decided before
 these records existed, in pairs: each older record is marked superseded by the one after it, and
