@@ -6636,6 +6636,7 @@ Not in scope: the parent's; rules 6 to 9 and the pages (save-safety-ii).
   row touched with -3 is refused, naming it.
 
 ## Step save-safety-ii - bad dates, doubled fields and ids refused; plain errors; the pages say what happened (A0, Fable; split 2026-11-30)
+**CLOSED 2026-11-30, PR #104 (`c842f7f`).**
 
 Split from "Step save-safety" on 2026-11-30 (Naoki): build its rules 6 to 9 and its Pages paragraph
 as written there, with its tests for them. DEPENDS ON save-safety-i (merged first: validate.js's
