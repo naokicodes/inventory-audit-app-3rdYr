@@ -112,7 +112,8 @@ a text message to the staff every day:
 
 Redrafted 2026-11-16 (ADR-096); it replaces the 11-01 draft.
 
-1. Before Monday, the supervisor opens next week: "Start the week" copies last week's day offs.
+1. Before Monday, the supervisor opens next week: "Start the week" copies last week's day offs. (He
+   makes it on Saturday or Sunday; Naoki, 2026-11-30.)
 2. Day offs: he changes who is off each day (usually Monday to Thursday).
 3. Leave: from the slips already handed in - person, from and to, leave or sick.
 4. Fill: the app places everyone else by main station and shift (never an opener the day after a
@@ -170,6 +171,11 @@ Redrafted 2026-11-16 (ADR-096); it replaces the 11-01 draft.
 - Decided 2026-11-30 (ADR-129): Day | 3 days | Week views at every width; a People tab by job; Print
   on A4, Short or Long, landscape, one page, from a computer first; each change kept as what it is,
   never blocked. The roster's pages use ADR-128's colors (the staff-friendly pass, ADR-115).
+- Decided 2026-11-30 (ADR-130, from four mockups): the Day view opens on "Needs you" (short rows red,
+  changes amber, one "Add someone"); the person sheet's big buttons, Absent asking who covers in the
+  same Save (usually a swap), and "Swap days with..."; the print's "Prepared by" footer with the
+  margins left free; the People tab's cover order and who sees the month counts; next week's four
+  steps and Fill's summary; each restaurant's words editable (planned roster-words).
 
 ## Open questions
 
@@ -181,6 +187,9 @@ Redrafted 2026-11-16 (ADR-096); it replaces the 11-01 draft.
   person saves under their name unless they log out. Decide with the tablets (much later); for
   example a shared-tablet setting with the name shown large, "Not you?", and a log-out after each
   Save or a few idle minutes.
+- A dry run of Fill (2026-11-30): before the roster steps build, Fill's rules on the supervisor's
+  last two or three real weeks (his day offs and leave kept), compared cell by cell; Naoki sends
+  the newest roster workbook.
 - Silingan's stations, rows, minimums and people are drafted in the private notes (2026-11-16). Naoki
   (2026-11-22): build with the draft; the supervisor corrects names, times and minimums on the Staff
   page after the update.

@@ -171,7 +171,8 @@ flight. (ADR-001 explains the split.)
 | ADR-126 | The run's cash-out lines; a receipt shared by two restaurants is two receipts | Accepted 2026-11-26 |
 | ADR-127 | Windows Update stays off on the restaurant PC; a monthly update by hand | Accepted 2026-11-26 |
 | ADR-128 | The four guiding colors are the Look section's | Accepted 2026-11-30 |
-| ADR-129 | The roster for the supervisors: three views, a People tab, printing, changes as they are | Accepted 2026-11-30 |
+| ADR-129 | The roster for the supervisors: three views, a People tab, printing, changes as they are | Accepted 2026-11-30; its pages detailed by ADR-130 |
+| ADR-130 | The roster pages, made staff-friendly | Accepted 2026-11-30 |
 
 **Reversal pairs (A14a, recorded 2026-11-12).** ADR-048 to ADR-059 record swings decided before
 these records existed, in pairs: each older record is marked superseded by the one after it, and

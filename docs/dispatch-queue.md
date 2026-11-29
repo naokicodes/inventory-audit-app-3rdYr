@@ -168,6 +168,10 @@ is. Read the step's own section in `session-status.md` before starting.
 > on the laptop. The "save-safety" heading itself is on HOLD: never build it.
 > **2026-11-30 (later):** issue #101 answered as built: `/naoki-qs 100` merges roles-guard first.
 > roster-week and roster-day-status gain ADR-129's blocks (views, the People tab, print, changes).
+> **2026-11-30 (A18):** roles-guard closed (PR #100). roster-week, roster-day-status and roster-fill
+> gain ADR-130's blocks (the staff-friendly pass); roster-words is planned. site-picker also fixes
+> site access for old admin extra roles (its Touches add siteAccess.js). A dry run of Fill on the
+> supervisor's real weeks comes before the roster steps build.
 
 #### Fable fixes (2026-11-17)
 
@@ -280,7 +284,7 @@ for an unknown /api path); the pages show the server's message. PUBLIC -> click-
 session-status.md -> "Step save-safety-ii" (and "Step save-safety").
 
 ### Step site-picker - the pages list only your restaurants; a refusal shows its message  [blocked: preview-pid (order)]
-Touches: public/shell.js, public/daily-audit.html, public/sales.html, public/stock-receipts.html, public/allocations.html, public/dashboard.html, server/engines/loyversePreview.js, server/engines/loyversePreview.test.js, server/sitePicker.test.js
+Touches: public/shell.js, public/daily-audit.html, public/sales.html, public/stock-receipts.html, public/allocations.html, public/dashboard.html, server/engines/loyversePreview.js, server/engines/loyversePreview.test.js, server/sitePicker.test.js, server/db/siteAccess.js, server/db/siteAccess.test.js
 ADR-091, ADR-124 (Fable U-02; the smoke list's line 6): the Landing, Typed sales, Stock Receipts,
 Allocations and Dashboard list only your restaurants; one opens directly, several remember the last,
 none shows one line; a 403 shows its message, never "Loading..." for good; FC's landing lines null
@@ -960,7 +964,9 @@ lands, so it is written against the code it builds on. Roughly in order:
   blind-history (a blind viewer's History hides the numbers
   the count screen hides; Q15).
 - **Roster (ADR-090, not A8):** roster-board (read-only Mon-Sun across the viewer's sites, for
-  supervisors and management; the first card, ADR-089), after roster-day-status.
+  supervisors and management; the first card, ADR-089), after roster-day-status. roster-words
+  (ADR-130: each restaurant's roster makers rename Day off, Absent, Sick, Leave and Covering; a small
+  table of words per site, the defaults until then), after roster-fill.
 - **Supply:** supply-tags, and suppliers, purchaser-run, po-lines and receive (specced 2026-11-23: in
   the Queue under Supply; the podium and purchaser tests, ADR-119 to ADR-123);
   supplier-orders (the landing's consolidation with history, picture plus text, estimated cost

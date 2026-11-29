@@ -132,9 +132,28 @@ the runner reads the last count line in each file.
 **Decision records - from 2026-10-20 (ADR-001).** New and harvested decisions live in
 `docs/decisions/` (one file each, with the why); retired handoffs live in
 `docs/archive/handoffs/` (history, not current). Recorded so far: ADR-001
-to ADR-129; the index, and a map from handoff item numbers to records, is in
+to ADR-130; the index, and a map from handoff item numbers to records, is in
 `docs/decisions/README.md`. If an entry here and an ADR
 disagree, that is a bug: ask Naoki and fix both the same day.
+
+### 2026-11-30 architect, later (A18: the roster pages; roles-guard merged) - decided (recorded: ADR-130)
+
+- **roles-guard merged** (PR #100, `640260d`, closed `43b27c0`; 875 tests). cubic's open finding is
+  real: siteAccess.js' live-role sites still count an old extra role with admin or read-only, against
+  ADR-099 ("an old row grants nothing"). site-picker's 2026-11-30 line fixes it; no database has such
+  a row (the start line would name it).
+- **The roster pages, staff-friendly (ADR-130; Naoki, mockups in the chat):** the Day view opens on
+  "Needs you" (short rows red with the one "Add someone", today's changes amber), then the stations
+  in the paper's order, the day offs, leave and the four totals; "Set up next week" from Saturday (he
+  makes the roster on Saturday or Sunday). The person sheet: big buttons, Absent asks "Who covers
+  them?" in the same Save (usually a swap; few absences have no cover), and "Swap days with...". The
+  Week view prints landscape with the margins left free for his notes, a "Prepared by" footer, no
+  signature lines, short break times. The People tab lists covers free-first; the month counts show
+  only to the restaurant's roster makers and management. Next week: four steps, then Fill's summary.
+  Each restaurant's roster words are editable (planned roster-words, after roster-fill).
+- **Next (Naoki):** a dry run of Fill on the supervisor's last two or three real weeks before the
+  roster steps build (his day offs and leave kept, Fill's rules for the rest, compared cell by cell);
+  findings in the private notes, rule fixes as spec blocks.
 
 ### 2026-11-30 architect (A0: #100 checked; save-safety split; the four colors; the roster for the supervisors) - decided (recorded: ADR-128, ADR-129)
 
@@ -4095,6 +4114,28 @@ and 11-17 blocks included.
   one page.
 - Touches unchanged.
 
+**Decisions 2026-11-30 (ADR-130, the staff-friendly pass; Naoki).** These add to the block above.
+- **Day view** (the phone's first view): at the top, "Needs you" - each row short that day in red,
+  with "Add someone" as the view's one accent button, and each change that day in amber (absent,
+  sick, leave, a cover, a swap). Then the stations in sort order, their rows with times, each person
+  with their break_text; an absent person in amber with "<cover>, covering". Then Day off (with +),
+  Leave, and the four totals as tiles. From Saturday (by the business date) until next week has
+  entries, a line at the top: "Set up next week" (roster-fill's steps).
+- **Person sheet:** big buttons (48px high) - On duty (with the station and row), Day off, Absent,
+  Sick, Leave, Covering someone, Swap days with... (the last ones built by roster-day-status); an
+  optional "Why" line (Leave's reason stays required); Save as the sheet's accent button; under it
+  "Changed by <name>, <time>" from activity_log.
+- **Week view:** short break times on the grid ("1-2"); small type allowed. The print style:
+  landscape on the chosen paper, colors printed, no blank boxes or signature lines, and a footer
+  "Prepared by <name> - <date and time>" (the viewer at print time).
+- **People tab:** the covers sorted - not placed that day first, then placed elsewhere, then on a
+  day off; "All" groups everyone by main station in sort order; the month's counts
+  (roster-day-status) only for a viewer with roster_all at that site, or read_only (management).
+- **Colors:** ADR-128 - short red, a change amber, done green, one accent action per part.
+- Click-through adds (390px): "Needs you" with a short row and an absent person with a cover; the
+  person sheet's buttons; the People tab's cover order; the footer in the print preview (1280px).
+- Touches unchanged.
+
 ## Step roster-day-status - leave, sick, absent, floater, covering; the day's totals and head count (A6)
 **Hold lifted 2026-11-16 (ADR-096):** see the decision block at the end of this step.
 
@@ -4163,6 +4204,21 @@ text above.
   their name. A count of moved day offs waits until the supervisors ask for it (it needs the
   history).
 - Tests add: the month's Absent, Leave and Sick counts per person.
+
+**Decisions 2026-11-30 (ADR-130, the staff-friendly pass; Naoki).** These add to the block above.
+- **Absent with its cover, one Save:** choosing Absent asks "Who covers them?" (people of the site,
+  those not placed that day first; "Nobody" allowed). One transaction writes the absent entry and the
+  cover's entry: ON_DUTY at the absent person's row with covering_staff_id. A placement the cover had
+  that day moves, and the sheet names it before Save ("<name> moves from <station>").
+- **Swap days with...:** the other person and the other day. One transaction trades the two people's
+  entries on both days (station, row, status, break): on a day-off swap each takes the other's day
+  off. activity_log rows for each entry changed.
+- **The month counts:** the week read carries each person's Absent, Leave and Sick days this month
+  only for a viewer with roster_all at that site, or read_only; for anyone else they are left out,
+  not hidden.
+- Tests add: Absent with a cover writes both entries in one transaction and moves the cover's
+  placement; a refused save writes neither; a swap trades both people's entries on both days with
+  four activity_log rows; the counts are absent from the read for a viewer without roster_all.
 
 ## Step roster-fill - Fill places the week (A6)
 
@@ -4251,6 +4307,18 @@ text above.
   are set by hand.
 - Tests add: two mid rows - a person keeps yesterday's row; the commissary person's cover gets the
   kitchen closing too.
+
+**Decisions 2026-11-30 (ADR-130, the staff-friendly pass; Naoki).** These add to the blocks above.
+- **Next week's steps** (a week with no placements yet): Start the week (green once done), Day offs
+  (amber "check them" until the supervisor opens that week's day offs), Leave (the number set), and
+  Fill as the one accent button.
+- **After Fill:** tiles "Places filled" (green) and "Still short" (red); each row still short as a
+  line that opens that day's Day view with "Add someone"; the covers Fill placed, in amber; "See the
+  week" (accent) and "Undo Fill" (quiet), as specced.
+- **Before the build:** a dry run of these rules on the supervisor's last two or three real weeks
+  (his day offs and leave kept; the rest placed by the rules; compared cell by cell). Its rule fixes
+  land here as a dated block first.
+- Click-through adds (390px): the four steps, Fill, and a short row opening its day.
 
 ## Step tonight-picks - tonight's kitchen counter and other picks, with reassignment (A6)
 
@@ -6591,6 +6659,12 @@ ADR-115's pass on the four pages' top part.
 
 Not in scope: blind-history (ADR-091, planned); trimming GET /restaurants itself (it stays a catalog,
 ADR-043, ADR-091); the Terminal's and Settings' lists.
+
+**Added 2026-11-30 (cubic on PR #100; ADR-099).** An old extra role with admin or read-only grants no
+site either: siteAccess.js' live-role sites (LIVE_ROLE_SITES_SQL) skip a role with can_admin = 1 or
+read_only = 1, as permissions.js' liveRoles does. Test: such a row, inserted directly, puts no
+restaurant in the person's list and canUseSite refuses it. Touches add server/db/siteAccess.js and
+server/db/siteAccess.test.js.
 
 ## Step suppliers - the supplier list and the sort screen (A9, 2026-11-23)
 

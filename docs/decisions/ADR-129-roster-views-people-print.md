@@ -1,6 +1,6 @@
 # ADR-129 The roster for the supervisors: three views, a People tab, printing, changes as they are
 
-- Status: Accepted 2026-11-30
+- Status: Accepted 2026-11-30; its pages detailed by ADR-130
 - Decided by: Naoki
 - Supersedes: ADR-096 in part (phones keep day tabs and the week grid shows only on a computer; the
   print is A4 only)
