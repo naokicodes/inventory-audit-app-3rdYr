@@ -83,6 +83,15 @@ test('firstBadCount names the first bad row\'s item and skips blank fields', () 
   assert.strictEqual(firstBadCount(fine, 'meat_id', [['ending_actual', 'the count']], id => names[id]), null);
 });
 
+test('firstBadCount skips a field its writes(row) says will not be written', () => {
+  const rows = [{ meat_id: 1, ending_actual: '-3', touched: false }, { meat_id: 2, ending_actual: '-3', touched: true }];
+  const touched = row => row.touched === true;
+  assert.deepStrictEqual(firstBadCount(rows, 'meat_id', [['ending_actual', 'the count', touched]], id => `Meat ${id}`), {
+    error: 'Meat 2: the count must be a number, 0 or more. Nothing was saved.', row: 2,
+  });
+  assert.strictEqual(firstBadCount(rows.slice(0, 1), 'meat_id', [['ending_actual', 'the count', touched]], id => `Meat ${id}`), null);
+});
+
 test('firstBadCount: too large reads as a sentence', () => {
   const bad = firstBadCount([{ dish_id: 9, portion_actual: 100001 }], 'dish_id', [['portion_actual', 'the count']], () => 'Beef Tapa');
   assert.strictEqual(bad.error, 'Beef Tapa: the count is too large - check it. Nothing was saved.');

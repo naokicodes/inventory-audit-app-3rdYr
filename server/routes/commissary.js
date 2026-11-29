@@ -252,8 +252,12 @@ router.post('/commissary/daily-audit', (req, res) => {
   //
   // Step save-safety-i (rule 2): every row is checked first; one bad number
   // refuses the whole Save, naming the meat, and nothing is written. Then
-  // the whole Save is one transaction.
-  const bad = firstBadCount(rows, 'commissary_meat_id', [['ending_actual', 'the count']], commissaryMeatName);
+  // the whole Save is one transaction. Only the rows it will write are
+  // checked (decision (b), issue #103): touched, or no saved count yet.
+  const writesEnding = row => row.touched === true
+    || !['number', 'string'].includes(typeof row.commissary_meat_id)
+    || !getStored.get(row.commissary_meat_id, business_date);
+  const bad = firstBadCount(rows, 'commissary_meat_id', [['ending_actual', 'the count', writesEnding]], commissaryMeatName);
   if (bad) return res.status(400).json(bad);
 
   const { saved, refused } = withTransaction(db, () => {

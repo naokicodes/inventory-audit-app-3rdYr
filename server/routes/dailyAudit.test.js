@@ -524,6 +524,42 @@ async function saveSafetyOverHttp() {
       assert.strictEqual(ok.body.saved, 3);
       assert.strictEqual(count('portion_ending_actual'), 3);
     }],
+    // Decision (b), issue #103: only the rows the Save will write are checked.
+    ['landing: a touched row with -3 is refused, naming it; untouched, a saved -3 neither blocks the Save nor is written', async () => {
+      const day = '2026-11-14';
+      liveDb.prepare('INSERT INTO ending_actual (restaurant_id, meat_id, business_date, quantity) VALUES (1, 2, ?, -3)').run(day);
+      const rows = meatRows(['4', '-3', '6']);
+      const refused = await post('/api/daily-audit', { restaurant_id: 1, business_date: day, rows });
+      assert.strictEqual(refused.status, 400);
+      assert.deepStrictEqual(refused.body, { error: 'Ground Beef: the count must be a number, 0 or more. Nothing was saved.', row: 2 });
+      assert.strictEqual(count('ending_actual', day), 1);
+      assert.strictEqual(count('count_entries', day), 0);
+      rows[1].touched = false;
+      const ok = await post('/api/daily-audit', { restaurant_id: 1, business_date: day, rows });
+      assert.strictEqual(ok.status, 200, JSON.stringify(ok.body));
+      assert.deepStrictEqual(ok.body, { ok: true, saved: 2, refused: [] });
+      const stored = liveDb.prepare('SELECT meat_id, quantity FROM ending_actual WHERE business_date = ? ORDER BY meat_id').all(day).map(r => [r.meat_id, r.quantity]);
+      assert.deepStrictEqual(stored, [[1, 4], [2, -3], [3, 6]]);
+      assert.strictEqual(liveDb.prepare('SELECT COUNT(*) AS n FROM count_entries WHERE business_date = ? AND item_id = 2').get(day).n, 0);
+    }],
+    ['portions: a touched row with -3 is refused, naming it; untouched, a saved -3 (and its prepped) neither blocks the Save nor is written', async () => {
+      const day = '2026-11-14';
+      liveDb.prepare('INSERT INTO portion_ending_actual (restaurant_id, dish_id, business_date, portions_counted) VALUES (1, 2, ?, -3)').run(day);
+      const rows = dishRows(['4', '-3', '6']);
+      const refused = await post('/api/daily-audit/portions', { restaurant_id: 1, business_date: day, rows });
+      assert.strictEqual(refused.status, 400);
+      assert.deepStrictEqual(refused.body, { error: 'Chicken Skewers: the count must be a number, 0 or more. Nothing was saved.', row: 2 });
+      assert.strictEqual(count('portion_ending_actual', day), 1);
+      assert.strictEqual(count('prepped', day), 0);
+      rows[1].touched = false;
+      rows[1].prepped = '-1';
+      const ok = await post('/api/daily-audit/portions', { restaurant_id: 1, business_date: day, rows });
+      assert.strictEqual(ok.status, 200, JSON.stringify(ok.body));
+      assert.strictEqual(ok.body.saved, 2);
+      const stored = liveDb.prepare('SELECT dish_id, portions_counted FROM portion_ending_actual WHERE business_date = ? ORDER BY dish_id').all(day).map(r => [r.dish_id, r.portions_counted]);
+      assert.deepStrictEqual(stored, [[1, 4], [2, -3], [3, 6]]);
+      assert.strictEqual(liveDb.prepare('SELECT COUNT(*) AS n FROM prepped WHERE business_date = ? AND dish_id = 2').get(day).n, 0);
+    }],
     ['two devices: with a second connection holding the write lock for 2 s, a landing Save waits and succeeds', async () => {
       // A separate process: this one blocks in BEGIN IMMEDIATE while it waits.
       const holder = spawn(process.execPath, ['-e', `

@@ -40,12 +40,16 @@ function isBlank(value) {
 // for the first bad number - { error, row }, row being that item's id and
 // the error naming it: "Ground Beef: the count must be a number, 0 or more.
 // Nothing was saved." - or null when every row is fine.
-//   fields: [[bodyField, wording], ...], e.g. [['ending_actual', 'the count']]
+//   fields: [[bodyField, wording, writes], ...], e.g. [['ending_actual', 'the count']]
+//     writes(row), optional: false when the Save will not write this field
+//     for this row, which is then not checked (decision (b), issue #103: an
+//     old number the person did not type never blocks their Save)
 //   nameOf(id): the item's name for the message
 function firstBadCount(rows, idField, fields, nameOf) {
   for (const row of rows) {
-    for (const [field, wording] of fields) {
+    for (const [field, wording, writes] of fields) {
       if (isBlank(row[field])) continue;
+      if (writes && !writes(row)) continue;
       const checked = quantity(row[field]);
       if (checked.reason) {
         return { error: `${nameOf(row[idField])}: ${wording} ${checked.reason}. Nothing was saved.`, row: row[idField] };

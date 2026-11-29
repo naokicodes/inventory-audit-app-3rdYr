@@ -1569,6 +1569,30 @@ async function staleSavesOverHttp() {
       ]);
       assert.strictEqual(ok.saved, 3);
     }],
+    // Decision (b), issue #103: only the rows the Save will write are checked.
+    ['save-safety-i: a touched row with -3 is refused, naming it; untouched, a saved -3 neither blocks the Save nor is written', async () => {
+      const day = '2026-11-21';
+      liveDb.prepare('INSERT INTO commissary_ending_actual (commissary_meat_id, business_date, quantity) VALUES (?, ?, -3)').run(beef, day);
+      const post = rows => fetch(base + '/api/commissary/daily-audit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: cookieFor(ana) },
+        body: JSON.stringify({ commissary_id: comId, business_date: day, rows }),
+      });
+      const rows = [
+        { commissary_meat_id: pork, ending_actual: '4', touched: true },
+        { commissary_meat_id: beef, ending_actual: '-3', touched: true },
+      ];
+      const refused = await post(rows);
+      assert.strictEqual(refused.status, 400);
+      assert.deepStrictEqual(await refused.json(), { error: 'Test T02: the count must be a number, 0 or more. Nothing was saved.', row: beef });
+      const stored = () => liveDb.prepare('SELECT commissary_meat_id AS id, quantity FROM commissary_ending_actual WHERE business_date = ? ORDER BY id').all(day).map(r => [r.id, r.quantity]);
+      assert.deepStrictEqual(stored(), [[beef, -3]]);
+      rows[1].touched = false;
+      const ok = await post(rows);
+      assert.strictEqual(ok.status, 200);
+      assert.deepStrictEqual(await ok.json(), { ok: true, saved: 1, refused: [] });
+      assert.deepStrictEqual(stored(), [[beef, -3], [pork, 4]].sort((a, b) => a[0] - b[0]));
+    }],
     ['save-safety-i: a shipment with a bad total or a bad line is refused, naming the field; nothing is written', async () => {
       liveDb.prepare("INSERT INTO restaurants (id, name, code) VALUES (77, 'Test Restaurant', 'TR')").run();
       const ra = Number(liveDb.prepare("INSERT INTO meats (restaurant_id, meat_code, name, unit) VALUES (77, 'R01', 'Test Belly', 'kg')").run().lastInsertRowid);

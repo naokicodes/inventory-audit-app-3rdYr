@@ -187,8 +187,12 @@ router.post('/daily-audit', (req, res) => {
   `);
 
   // Step save-safety-i (rule 2): every row is checked first; one bad number
-  // refuses the whole Save, naming the meat, and nothing is written.
-  const bad = firstBadCount(rows, 'meat_id', [['ending_actual', 'the count']], meatName);
+  // refuses the whole Save, naming the meat, and nothing is written. Only
+  // the rows saveCount will write are checked (decision (b), issue #103):
+  // touched, or no saved count yet.
+  const hasEnding = db.prepare(`SELECT 1 FROM ending_actual WHERE restaurant_id = ? AND meat_id = ? AND business_date = ?`);
+  const writesEnding = row => row.touched === true || !hasEnding.get(Number(restaurant_id), Number(row.meat_id), business_date);
+  const bad = firstBadCount(rows, 'meat_id', [['ending_actual', 'the count', writesEnding]], meatName);
   if (bad) return res.status(400).json(bad);
 
   // Then the whole Save is one transaction (saveCount's own nests inside).
@@ -317,8 +321,13 @@ router.post('/daily-audit/portions', (req, res) => {
   `);
 
   // Step save-safety-i (rule 2): every row is checked first (count and
-  // prepped); one bad number refuses the whole Save, naming the dish.
-  const bad = firstBadCount(rows, 'dish_id', [['prepped', 'the prepped number'], ['portion_actual', 'the count']], dishName);
+  // prepped); one bad number refuses the whole Save, naming the dish. Only
+  // what will be written is checked (decision (b), issue #103): prepped on a
+  // touched row; the count on a touched row or one with no saved count yet.
+  const hasPortionCount = db.prepare(`SELECT 1 FROM portion_ending_actual WHERE restaurant_id = ? AND dish_id = ? AND business_date = ?`);
+  const touched = row => row.touched === true;
+  const writesPortion = row => touched(row) || !hasPortionCount.get(Number(restaurant_id), Number(row.dish_id), business_date);
+  const bad = firstBadCount(rows, 'dish_id', [['prepped', 'the prepped number', touched], ['portion_actual', 'the count', writesPortion]], dishName);
   if (bad) return res.status(400).json(bad);
 
   // Then the whole Save is one transaction (the inner ones nest).
