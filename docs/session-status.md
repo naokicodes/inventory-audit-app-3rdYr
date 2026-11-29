@@ -136,6 +136,13 @@ to ADR-131; the index, and a map from handoff item numbers to records, is in
 `docs/decisions/README.md`. If an entry here and an ADR
 disagree, that is a bug: ask Naoki and fix both the same day.
 
+### 2026-11-30 architect, late (issue #105: save-safety-ii's two questions) - answered
+
+- PR #104 (save-safety-ii, `24c45f2`; 925 tests) parked on issue #105. Answers (Naoki: "RECS"): (1)
+  the count, receipt and shipment boxes keep what was typed - a "1,5" no longer saves as 15 without
+  a word, it is refused by name; (2) Commissary's and Stock Receipts' saves show the same plain and
+  busy messages as the rest. PR #104 builds both (the step's 2026-11-30 block).
+
 ### 2026-11-30 architect, late (save-safety-i merged; save-safety-ii's dates)
 
 - save-safety-i merged (PR #102, `730123e`, closed `9855086`; 912 tests), with issue #103's (b).
@@ -6672,6 +6679,22 @@ real calendar date: server/validate.js' isIsoDate (also used through monthOpenin
 the date's year, month and day come back unchanged from Date.UTC, so 2026-02-30, 2026-11-31 and
 2026-02-29 are refused and 2024-02-29 is accepted. Tests add those four. Touches add
 server/validate.js and server/validate.test.js.
+
+**Decisions 2026-11-30 (issue #105 answered; Naoki).** PR #104 builds both.
+- (1) The count, receipt and shipment boxes on the five pages are `type="text"` with
+  `inputmode="decimal"` (the number keypad), not `type="number"`: a number box drops a typed comma,
+  so "1,5" was saved as 15 without a word. What is typed now reaches the server, which refuses "1,5"
+  by name. Allocations keep their number boxes (they take a minus sign, which some decimal keypads
+  lack). `min="0"` goes with the number type; the server checks.
+- (2) server/routes/commissary.js and server/routes/stockReceipts.js: their catch blocks pass the
+  error to the shared handler (`next(err)`) instead of answering "Failed to ...: " + the error's own
+  text, so a locked database answers 503 with the busy message and anything else 500 with the plain
+  message, never SQLite's words. Nothing in those routes throws on purpose.
+- Tests add: a locked database on a receipt Save and on a shipment Save answers 503 with the busy
+  message; another error there answers 500 with the plain message and no SQLite text.
+- Click-through adds: "1,5" typed in a Landing count is refused by name, and nothing is saved.
+- Touches add server/routes/commissary.js, server/routes/commissary.test.js,
+  server/routes/stockReceipts.js and server/routes/stockReceipts.test.js.
 
 ## Step site-picker - the pages list only your restaurants; a refusal shows its message (A0, ADR-124)
 

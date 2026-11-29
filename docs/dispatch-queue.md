@@ -282,11 +282,13 @@ click-through. Full spec: session-status.md -> "Step save-safety-i" (and "Step s
 Save writes are checked - then `/naoki-qs 102` merges it.
 
 ### Step save-safety-ii - bad dates, doubled fields and ids refused; plain errors  [blocked: save-safety-i (order)]
-Touches: server/middleware/requireSiteAccess.js, server/middleware/requireSiteAccess.test.js, server/middleware/errors.js, server/middleware/errors.test.js, server/index.js, server/validate.js, server/validate.test.js, public/daily-audit.html, public/commissary.html, public/stock-receipts.html, public/commissary-shipments.html, public/allocations.html
+Touches: server/middleware/requireSiteAccess.js, server/middleware/requireSiteAccess.test.js, server/middleware/errors.js, server/middleware/errors.test.js, server/index.js, server/validate.js, server/validate.test.js, server/routes/commissary.js, server/routes/commissary.test.js, server/routes/stockReceipts.js, server/routes/stockReceipts.test.js, public/daily-audit.html, public/commissary.html, public/stock-receipts.html, public/commissary-shipments.html, public/allocations.html
 save-safety's rules 6 to 9 and its pages (split 2026-11-30): dates, repeated query fields and
 non-number ids refused in the site guard; a JSON error handler (no stack traces, 503 when busy, 404
 for an unknown /api path); the pages show the server's message. PUBLIC -> click-through. Full spec:
 session-status.md -> "Step save-safety-ii" (and "Step save-safety").
+**2026-11-30:** issue #105 answered (the spec's 2026-11-30 Decisions block): PR #104 builds both, then
+`/naoki-qs 104` runs the phone check and merges.
 
 ### Step site-picker - the pages list only your restaurants; a refusal shows its message  [blocked: preview-pid (order)]
 Touches: public/shell.js, public/daily-audit.html, public/sales.html, public/stock-receipts.html, public/allocations.html, public/dashboard.html, server/engines/loyversePreview.js, server/engines/loyversePreview.test.js, server/sitePicker.test.js, server/db/siteAccess.js, server/db/siteAccess.test.js
