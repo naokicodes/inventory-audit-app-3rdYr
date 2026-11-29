@@ -422,5 +422,158 @@ test('PATCH opening-stock on a COPY opening corrects the number and keeps COPY; 
   assert.strictEqual(source(), 'RECOUNT');
 });
 
-console.log(`\n${passed} passed, ${failed} failed`);
-process.exit(failed > 0 ? 1 : 0);
+// ---------- Step save-safety-i: the real landing routes over HTTP ----------
+// The real dailyAudit router and currentUser on an ephemeral port, against a
+// throwaway database file in the OS temp dir - never the live inventory.db.
+// Rows are posted the way public/daily-audit.html posts them: every row, the
+// input's text value, touched where the person typed.
+async function saveSafetyOverHttp() {
+  console.log('\nDaily Audit Route Tests (step save-safety-i: real POST /daily-audit and /daily-audit/portions)\n');
+  const os = require('os');
+  const express = require('express');
+  const { spawn } = require('child_process');
+  const DB_FILE = path.join(os.tmpdir(), `daily-audit-save-safety-test-${process.pid}-${Date.now()}.db`);
+  process.env.DB_PATH = DB_FILE;
+  const liveDb = require('../db/connection.js');
+  const { currentUser, cookieFor } = require('./auth.js');
+  const app = express();
+  app.use(express.json());
+  app.use('/api', currentUser);
+  app.use('/api', require('./dailyAudit.js'));
+
+  const DATE = '2026-11-12';
+  liveDb.prepare(`INSERT INTO restaurants (id, name, code) VALUES (1, 'Restaurant A', 'RA')`).run();
+  const meats = [[1, 'M01', 'Whole Chicken'], [2, 'M02', 'Ground Beef'], [3, 'M03', 'Pork Belly']];
+  for (const [id, code, name] of meats) {
+    liveDb.prepare(`INSERT INTO meats (id, restaurant_id, meat_code, name, unit) VALUES (?, 1, ?, ?, 'kg')`).run(id, code, name);
+    recordRecount(liveDb, 'restaurant', 1, id, '2026-11-01', 10);
+  }
+  const dishes = [[1, 'D01', 'Mozzarella Sticks'], [2, 'D02', 'Chicken Skewers'], [3, 'D03', 'Beef Tapa']];
+  for (const [id, code, name] of dishes) {
+    liveDb.prepare(`INSERT INTO dishes (id, restaurant_id, dish_code, name, prep_type) VALUES (?, 1, ?, ?, 'BATCH_PREPPED')`).run(id, code, name);
+  }
+  const roleId = Number(liveDb.prepare(
+    'INSERT INTO roles (name, can_enter_counts, can_finalize, can_admin, read_only) VALUES (?, 1, 0, 0, 0)'
+  ).run('test-counter').lastInsertRowid);
+  const counter = Number(liveDb.prepare('INSERT INTO users (name, default_role_id) VALUES (?, ?)').run('Test Counter RA', roleId).lastInsertRowid);
+  liveDb.prepare(`INSERT INTO user_sites (user_id, site_code) VALUES (?, 'RA')`).run(counter);
+
+  const server = await new Promise(resolve => { const srv = app.listen(0, () => resolve(srv)); });
+  const base = `http://localhost:${server.address().port}`;
+  const post = async (url, body) => {
+    const res = await fetch(base + url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookieFor(counter) },
+      body: JSON.stringify(body),
+    });
+    return { status: res.status, body: await res.json() };
+  };
+  const meatRows = values => values.map((v, i) => ({ meat_id: i + 1, ending_actual: v, remarks: '', touched: true }));
+  const dishRows = values => values.map((v, i) => ({ dish_id: i + 1, prepped: '0', portion_actual: v, touched: true }));
+  const count = (table, date = DATE) => liveDb.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE business_date = ?`).get(date).n;
+
+  const httpTests = [
+    ['landing: three rows with the middle one "abc" give 400 naming the middle meat and save none of them', async () => {
+      const r = await post('/api/daily-audit', { restaurant_id: 1, business_date: DATE, rows: meatRows(['4', 'abc', '6']) });
+      assert.strictEqual(r.status, 400, JSON.stringify(r.body));
+      assert.deepStrictEqual(r.body, { error: 'Ground Beef: the count must be a number, 0 or more. Nothing was saved.', row: 2 });
+      assert.strictEqual(count('ending_actual'), 0);
+      assert.strictEqual(count('count_entries'), 0);
+    }],
+    ['landing: "-7", " ", "1,5", "1e308" and 100001 in a row are each refused, and nothing is saved', async () => {
+      for (const bad of ['-7', ' ', '1,5', '1e308', 100001]) {
+        const r = await post('/api/daily-audit', { restaurant_id: 1, business_date: DATE, rows: meatRows(['4', '5', bad]) });
+        assert.strictEqual(r.status, 400, `${JSON.stringify(bad)}: ${JSON.stringify(r.body)}`);
+        assert.strictEqual(r.body.row, 3);
+        assert.ok(r.body.error.startsWith('Pork Belly: '), r.body.error);
+      }
+      assert.strictEqual(count('ending_actual'), 0);
+    }],
+    ['landing (Claude check): "1,5" in the second row gives 400 naming that meat; the same Save with "1.5" saves all three', async () => {
+      const refused = await post('/api/daily-audit', { restaurant_id: 1, business_date: DATE, rows: meatRows(['4', '1,5', '0']) });
+      assert.strictEqual(refused.status, 400);
+      assert.strictEqual(refused.body.error, 'Ground Beef: the count must be a number, 0 or more. Nothing was saved.');
+      assert.strictEqual(count('ending_actual'), 0);
+      const ok = await post('/api/daily-audit', { restaurant_id: 1, business_date: DATE, rows: meatRows(['4', '1.5', '0']) });
+      assert.strictEqual(ok.status, 200, JSON.stringify(ok.body));
+      assert.deepStrictEqual(ok.body, { ok: true, saved: 3, refused: [] });
+      const stored = liveDb.prepare('SELECT meat_id, quantity FROM ending_actual WHERE business_date = ? ORDER BY meat_id').all(DATE).map(r => [r.meat_id, r.quantity]);
+      assert.deepStrictEqual(stored, [[1, 4], [2, 1.5], [3, 0]]);
+    }],
+    ['landing: a too-large count reads "is too large - check it"', async () => {
+      const r = await post('/api/daily-audit', { restaurant_id: 1, business_date: DATE, rows: meatRows(['4', '100001', '']) });
+      assert.strictEqual(r.body.error, 'Ground Beef: the count is too large - check it. Nothing was saved.');
+    }],
+    ['portions: three rows with the middle one "abc" give 400 naming the middle dish and save none of them', async () => {
+      const r = await post('/api/daily-audit/portions', { restaurant_id: 1, business_date: DATE, rows: dishRows(['4', 'abc', '6']) });
+      assert.strictEqual(r.status, 400, JSON.stringify(r.body));
+      assert.deepStrictEqual(r.body, { error: 'Chicken Skewers: the count must be a number, 0 or more. Nothing was saved.', row: 2 });
+      assert.strictEqual(count('portion_ending_actual'), 0);
+      assert.strictEqual(count('prepped'), 0);
+    }],
+    ['portions: a bad prepped number is refused too, naming the dish; good rows then save', async () => {
+      const rows = dishRows(['4', '5', '6']);
+      rows[0].prepped = '-2';
+      const r = await post('/api/daily-audit/portions', { restaurant_id: 1, business_date: DATE, rows });
+      assert.strictEqual(r.status, 400);
+      assert.strictEqual(r.body.error, 'Mozzarella Sticks: the prepped number must be a number, 0 or more. Nothing was saved.');
+      assert.strictEqual(count('portion_ending_actual'), 0);
+      rows[0].prepped = '12';
+      const ok = await post('/api/daily-audit/portions', { restaurant_id: 1, business_date: DATE, rows });
+      assert.strictEqual(ok.status, 200, JSON.stringify(ok.body));
+      assert.strictEqual(ok.body.saved, 3);
+      assert.strictEqual(count('portion_ending_actual'), 3);
+    }],
+    ['two devices: with a second connection holding the write lock for 2 s, a landing Save waits and succeeds', async () => {
+      // A separate process: this one blocks in BEGIN IMMEDIATE while it waits.
+      const holder = spawn(process.execPath, ['-e', `
+        const { DatabaseSync } = require('node:sqlite');
+        const db = new DatabaseSync(process.argv[1]);
+        db.exec('BEGIN IMMEDIATE');
+        process.stdout.write('locked\\n');
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Number(process.argv[2]));
+        db.exec('COMMIT');
+        db.close();
+      `, DB_FILE, '2000']);
+      const exited = new Promise(resolve => holder.on('exit', resolve));
+      await new Promise((resolve, reject) => {
+        holder.stdout.on('data', d => { if (String(d).includes('locked')) resolve(); });
+        holder.on('error', reject);
+        holder.on('exit', code => reject(new Error(`lock holder exited early (${code})`)));
+      });
+      const started = Date.now();
+      const r = await post('/api/daily-audit', { restaurant_id: 1, business_date: '2026-11-13', rows: meatRows(['7', '8', '9']) });
+      const waited = Date.now() - started;
+      assert.strictEqual(r.status, 200, JSON.stringify(r.body));
+      assert.strictEqual(r.body.saved, 3);
+      assert.ok(waited >= 1000, `the Save waited for the lock (${waited} ms)`);
+      assert.strictEqual(count('ending_actual', '2026-11-13'), 3);
+      assert.strictEqual(await exited, 0);
+    }],
+  ];
+  try {
+    for (const [name, fn] of httpTests) {
+      try {
+        await fn();
+        console.log(`  PASS: ${name}`);
+        passed++;
+      } catch (err) {
+        console.log(`  FAIL: ${name}`);
+        console.log(`    ${err.message}`);
+        failed++;
+      }
+    }
+  } finally {
+    // Close the kept-alive fetch sockets and wait, so the process never
+    // exits while a handle is closing (a libuv assertion on Windows).
+    server.closeAllConnections();
+    await new Promise(resolve => server.close(resolve));
+    liveDb.close();
+    for (const f of [DB_FILE, `${DB_FILE}-wal`, `${DB_FILE}-shm`]) fs.rmSync(f, { force: true });
+  }
+}
+
+saveSafetyOverHttp().then(() => {
+  console.log(`\n${passed} passed, ${failed} failed`);
+  process.exitCode = failed > 0 ? 1 : 0;
+});

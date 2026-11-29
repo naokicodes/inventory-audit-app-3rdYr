@@ -1545,6 +1545,70 @@ async function staleSavesOverHttp() {
       assert.deepStrictEqual(byId, { [pork]: 'see <b>tag</b>', [beef]: null });
       assert.ok((await getRows('2026-11-13')).every(r => r.notes === null));
     }],
+    // Step save-safety-i (rules 2 and 3).
+    ['save-safety-i: three rows with the middle one "abc" give 400 naming the middle meat and save none of them', async () => {
+      const lamb = meat('T03');
+      recordRecount(liveDb, 'commissary', comId, lamb, '2026-11-01', 100);
+      const day = '2026-11-20';
+      const res = await fetch(base + '/api/commissary/daily-audit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: cookieFor(ana) },
+        body: JSON.stringify({ commissary_id: comId, business_date: day, rows: [
+          { commissary_meat_id: pork, ending_actual: '4', touched: true },
+          { commissary_meat_id: beef, ending_actual: 'abc', touched: true },
+          { commissary_meat_id: lamb, ending_actual: '6', touched: true },
+        ] }),
+      });
+      assert.strictEqual(res.status, 400);
+      assert.deepStrictEqual(await res.json(), { error: 'Test T02: the count must be a number, 0 or more. Nothing was saved.', row: beef });
+      assert.strictEqual(liveDb.prepare('SELECT COUNT(*) AS n FROM commissary_ending_actual WHERE business_date = ?').get(day).n, 0);
+      const ok = await save(ana, [
+        { commissary_meat_id: pork, ending_actual: '4', touched: true },
+        { commissary_meat_id: beef, ending_actual: '1.5', touched: true },
+        { commissary_meat_id: lamb, ending_actual: '0', touched: true },
+      ]);
+      assert.strictEqual(ok.saved, 3);
+    }],
+    ['save-safety-i: a shipment with a bad total or a bad line is refused, naming the field; nothing is written', async () => {
+      liveDb.prepare("INSERT INTO restaurants (id, name, code) VALUES (77, 'Test Restaurant', 'TR')").run();
+      const ra = Number(liveDb.prepare("INSERT INTO meats (restaurant_id, meat_code, name, unit) VALUES (77, 'R01', 'Test Belly', 'kg')").run().lastInsertRowid);
+      const rb = Number(liveDb.prepare("INSERT INTO meats (restaurant_id, meat_code, name, unit) VALUES (77, 'R02', 'Test Jowl', 'kg')").run().lastInsertRowid);
+      const ship = async body => {
+        const res = await fetch(base + '/api/commissary/shipments', {
+          method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: cookieFor(ana) },
+          body: JSON.stringify({ commissary_meat_id: pork, restaurant_id: 77, business_date: DATE, ...body }),
+        });
+        return { status: res.status, body: await res.json() };
+      };
+      const lines = second => [{ meat_id: ra, quantity: '2' }, { meat_id: rb, quantity: second }];
+      assert.deepStrictEqual(await ship({ total_quantity: '5', lines: lines('abc') }), { status: 400, body: { error: 'line 2 quantity must be a number, 0 or more' } });
+      assert.deepStrictEqual(await ship({ total_quantity: '-5', lines: lines('3') }), { status: 400, body: { error: 'total_quantity must be a number, 0 or more' } });
+      assert.deepStrictEqual(await ship({ total_quantity: '5', lines: lines(100001) }), { status: 400, body: { error: 'line 2 quantity is too large - check it' } });
+      assert.strictEqual(liveDb.prepare('SELECT COUNT(*) AS n FROM commissary_shipments').get().n, 0);
+      assert.strictEqual(liveDb.prepare('SELECT COUNT(*) AS n FROM stock_receipts').get().n, 0);
+      assert.strictEqual((await ship({ total_quantity: '5', lines: lines('3') })).status, 200);
+    }],
+    ['save-safety-i: the yield log refuses a bad weight, naming the field, on create and on edit', async () => {
+      const yieldCall = async (method, url, body) => {
+        const res = await fetch(base + url, {
+          method, headers: { 'Content-Type': 'application/json', Cookie: cookieFor(ana) }, body: JSON.stringify(body),
+        });
+        return { status: res.status, body: await res.json() };
+      };
+      const good = { commissary_meat_id: pork, business_date: DATE, raw_weight_in: '10', backed_weight_out: '8' };
+      assert.deepStrictEqual(await yieldCall('POST', '/api/commissary/yield-log', { ...good, raw_weight_in: '1,5' }),
+        { status: 400, body: { error: 'raw_weight_in must be a number, 0 or more' } });
+      assert.deepStrictEqual(await yieldCall('POST', '/api/commissary/yield-log', { ...good, miscut_weight: '-1' }),
+        { status: 400, body: { error: 'miscut_weight must be a number, 0 or more' } });
+      assert.deepStrictEqual(await yieldCall('POST', '/api/commissary/yield-log', { ...good, input_quantity: 'abc' }),
+        { status: 400, body: { error: 'input_quantity must be a number, 0 or more' } });
+      assert.strictEqual(liveDb.prepare('SELECT COUNT(*) AS n FROM commissary_yield_log').get().n, 0);
+      const created = await yieldCall('POST', '/api/commissary/yield-log', good);
+      assert.strictEqual(created.status, 200, JSON.stringify(created.body));
+      assert.deepStrictEqual(await yieldCall('PATCH', `/api/commissary/yield-log/${created.body.id}`, { backed_weight_out: 200000 }),
+        { status: 400, body: { error: 'backed_weight_out is too large - check it' } });
+      assert.strictEqual(liveDb.prepare('SELECT backed_weight_out FROM commissary_yield_log WHERE id = ?').get(created.body.id).backed_weight_out, 8);
+    }],
   ];
   try {
     for (const [name, fn] of httpTests) {

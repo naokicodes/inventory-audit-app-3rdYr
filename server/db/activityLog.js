@@ -12,15 +12,44 @@
 // Deliberately NOT wrapping db.prepare/run generally - only the specific
 // write paths that need create+log or edit/delete+log atomicity use this.
 
+// Step save-safety-i (rule 5): BEGIN IMMEDIATE takes the write lock at the
+// start, so a second Save waits for the first (the connection's 5-second
+// busy_timeout) instead of failing part-way. And it nests: a call inside an
+// open withTransaction on the same db runs fn directly. The depth is kept
+// here per connection (db.isTransaction is missing on Node 22.13 to 22.15).
+// A throw anywhere rolls back the outermost transaction - even an inner
+// throw the outer fn caught.
+const open = new WeakMap(); // db -> { depth, failed }
+
 function withTransaction(db, fn) {
-  db.exec('BEGIN');
+  const state = open.get(db);
+  if (state) {
+    state.depth++;
+    try {
+      return fn();
+    } catch (err) {
+      if (!state.failed) state.failed = err;
+      throw err;
+    } finally {
+      state.depth--;
+    }
+  }
+
+  db.exec('BEGIN IMMEDIATE');
+  const outer = { depth: 1, failed: null };
+  open.set(db, outer);
   try {
     const result = fn();
+    if (outer.failed) throw outer.failed;
     db.exec('COMMIT');
     return result;
   } catch (err) {
-    db.exec('ROLLBACK');
+    // A failed COMMIT may already have ended the transaction; the error
+    // that matters is err, never "no transaction is active".
+    try { db.exec('ROLLBACK'); } catch { /* already rolled back */ }
     throw err;
+  } finally {
+    open.delete(db);
   }
 }
 

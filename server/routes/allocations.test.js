@@ -263,5 +263,94 @@ test('computeMeatAudit-facing sum: the source item nets out correctly after a co
   assert.strictEqual(toSum, -4, 'target item gained 4 units this date (negative adjustment = expectedEnding increases)');
 });
 
-console.log(`\n${passed} passed, ${failed} failed`);
-process.exit(failed > 0 ? 1 : 0);
+// ---------- Step save-safety-i: the real allocations routes over HTTP ----------
+// The real router and currentUser on an ephemeral port, against a throwaway
+// database file in the OS temp dir - never the live inventory.db.
+async function saveSafetyOverHttp() {
+  console.log('\nAllocations Route Tests (step save-safety-i: real POST /allocations and /allocations/conversion)\n');
+  const os = require('os');
+  const express = require('express');
+  const DB_FILE = path.join(os.tmpdir(), `allocations-save-safety-test-${process.pid}-${Date.now()}.db`);
+  process.env.DB_PATH = DB_FILE;
+  const liveDb = require('../db/connection.js');
+  const { currentUser, cookieFor } = require('./auth.js');
+  const app = express();
+  app.use(express.json());
+  app.use('/api', currentUser);
+  app.use('/api', require('./allocations.js'));
+
+  liveDb.prepare(`INSERT INTO restaurants (id, name, code) VALUES (1, 'Restaurant A', 'RA')`).run();
+  liveDb.prepare(`INSERT INTO meats (id, restaurant_id, meat_code, name, unit) VALUES (1, 1, 'M01', 'Whole Chicken', 'kg')`).run();
+  liveDb.prepare(`INSERT INTO meats (id, restaurant_id, meat_code, name, unit) VALUES (2, 1, 'M02', 'Pork Belly', 'kg')`).run();
+  const roleId = Number(liveDb.prepare(
+    'INSERT INTO roles (name, can_enter_counts, can_finalize, can_admin, read_only) VALUES (?, 1, 1, 1, 0)'
+  ).run('test-admin').lastInsertRowid);
+  const admin = Number(liveDb.prepare('INSERT INTO users (name, default_role_id) VALUES (?, ?)').run('Test Admin', roleId).lastInsertRowid);
+
+  const server = await new Promise(resolve => { const srv = app.listen(0, () => resolve(srv)); });
+  const base = `http://localhost:${server.address().port}`;
+  const call = async (method, url, body) => {
+    const res = await fetch(base + url, {
+      method, headers: { 'Content-Type': 'application/json', Cookie: cookieFor(admin) }, body: JSON.stringify(body),
+    });
+    return { status: res.status, body: await res.json() };
+  };
+  const count = table => liveDb.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get().n;
+
+  const httpTests = [
+    ['an allocation of -5 is accepted (a reversal); of 0 refused', async () => {
+      const type = liveDb.prepare("SELECT id FROM adjustment_types WHERE name = 'Wastage'").get().id;
+      const body = quantity => ({ restaurant_id: 1, meat_id: 1, business_date: '2026-11-12', adjustment_type_id: type, quantity });
+      const ok = await call('POST', '/api/allocations', body(-5));
+      assert.strictEqual(ok.status, 200, JSON.stringify(ok.body));
+      assert.strictEqual(liveDb.prepare('SELECT quantity FROM adjustments WHERE id = ?').get(ok.body.id).quantity, -5);
+      assert.deepStrictEqual(await call('POST', '/api/allocations', body(0)), { status: 400, body: { error: 'quantity cannot be 0' } });
+      assert.deepStrictEqual(await call('POST', '/api/allocations', body('0')), { status: 400, body: { error: 'quantity cannot be 0' } });
+      assert.strictEqual(count('adjustments'), 1);
+    }],
+    ['an allocation that is not a number, or beyond 100,000 either way, is refused', async () => {
+      const type = liveDb.prepare("SELECT id FROM adjustment_types WHERE name = 'Wastage'").get().id;
+      const body = quantity => ({ restaurant_id: 1, meat_id: 1, business_date: '2026-11-12', adjustment_type_id: type, quantity });
+      assert.deepStrictEqual(await call('POST', '/api/allocations', body('abc')), { status: 400, body: { error: 'quantity must be a number' } });
+      assert.deepStrictEqual(await call('POST', '/api/allocations', body('1,5')), { status: 400, body: { error: 'quantity must be a number' } });
+      assert.deepStrictEqual(await call('POST', '/api/allocations', body(-100001)), { status: 400, body: { error: 'quantity is too large - check it' } });
+      assert.deepStrictEqual(await call('POST', '/api/allocations', body(100001)), { status: 400, body: { error: 'quantity is too large - check it' } });
+      assert.strictEqual(count('adjustments'), 1);
+      assert.strictEqual((await call('POST', '/api/allocations', body('2.5'))).status, 200);
+    }],
+    ['a conversion with a non-number, 0 or a too-large quantity is refused, naming the field; nothing is written', async () => {
+      const before = count('adjustments');
+      const body = (from_quantity, to_quantity) => ({ restaurant_id: 1, business_date: '2026-11-12', from_meat_id: 1, from_quantity, to_meat_id: 2, to_quantity });
+      assert.deepStrictEqual(await call('POST', '/api/allocations/conversion', body('abc', 2)), { status: 400, body: { error: 'from_quantity must be a number' } });
+      assert.deepStrictEqual(await call('POST', '/api/allocations/conversion', body(2, 0)), { status: 400, body: { error: 'to_quantity cannot be 0' } });
+      assert.deepStrictEqual(await call('POST', '/api/allocations/conversion', body(2, 100001)), { status: 400, body: { error: 'to_quantity is too large - check it' } });
+      assert.strictEqual((await call('POST', '/api/allocations/conversion', body(-2, 2))).status, 400, 'the direction rule stays: both positive');
+      assert.strictEqual(count('adjustments'), before);
+    }],
+  ];
+  try {
+    for (const [name, fn] of httpTests) {
+      try {
+        await fn();
+        console.log(`  PASS: ${name}`);
+        passed++;
+      } catch (err) {
+        console.log(`  FAIL: ${name}`);
+        console.log(`    ${err.message}`);
+        failed++;
+      }
+    }
+  } finally {
+    // Close the kept-alive fetch sockets and wait, so the process never
+    // exits while a handle is closing (a libuv assertion on Windows).
+    server.closeAllConnections();
+    await new Promise(resolve => server.close(resolve));
+    liveDb.close();
+    for (const f of [DB_FILE, `${DB_FILE}-wal`, `${DB_FILE}-shm`]) fs.rmSync(f, { force: true });
+  }
+}
+
+saveSafetyOverHttp().then(() => {
+  console.log(`\n${passed} passed, ${failed} failed`);
+  process.exitCode = failed > 0 ? 1 : 0;
+});

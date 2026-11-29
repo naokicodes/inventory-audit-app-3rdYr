@@ -13,6 +13,11 @@ const { computeYieldRow } = require('../engines/commissaryYieldEngine.js');
 const { computeCommissaryDailyAudit } = require('../engines/commissaryAuditEngine.js');
 const { withTransaction, logActivity } = require('../db/activityLog.js');
 const { isIsoDate, isBlocked, getMonthOpeningStatus, recordRecount, copyAll } = require('../engines/monthOpening.js');
+const { isBlank, firstBadCount, fieldError } = require('../validate.js');
+
+// Step save-safety-i: a refused count row's message names the meat.
+const commissaryMeatName = id => ((typeof id === 'number' || typeof id === 'string')
+  && db.prepare('SELECT name FROM commissary_meats WHERE id = ?').get(id)?.name) || `Meat ${id}`;
 const { listSiteCodes, siteCodeIn } = require('../db/siteAccess.js');
 const requireAdmin = require('../middleware/requireAdmin.js');
 
@@ -244,23 +249,33 @@ router.post('/commissary/daily-audit', (req, res) => {
   // stored for that meat and day (a first count is still written). notes:
   // an absent key keeps the stored note; a sent value replaces it, and an
   // empty or blank one clears it. `saved` counts the rows written.
-  let saved = 0;
-  const refused = [];
-  for (const row of rows) {
-    if (row.ending_actual !== null && row.ending_actual !== undefined && row.ending_actual !== '') {
-      if (isBlocked(db, 'commissary', null, row.commissary_meat_id, business_date)) {
-        refused.push(row.commissary_meat_id);
-        continue;
+  //
+  // Step save-safety-i (rule 2): every row is checked first; one bad number
+  // refuses the whole Save, naming the meat, and nothing is written. Then
+  // the whole Save is one transaction.
+  const bad = firstBadCount(rows, 'commissary_meat_id', [['ending_actual', 'the count']], commissaryMeatName);
+  if (bad) return res.status(400).json(bad);
+
+  const { saved, refused } = withTransaction(db, () => {
+    let saved = 0;
+    const refused = [];
+    for (const row of rows) {
+      if (!isBlank(row.ending_actual)) {
+        if (isBlocked(db, 'commissary', null, row.commissary_meat_id, business_date)) {
+          refused.push(row.commissary_meat_id);
+          continue;
+        }
+        const stored = getStored.get(row.commissary_meat_id, business_date);
+        if (row.touched !== true && stored) continue;
+        let notes;
+        if (!Object.prototype.hasOwnProperty.call(row, 'notes')) notes = stored ? stored.notes : null;
+        else notes = (row.notes === null || row.notes === undefined || String(row.notes).trim() === '') ? null : row.notes;
+        upsertEndingActual.run(row.commissary_meat_id, business_date, Number(row.ending_actual), notes, createdBy, req.user?.id ?? null);
+        saved++;
       }
-      const stored = getStored.get(row.commissary_meat_id, business_date);
-      if (row.touched !== true && stored) continue;
-      let notes;
-      if (!Object.prototype.hasOwnProperty.call(row, 'notes')) notes = stored ? stored.notes : null;
-      else notes = (row.notes === null || row.notes === undefined || String(row.notes).trim() === '') ? null : row.notes;
-      upsertEndingActual.run(row.commissary_meat_id, business_date, Number(row.ending_actual), notes, createdBy, req.user?.id ?? null);
-      saved++;
     }
-  }
+    return { saved, refused };
+  });
 
   res.json({ ok: true, saved, refused });
 });
@@ -400,6 +415,13 @@ router.post('/commissary/shipments', (req, res) => {
     if (!line || !line.meat_id || line.quantity === undefined || line.quantity === null || line.quantity === '') {
       return res.status(400).json({ error: 'Each line requires meat_id and quantity' });
     }
+  }
+  // Step save-safety-i (rule 3): the total and each line are 0 or more, at
+  // most 100,000; the 400 names the field.
+  const badNumber = fieldError('total_quantity', total_quantity)
+    || lines.map((line, i) => fieldError(`line ${i + 1} quantity`, line.quantity)).find(Boolean);
+  if (badNumber) {
+    return res.status(400).json({ error: badNumber });
   }
 
   const commissaryMeat = db.prepare('SELECT id FROM commissary_meats WHERE id = ? AND active = 1').get(commissary_meat_id);
@@ -771,6 +793,19 @@ router.put('/commissary/conversion-standards/:id', requireAdmin, (req, res) => {
 //   raw_weight_in - the output and the recoverable trim both come out of
 //   the raw weight.
 // Returns an error string, or null if valid.
+// Step save-safety-i (rule 3): the yield log's four numbers, each checked
+// when sent (a blank one is not written): 0 or more, at most 100,000. The
+// message names the first bad field, or null. The rules below still apply.
+const YIELD_NUMBER_FIELDS = ['raw_weight_in', 'backed_weight_out', 'input_quantity', 'miscut_weight'];
+function yieldNumberError(body) {
+  for (const field of YIELD_NUMBER_FIELDS) {
+    if (isBlank(body[field])) continue;
+    const error = fieldError(field, body[field]);
+    if (error) return error;
+  }
+  return null;
+}
+
 const YIELD_WEIGHT_EPSILON = 1e-9; // float rounding tolerance only, matches commissaryYieldEngine.js
 
 function validateYieldOutputAndInputQty(sourceMeat, outputCommissaryMeatId, inputQuantity, rawWeightIn, backedWeightOut, miscutWeight) {
@@ -825,6 +860,13 @@ router.post('/commissary/yield-log', (req, res) => {
   if (!commissary_meat_id || !business_date || raw_weight_in === undefined || raw_weight_in === null || raw_weight_in === ''
       || backed_weight_out === undefined || backed_weight_out === null || backed_weight_out === '') {
     return res.status(400).json({ error: 'commissary_meat_id, business_date, raw_weight_in, and backed_weight_out are required' });
+  }
+
+  // Step save-safety-i (rule 3): each weight sent is 0 or more, at most
+  // 100,000; the 400 names the field.
+  const badWeight = yieldNumberError(req.body);
+  if (badWeight) {
+    return res.status(400).json({ error: badWeight });
   }
 
   const meat = db.prepare('SELECT * FROM commissary_meats WHERE id = ?').get(commissary_meat_id);
@@ -890,6 +932,11 @@ router.patch('/commissary/yield-log/:id', (req, res) => {
   const existing = getYieldLogRow(id);
   if (!existing || existing.deleted_at) {
     return res.status(404).json({ error: 'Yield log entry not found' });
+  }
+
+  const badWeight = yieldNumberError(req.body);
+  if (badWeight) {
+    return res.status(400).json({ error: badWeight });
   }
 
   const nextRawIn = raw_weight_in !== undefined && raw_weight_in !== null && raw_weight_in !== '' ? Number(raw_weight_in) : existing.raw_weight_in;
