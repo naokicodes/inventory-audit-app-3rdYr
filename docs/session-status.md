@@ -136,6 +136,12 @@ to ADR-131; the index, and a map from handoff item numbers to records, is in
 `docs/decisions/README.md`. If an entry here and an ADR
 disagree, that is a bug: ask Naoki and fix both the same day.
 
+### 2026-11-30 architect, late (save-safety-i merged; save-safety-ii's dates)
+
+- save-safety-i merged (PR #102, `730123e`, closed `9855086`; 912 tests), with issue #103's (b).
+  save-safety-ii is next. Its rule 6 needs a real calendar date, and save-safety-i's isIsoDate
+  accepts 2026-02-30 and 2026-11-31: save-safety-ii's 2026-11-30 line makes it exact.
+
 ### 2026-11-30 architect, late (issue #103: save-safety-i's three questions) - answered
 
 - PR #102 (save-safety-i, `a3527fa`; 908 tests) parked on issue #103. Answers (Naoki: "rec"): (a) a
@@ -6660,6 +6666,12 @@ public/commissary-shipments.html, public/allocations.html. PUBLIC -> click-throu
 parent's Claude checks (as Test Counter RA, Test Commi and Test Admin) and its You check.
 
 Not in scope: the parent's.
+
+**Added 2026-11-30 (save-safety-i merged; cubic's date findings on PR #102).** A real date means a
+real calendar date: server/validate.js' isIsoDate (also used through monthOpening.js) checks that
+the date's year, month and day come back unchanged from Date.UTC, so 2026-02-30, 2026-11-31 and
+2026-02-29 are refused and 2024-02-29 is accepted. Tests add those four. Touches add
+server/validate.js and server/validate.test.js.
 
 ## Step site-picker - the pages list only your restaurants; a refusal shows its message (A0, ADR-124)
 
