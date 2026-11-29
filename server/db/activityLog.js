@@ -28,7 +28,8 @@ function withTransaction(db, fn) {
     try {
       return fn();
     } catch (err) {
-      if (!state.failed) state.failed = err;
+      // A flag, not the thrown value: even `throw null` must roll back.
+      if (!state.failed) state.failed = { error: err };
       throw err;
     } finally {
       state.depth--;
@@ -40,7 +41,7 @@ function withTransaction(db, fn) {
   open.set(db, outer);
   try {
     const result = fn();
-    if (outer.failed) throw outer.failed;
+    if (outer.failed) throw outer.failed.error;
     db.exec('COMMIT');
     return result;
   } catch (err) {

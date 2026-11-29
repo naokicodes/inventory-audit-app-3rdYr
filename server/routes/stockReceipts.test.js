@@ -12,7 +12,9 @@
 // in-memory node:sqlite DB, real schema, plain assertions, small
 // helpers mirroring stockReceipts.js's exact current logic (not a live
 // Express server). Also verified live against a real booted server
-// this session - see the changelog entry.
+// this session - see the changelog entry. Step save-safety-i adds a
+// section at the end that runs the real router over HTTP; the number
+// check (rule 3) is tested there, not in the mirrored helpers.
 
 const { DatabaseSync } = require('node:sqlite');
 const assert = require('assert');

@@ -768,6 +768,19 @@ router.put('/commissary/conversion-standards/:id', requireAdmin, (req, res) => {
   res.json({ ok: true });
 });
 
+// Step save-safety-i (rule 3): the yield log's four numbers, each checked
+// when sent (a blank one is not written): 0 or more, at most 100,000. The
+// message names the first bad field, or null. The rules below still apply.
+const YIELD_NUMBER_FIELDS = ['raw_weight_in', 'backed_weight_out', 'input_quantity', 'miscut_weight'];
+function yieldNumberError(body) {
+  for (const field of YIELD_NUMBER_FIELDS) {
+    if (isBlank(body[field])) continue;
+    const error = fieldError(field, body[field]);
+    if (error) return error;
+  }
+  return null;
+}
+
 // Shared validation for output_commissary_meat_id / input_quantity, used by
 // both POST and PATCH below (24b-iv). sourceMeat is the INPUT commissary
 // meat's own row (needs .commissary_id and .unit).
@@ -793,19 +806,6 @@ router.put('/commissary/conversion-standards/:id', requireAdmin, (req, res) => {
 //   raw_weight_in - the output and the recoverable trim both come out of
 //   the raw weight.
 // Returns an error string, or null if valid.
-// Step save-safety-i (rule 3): the yield log's four numbers, each checked
-// when sent (a blank one is not written): 0 or more, at most 100,000. The
-// message names the first bad field, or null. The rules below still apply.
-const YIELD_NUMBER_FIELDS = ['raw_weight_in', 'backed_weight_out', 'input_quantity', 'miscut_weight'];
-function yieldNumberError(body) {
-  for (const field of YIELD_NUMBER_FIELDS) {
-    if (isBlank(body[field])) continue;
-    const error = fieldError(field, body[field]);
-    if (error) return error;
-  }
-  return null;
-}
-
 const YIELD_WEIGHT_EPSILON = 1e-9; // float rounding tolerance only, matches commissaryYieldEngine.js
 
 function validateYieldOutputAndInputQty(sourceMeat, outputCommissaryMeatId, inputQuantity, rawWeightIn, backedWeightOut, miscutWeight) {

@@ -4,6 +4,8 @@
 // Also verified against a real running server via live HTTP requests in
 // this session (see the changelog entry for step 22) - not re-run here
 // since that needs a live process, but the logic under test is identical.
+// Step save-safety-i adds a section at the end that runs the real router
+// over HTTP (the number checks, rule 4).
 
 const { DatabaseSync } = require('node:sqlite');
 const assert = require('assert');

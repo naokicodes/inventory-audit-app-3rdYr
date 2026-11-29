@@ -186,6 +186,23 @@ test('save-safety-i: an inner throw the outer fn catches still rolls back the ou
   assert.strictEqual(countYield(), before);
 });
 
+test('save-safety-i: a caught inner `throw null` still rolls back the outer transaction', () => {
+  const before = countYield();
+  let caught = 'not thrown';
+  try {
+    withTransaction(db, () => {
+      insertYield('2026-11-08');
+      try {
+        withTransaction(db, () => { throw null; }); // eslint-disable-line no-throw-literal
+      } catch { /* the outer carries on */ }
+    });
+  } catch (err) {
+    caught = err;
+  }
+  assert.strictEqual(caught, null);
+  assert.strictEqual(countYield(), before);
+});
+
 test('save-safety-i: after a rollback the next withTransaction starts fresh (depth reset)', () => {
   const before = countYield();
   withTransaction(db, () => insertYield('2026-11-07'));
