@@ -54,8 +54,9 @@ used as that staff member would.
 - **Few words.** A label, not a sentence. Help text only where a mistake costs something.
 - **The order of the work.** Top to bottom in the order the person does it (Naoki's flow), one main
   action per part of the screen.
-- **Colors that guide,** the same on every page: the next thing to do, done, needs attention,
-  error. The first pass picks the four (from the Look section's palette); later pages reuse them.
+- **Colors that guide,** the same on every page (ADR-128, the Look section's meanings): the next
+  thing to do = the accent, on the one main action of each part of the screen; done = green; needs
+  attention = amber; short or error = red. Later pages reuse them; no new colors.
 - **Room.** Space between parts; tap targets at least 48px high.
 - Assume someone who has never seen the app and reads little.
 

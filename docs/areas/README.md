@@ -32,7 +32,7 @@ money details live in the private notes (Claude project files), never here.
 | 3 | [Kitchen veggies](veggies.md) | Confirmed (Silingan, FC) | Drafted | Built: side items (PR #74); side-sheets Specced (parked until roster-fill) |
 | 4 | [Pantry](pantry.md) | Confirmed (Silingan, FC) | Drafted | Built: side items (PR #74); side-sheets Specced (parked until roster-fill) |
 | 5 | [Bar](bar.md) | Confirmed (all three) | Drafted | Decided (ADR-087): sellables against Loyverse, raws side-style, deal drinks, supervisor checks; FC drinks only |
-| 6 | [Roster](roster.md) | Confirmed (Silingan: the Nov 16-22 sheet, the 11-17 message); Written (Likod, FC) | Drafted (Fill) | Built: business day (PR #55); Specced: shift rows and Fill (ADR-096), any number of jobs a day (ADR-107); roster board Decided (ADR-090) |
+| 6 | [Roster](roster.md) | Confirmed (Silingan: the Nov 16-22 sheet, the 11-17 message; FC: the Nov 2-8 sheet); Written (Likod) | Drafted (Fill; the supervisors' needs) | Built: business day (PR #55); Specced: shift rows and Fill (ADR-096), any number of jobs a day (ADR-107), views, People, print and changes (ADR-129); roster board Decided (ADR-090) |
 | 7 | [Supplier orders and buying](supplier-orders.md) | Written | Written (the sort, the typed PO) | Decided; supply-tags Specced; suppliers and po-lines Specced (ADR-119, ADR-120) |
 | 8 | [Arrivals and bills](arrivals-and-bills.md) | Written | Written (the receive screen) | Decided; receive Specced (ADR-121) |
 | 9 | [Staff meals and in-house](staff-meals.md) | Confirmed | Drafted | Built: meal settings (PR #82); log, check and view Specced (parked until roster-fill); side items on meals Decided (ADR-109) |

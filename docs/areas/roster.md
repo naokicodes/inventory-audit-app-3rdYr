@@ -1,6 +1,6 @@
 # Roster
 
-Status: IRL Confirmed (Silingan, the Nov 16-22 sheet and the 11-17 message), Written (Likod, FC) - FLOW Drafted (Fill, 2026-11-16) - APP Specced (ADR-096, roster-fill)
+Status: IRL Confirmed (Silingan, the Nov 16-22 sheet and the 11-17 message; FC, the Nov 2-8 sheet), Written (Likod) - FLOW Drafted (Fill, 2026-11-16; the supervisors' needs, 2026-11-30) - APP Specced (ADR-096, ADR-129, roster-fill)
 
 ## IRL - how it works today
 
@@ -29,6 +29,16 @@ the 2026-10-28 architect chat; transcribed here so the photos are not needed aga
   for now.
 - FC: Cashier, Kitchen, Pizza, Bar, Dining, Alfresco, Scullery, Day off, totals. Shift times and
   breaks are written in the row labels. No supervisor or head-chef row.
+
+**FC's paper roster now** (source: the main supervisor's sheet for the week of Nov 2-8, a photo sent
+on 2026-11-29; no names here). She writes it by hand and wanted a typed copy to
+print; Naoki typed it into an Excel template (2026-11-29).
+- Rows: Cashier, in a 9AM row and a 12NN row; Kitchen, in three rows (9AM-11PM, 12NN, and
+  10AM-10PM, that one at the weekend only); Pizza; Bar; Dining; Alfresco; Scullery. Then Day off, and
+  the totals Present and Day off for each day.
+- The breaks sit in a notes box at the bottom, one per post (a window and its length, "2 hrs break
+  (1-3pm)"), with evening covers written beside them (the workbook's FC tab has them in the row
+  labels). It ends "Prepared:" with the main supervisor's name.
 
 **Who makes it** (chats 2026-10-28 and 2026-11-01):
 - Silingan is the headquarters: a supervisor based there makes the roster for all three
@@ -118,6 +128,26 @@ Redrafted 2026-11-16 (ADR-096); it replaces the 11-01 draft.
 8. At count time, people pick their name; tonight's people are listed first.
 9. The day's Present count prefills the staff-meal head count.
 
+**What the supervisors need** (Naoki, 2026-11-30; ADR-129):
+- Silingan's supervisor faces constant changes: staff ask to move a day off because of their plans.
+  Sometimes that is possible, sometimes a hassle. He should see everything on his phone, print the
+  week, and see each person's status - day offs, main and sub stations - and filter by job.
+- He prints the week, writes the changes on the paper as they come, and types them into the app
+  later to keep them. The app keeps each change as what it is (absent, leave, sick, a day off moved)
+  with its reason and history, and never blocks one.
+- Views like a calendar's: Day, 3 days, Week. A phone opens on Day; Week is the paper grid.
+- Printing is from a computer first. The printer is on the main supervisor's laptop, which everyone
+  uses; it is on the cashier network, as is everything for official work (the staff network is
+  closed, for non-work use, and reaches nothing). The restaurant PC sits on a kitchen shelf and
+  nobody uses it. Paper: A4, Short (8.5 x 11 in) or Long (8.5 x 13 in). Some staff prefer paper too,
+  because it is much larger.
+- Tablets come much later: one shared tablet per area. At Silingan one for everyone (the kitchen,
+  the podium at arrival, the landing at the ending count), though the head chefs and the commi have
+  their own phones. At Likod one shared by Likod and the commi (the grillers' counts after service,
+  Likod's Loyverse kitchen display at night, the commi in the morning and afternoon). Pizza already
+  uses Naoki's tablet for its Loyverse kitchen display. Until then, tests use the supervisors' and
+  head chefs' phones and Naoki's tablet.
+
 ## APP
 
 - Decided: ADR-013 (the roster), ADR-034 (roles per site), ADR-035 (the landing is the head-chef
@@ -137,12 +167,20 @@ Redrafted 2026-11-16 (ADR-096); it replaces the 11-01 draft.
 - Specced 2026-11-16 (ADR-096): shift rows and minimums per station, usual break and "also works",
   two placements a day, Start the week (day offs only), leave as from-to dates, the paper-like week
   view, and Fill (step roster-fill). FC gets the same; Likod waits for A12.
+- Decided 2026-11-30 (ADR-129): Day | 3 days | Week views at every width; a People tab by job; Print
+  on A4, Short or Long, landscape, one page, from a computer first; each change kept as what it is,
+  never blocked. The roster's pages use ADR-128's colors (the staff-friendly pass, ADR-115).
 
 ## Open questions
 
 - 2026-11-23 (ADR-114): the roster is the first staff test at the restaurant PC, with Naoki and the
   supervisor; its pages get the staff-friendly pass first (ADR-115).
 - How the supervisor shares the roster: answered 2026-11-17 (a daily text message, above).
+- A shared tablet's login (2026-11-30): a login lasts until 8 AM (ADR-113) and the top bar has "Log
+  out", so on a tablet several people use, whoever logged in first stays logged in and the next
+  person saves under their name unless they log out. Decide with the tablets (much later); for
+  example a shared-tablet setting with the name shown large, "Not you?", and a log-out after each
+  Save or a few idle minutes.
 - Silingan's stations, rows, minimums and people are drafted in the private notes (2026-11-16). Naoki
   (2026-11-22): build with the draft; the supervisor corrects names, times and minimums on the Staff
   page after the update.

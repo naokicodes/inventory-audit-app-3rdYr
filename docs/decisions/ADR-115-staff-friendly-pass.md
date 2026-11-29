@@ -1,6 +1,6 @@
 # ADR-115 A page goes to staff only after a staff-friendly pass
 
-- Status: Accepted 2026-11-23
+- Status: Accepted 2026-11-23; its four colors named by ADR-128
 - Decided by: Naoki
 - Supersedes: none (adds to ADR-111: the full visual pass stays later)
 
