@@ -330,10 +330,14 @@
     // '' -> null (field genuinely empty, matches "missing" in the engine).
     // Non-numeric/partial input (e.g. a lone '-') -> null too, rather than
     // showing NaN mid-recalc while the user is still typing.
+    // save-safety-ii: the count boxes are text boxes, so the live figures
+    // read only a plain decimal (as the server does); a blank, a space,
+    // "1,5" or "0x1A" shows nothing rather than a made-up number.
+    const PLAIN_DECIMAL = /^-?(\d+(\.\d*)?|\.\d+)$/;
     function toNumOrNull(v) {
-      if (v === '' || v === null || v === undefined) return null;
-      const n = Number(v);
-      return Number.isNaN(n) ? null : n;
+      if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+      if (typeof v !== 'string' || !PLAIN_DECIMAL.test(v)) return null;
+      return Number(v);
     }
 
     // Step 26a: rebuilds the same "(N days)"/"incl. X recount difference"

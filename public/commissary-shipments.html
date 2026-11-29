@@ -394,7 +394,9 @@
         newNotes.value = '';
         renderLines();
         updateLineSumHint();
-        await loadContext(); // "shipped out so far" should now include this shipment
+        // "shipped out so far" should now include this shipment. A failed
+        // refresh must not replace the saved message with an error.
+        loadContext().catch(() => {});
       } catch (err) {
         addStatus.textContent = errorText(err, 'Error: ');
         addStatus.className = 'status-message error';

@@ -270,7 +270,8 @@
           newQty.value = '';
           newConvertsToQty.value = '';
           newNotes.value = '';
-          await loadAllocations();
+          // A failed refresh must not replace the saved message with an error.
+          loadAllocations().catch(() => {});
         } catch (err) {
           addStatus.textContent = errorText(err, 'Error: ');
           addStatus.className = 'status-message error';
@@ -307,7 +308,8 @@
         addStatus.className = 'status-message success';
         newQty.value = '';
         newNotes.value = '';
-        await loadAllocations();
+        // A failed refresh must not replace the saved message with an error.
+        loadAllocations().catch(() => {});
       } catch (err) {
         addStatus.textContent = errorText(err, 'Error: ');
         addStatus.className = 'status-message error';
