@@ -25,6 +25,8 @@
     .section-panel { display: none; }
     .section-panel.active { display: block; }
     small.hint { color: var(--ink2); }
+    /* Step cost-guard (U-12): a row save's answer, under the row's last box. */
+    .row-msg { display: block; margin-top: 0.25rem; width: max-content; max-width: 16rem; white-space: normal; }
   </style>
 </head>
 <body class="page-wide">
@@ -67,7 +69,7 @@
       <label>Code <input id="meat-code" placeholder="M12"></label>
       <label>Name <input id="meat-name" placeholder="Beef Shank"></label>
       <label>Unit <select id="meat-unit"><option value="kg">kg</option><option value="unit">unit</option></select></label>
-      <label>Cost/unit <input id="meat-cost" type="number" step="0.01"></label>
+      <label>Cost/unit <input id="meat-cost" type="number" step="0.01" data-cost></label>
       <button id="add-meat">Add Meat</button>
     </div>
     <div id="meats-table">Loading...</div>
@@ -84,7 +86,7 @@
           <option value="BATCH_PREPPED">Batch-Prepped</option>
         </select>
       </label>
-      <label>Cost/portion <input id="dish-cost" type="number" step="0.01"></label>
+      <label>Cost/portion <input id="dish-cost" type="number" step="0.01" data-cost></label>
       <button id="add-dish">Add Dish</button>
     </div>
     <div id="dishes-table">Loading...</div>
@@ -129,7 +131,7 @@
     <h2>Shipment Presets</h2>
     <small class="hint">"Quick formulas" for the <a href="commissary-shipments.html">Shipments</a> page's Load-preset dropdown - a named, reusable set of destination-meat quantities for one (commissary meat, restaurant) pair. Presets are autofill only; the Shipments form never enforces or validates against them.</small>
     <div class="add-form">
-      <label>Commissary meat <select id="preset-commissary-meat"></select></label>
+      <label>Commissary meat <select id="preset-commissary-meat" data-picker></select></label>
     </div>
 
     <h3>Existing presets for this meat + restaurant (above)</h3>
@@ -155,7 +157,7 @@
     <h2>Conversion Standards</h2>
     <small class="hint">The conversion-efficiency rate for one (commissary meat, restaurant meat) pair - e.g. "Jowl &rarr; FC's Bagnet: 0.3 units per kg." Used by the <a href="commissary-shipments.html">Shipments</a> form to compute an implied-input hint as lines are typed. Not the same as a Shipment Preset (that's a demand mix, can have several); a Standard is a rate fact, exactly one per pairing.</small>
     <div class="add-form">
-      <label>Commissary meat <select id="cs-commissary-meat"></select></label>
+      <label>Commissary meat <select id="cs-commissary-meat" data-picker></select></label>
     </div>
 
     <h3>Existing standards for this meat + restaurant (above)</h3>
@@ -196,14 +198,14 @@
     <h2>Commissary Meats</h2>
     <small class="hint">Each commissary catalogs its own meats independently, same as each restaurant catalogs its own Meats tab above. Meat Type (optional) tags this meat for cross-commissary Conversion Standards.</small>
     <div class="add-form">
-      <label>Commissary <select id="commissary-meat-commissary"></select></label>
+      <label>Commissary <select id="commissary-meat-commissary" data-picker></select></label>
     </div>
     <div class="add-form">
       <label>Code <input id="commissary-meat-code" placeholder="e.g. CM10"></label>
       <label>Name <input id="commissary-meat-name" placeholder="e.g. Pork Jowl"></label>
       <label>Unit <select id="commissary-meat-unit"><option value="kg">kg</option><option value="unit">unit</option></select></label>
       <label>Allowed leeway % <input id="commissary-meat-leeway" type="number" step="0.01"></label>
-      <label>Cost/unit <input id="commissary-meat-cost" type="number" step="0.01"></label>
+      <label>Cost/unit <input id="commissary-meat-cost" type="number" step="0.01" data-cost></label>
       <label>Meat Type <select id="commissary-meat-type"><option value="">(none)</option></select></label>
       <button id="add-commissary-meat">Add Commissary Meat</button>
     </div>
@@ -216,7 +218,7 @@
     <h2>Side items</h2>
     <small class="hint">Sheets and items come from the Side items tab of the settings workbook. Tap an item to fix it.</small>
     <div class="add-form">
-      <label>Site <select id="side-site"></select></label>
+      <label>Site <select id="side-site" data-picker></select></label>
     </div>
     <div id="side-sheet-tabs" class="side-sheet-tabs"></div>
     <div id="side-items-list">Loading...</div>
@@ -228,13 +230,13 @@
     <h2>Staff meals</h2>
     <small class="hint">The fixed budget is the budget; head count x per-head rate is the maximum. Only a rate: the maximum is also the budget.</small>
     <div class="add-form">
-      <label>Restaurant <select id="meal-site"></select></label>
+      <label>Restaurant <select id="meal-site" data-picker></select></label>
     </div>
     <div id="meal-slots">Loading...</div>
     <div class="add-form">
       <label>Slot name <input id="meal-slot-name" placeholder="e.g. Evening"></label>
-      <label>Fixed budget <input id="meal-slot-fixed" type="number" step="any" min="0" inputmode="decimal" placeholder="none"></label>
-      <label>Per-head rate <input id="meal-slot-rate" type="number" step="any" min="0" inputmode="decimal" placeholder="none"></label>
+      <label>Fixed budget <input id="meal-slot-fixed" data-cost type="number" step="any" min="0" inputmode="decimal" placeholder="none"></label>
+      <label>Per-head rate <input id="meal-slot-rate" data-cost type="number" step="any" min="0" inputmode="decimal" placeholder="none"></label>
       <button id="add-meal-slot">Add slot</button>
     </div>
     <p id="meal-slot-msg" class="status-message" role="status"></p>
@@ -244,7 +246,7 @@
     <div class="add-form">
       <label>Cups per head <input id="rice-cups" type="number" step="any" min="0" inputmode="decimal"></label>
       <label>Grams per cup <input id="rice-grams" type="number" step="any" min="0" inputmode="decimal"></label>
-      <label>Price per kg <input id="rice-price" type="number" step="any" min="0" inputmode="decimal"></label>
+      <label>Price per kg <input id="rice-price" data-cost type="number" step="any" min="0" inputmode="decimal"></label>
       <label>From which day <input id="rice-from" type="date"></label>
       <button id="add-rice-rate">Add rate</button>
     </div>
@@ -273,6 +275,70 @@
   <script>
     const restaurantSelect = document.getElementById('restaurant');
     let currentRestaurantId = null;
+
+    // Step cost-guard (U-12): every table's row save goes through saveRow.
+    // It sends the row and shows "Saved" beside it, or the server's message;
+    // on an error the table reloads so it shows what is stored, and the
+    // message moves to the reloaded row. Each table's box id -> its loader.
+    const tableLoaders = {
+      'restaurants-table': loadRestaurantsTable, 'meats-table': loadMeats, 'dishes-table': loadDishes,
+      'recipes-table': loadRecipes, 'adjustment-types-table': loadAdjustmentTypes, 'locations-table': loadLocations,
+      'shipment-presets-table': loadShipmentPresets, 'conversion-standards-table': loadConversionStandards,
+      'commissaries-table': loadCommissariesTable, 'meat-types-table': loadMeatTypesTable,
+      'commissary-meats-table': loadCommissaryMeats, 'meal-slots': loadMealSlots,
+    };
+    function rowMessage(row, text, error) {
+      const cell = row.lastElementChild;
+      let msg = cell.querySelector('.row-msg');
+      if (!msg) {
+        msg = document.createElement('span');
+        msg.setAttribute('role', 'status');
+        cell.appendChild(msg);
+      }
+      msg.className = 'row-msg status-message ' + (error ? 'error' : 'success');
+      msg.textContent = text;
+    }
+    const rowIdOf = row => row.dataset.id || (row.querySelector('[data-id]') || {}).dataset?.id;
+    // Reloads the row's table, then shows the message on the row with the same id.
+    async function reloadAndMark(row, text, error) {
+      const box = row.closest('[id]');
+      const id = rowIdOf(row);
+      if (box && tableLoaders[box.id]) await tableLoaders[box.id]();
+      const same = box && id ? box.querySelector(`[data-id="${id}"]`) : null;
+      rowMessage(same ? same.closest('tr') : row, text, error);
+    }
+    // PUTs body to url for this table row. Returns the server's answer, or null when refused.
+    async function saveRow(url, body, row) {
+      let out = null;
+      let error = null;
+      try {
+        const res = await fetch(url, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        out = await res.json().catch(() => ({}));
+        if (!res.ok || out.ok === false) error = out.error || `Save failed (${res.status})`;
+      } catch (err) {
+        error = 'Could not reach the server. Nothing was saved.';
+      }
+      if (error) {
+        await reloadAndMark(row, error, true);
+        return null;
+      }
+      rowMessage(row, 'Saved', false);
+      return out;
+    }
+
+    // Settings writes are admin-only (ADR-042): for anyone else every box is
+    // disabled and the add forms' money boxes are hidden. The pickers
+    // (data-picker), the sheet tabs and the side-item headers still work.
+    AppShell.me.then(user => {
+      if (user && user.can_admin === 1) return;
+      document.querySelectorAll('[data-cost]').forEach(input => { input.closest('label').style.display = 'none'; });
+      const lock = () => document.querySelectorAll('.section-panel input, .section-panel select, .section-panel textarea, .section-panel button')
+        .forEach(el => {
+          if (!el.disabled && !el.matches('[data-picker], .side-sheet-tabs button, .side-item-head')) el.disabled = true;
+        });
+      lock();
+      new MutationObserver(lock).observe(document.body, { childList: true, subtree: true });
+    });
 
     document.querySelectorAll('.tabs button').forEach(btn => {
       btn.addEventListener('click', () => {
@@ -319,18 +385,11 @@
       const id = e.target.dataset.id;
       const row = e.target.closest('tr');
       const get = field => row.querySelector(`[data-field="${field}"]`);
-      const result = await fetch(`/api/settings/restaurants/${id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: get('name').value,
-          active: get('active').checked
-        })
-      }).then(r => r.json());
-      if (!result.ok) { alert(result.error); }
-      loadRestaurantsTable();
-      loadRestaurants();
-      loadLocationRestaurantDropdown();
+      const saved = await saveRow(`/api/settings/restaurants/${id}`, {
+        name: get('name').value,
+        active: get('active').checked
+      }, row);
+      if (saved) { loadRestaurants(); loadLocationRestaurantDropdown(); }
     }
 
     document.getElementById('add-restaurant').addEventListener('click', async () => {
@@ -354,10 +413,12 @@
     async function loadMeats() {
       const res = await fetch(`/api/settings/meats?restaurant_id=${currentRestaurantId}`);
       const meats = await res.json();
+      // Step cost-guard: no cost in the data (no see_costs here) -> no cost box.
+      const withCost = meats.some(m => 'cost_per_unit' in m);
       document.getElementById('meats-table').innerHTML = `
         <div class="table-scroll">
         <table>
-          <thead><tr><th>Code</th><th>Name</th><th>Unit</th><th>Cost/unit</th><th>Recount at month start</th><th>Active</th></tr></thead>
+          <thead><tr><th>Code</th><th>Name</th><th>Unit</th>${withCost ? '<th>Cost/unit</th>' : ''}<th>Recount at month start</th><th>Active</th></tr></thead>
           <tbody>${meats.map(m => `
             <tr>
               <td>${m.meat_code}</td>
@@ -368,7 +429,7 @@
                   <option value="unit" ${m.unit==='unit'?'selected':''}>unit</option>
                 </select>
               </td>
-              <td><input type="number" step="0.01" value="${m.cost_per_unit ?? ''}" data-field="cost_per_unit" data-id="${m.id}" class="meat-edit"></td>
+              ${withCost ? `<td>${'cost_per_unit' in m ? `<input type="number" step="0.01" value="${m.cost_per_unit ?? ''}" data-field="cost_per_unit" data-id="${m.id}" class="meat-edit">` : ''}</td>` : ''}
               <td><input type="checkbox" ${m.recount_required ? 'checked' : ''} data-field="recount_required" data-id="${m.id}" class="meat-edit"></td>
               <td><input type="checkbox" ${m.active ? 'checked' : ''} data-field="active" data-id="${m.id}" class="meat-edit"></td>
             </tr>
@@ -383,17 +444,15 @@
       const id = e.target.dataset.id;
       const row = e.target.closest('tr');
       const get = field => row.querySelector(`[data-field="${field}"]`);
-      await fetch(`/api/settings/meats/${id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: get('name').value,
-          unit: get('unit').value,
-          cost_per_unit: get('cost_per_unit').value || null,
-          recount_required: get('recount_required').checked,
-          active: get('active').checked
-        })
-      });
+      const body = {
+        name: get('name').value,
+        unit: get('unit').value,
+        recount_required: get('recount_required').checked,
+        active: get('active').checked
+      };
+      // A row that never showed the cost never sends it (the server keeps it).
+      if (get('cost_per_unit')) body.cost_per_unit = get('cost_per_unit').value || null;
+      await saveRow(`/api/settings/meats/${id}`, body, row);
     }
 
     document.getElementById('add-meat').addEventListener('click', async () => {
@@ -418,10 +477,11 @@
     async function loadDishes() {
       const res = await fetch(`/api/settings/dishes?restaurant_id=${currentRestaurantId}`);
       const dishes = await res.json();
+      const withCost = dishes.some(d => 'cost_per_portion' in d);
       document.getElementById('dishes-table').innerHTML = `
         <div class="table-scroll">
         <table>
-          <thead><tr><th>Code</th><th>Name</th><th>Prep Type</th><th>Cost/portion</th><th>Active</th></tr></thead>
+          <thead><tr><th>Code</th><th>Name</th><th>Prep Type</th>${withCost ? '<th>Cost/portion</th>' : ''}<th>Active</th></tr></thead>
           <tbody>${dishes.map(d => `
             <tr>
               <td>${d.dish_code}</td>
@@ -432,7 +492,7 @@
                   <option value="BATCH_PREPPED" ${d.prep_type==='BATCH_PREPPED'?'selected':''}>Batch-Prepped</option>
                 </select>
               </td>
-              <td><input type="number" step="0.01" value="${d.cost_per_portion ?? ''}" data-field="cost_per_portion" data-id="${d.id}" class="dish-edit"></td>
+              ${withCost ? `<td>${'cost_per_portion' in d ? `<input type="number" step="0.01" value="${d.cost_per_portion ?? ''}" data-field="cost_per_portion" data-id="${d.id}" class="dish-edit">` : ''}</td>` : ''}
               <td><input type="checkbox" ${d.active ? 'checked' : ''} data-field="active" data-id="${d.id}" class="dish-edit"></td>
             </tr>
           `).join('')}</tbody>
@@ -446,16 +506,13 @@
       const id = e.target.dataset.id;
       const row = e.target.closest('tr');
       const get = field => row.querySelector(`[data-field="${field}"]`);
-      await fetch(`/api/settings/dishes/${id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: get('name').value,
-          prep_type: get('prep_type').value,
-          cost_per_portion: get('cost_per_portion').value || null,
-          active: get('active').checked
-        })
-      });
+      const body = {
+        name: get('name').value,
+        prep_type: get('prep_type').value,
+        active: get('active').checked
+      };
+      if (get('cost_per_portion')) body.cost_per_portion = get('cost_per_portion').value || null;
+      await saveRow(`/api/settings/dishes/${id}`, body, row);
     }
 
     document.getElementById('add-dish').addEventListener('click', async () => {
@@ -508,11 +565,10 @@
         </div>
       `;
       document.querySelectorAll('.recipe-qty-edit').forEach(el => el.addEventListener('change', async (e) => {
-        await fetch(`/api/settings/recipes/${e.target.dataset.id}`, {
-          method: 'PUT', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ quantity: e.target.value })
-        });
-        loadRecipes();
+        const row = e.target.closest('tr');
+        const saved = await saveRow(`/api/settings/recipes/${e.target.dataset.id}`, { quantity: e.target.value }, row);
+        // The change is a new recipe row: later edits and Remove use its id.
+        if (saved && saved.id) row.querySelectorAll('[data-id]').forEach(box => { box.dataset.id = saved.id; });
       }));
       document.querySelectorAll('.recipe-delete').forEach(el => el.addEventListener('click', async (e) => {
         if (!confirm('Remove this ingredient line from the recipe?')) return;
@@ -561,16 +617,11 @@
       const id = e.target.dataset.id;
       const row = e.target.closest('tr');
       const get = field => row.querySelector(`[data-field="${field}"]`);
-      const result = await fetch(`/api/settings/adjustment-types/${id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: get('name').value,
-          requires_transfer_locations: get('requires_transfer_locations').checked,
-          active: get('active').checked
-        })
-      }).then(r => r.json());
-      if (!result.ok) { alert(result.error); loadAdjustmentTypes(); }
+      await saveRow(`/api/settings/adjustment-types/${id}`, {
+        name: get('name').value,
+        requires_transfer_locations: get('requires_transfer_locations').checked,
+        active: get('active').checked
+      }, row);
     }
 
     document.getElementById('add-adjtype').addEventListener('click', async () => {
@@ -628,17 +679,12 @@
       // dropdown per row) - preserved from whichever checkbox's data
       // attribute carries it, same value on every editable cell in the row.
       const restaurantId = e.target.dataset.restaurantId || null;
-      const result = await fetch(`/api/settings/locations/${id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: get('name').value,
-          restaurant_id: restaurantId || null,
-          is_restaurant_level: get('is_restaurant_level').checked,
-          active: get('active').checked
-        })
-      }).then(r => r.json());
-      if (!result.ok) { alert(result.error); loadLocations(); }
+      await saveRow(`/api/settings/locations/${id}`, {
+        name: get('name').value,
+        restaurant_id: restaurantId || null,
+        is_restaurant_level: get('is_restaurant_level').checked,
+        active: get('active').checked
+      }, row);
     }
 
     document.getElementById('add-location').addEventListener('click', async () => {
@@ -756,15 +802,10 @@
       const id = e.target.dataset.id;
       const row = e.target.closest('tr');
       const get = field => row.querySelector(`[data-field="${field}"]`);
-      const result = await fetch(`/api/commissary/shipment-presets/${id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: get('name').value,
-          active: get('active').checked
-        })
-      }).then(r => r.json());
-      if (!result.ok) { alert(result.error); loadShipmentPresets(); }
+      await saveRow(`/api/commissary/shipment-presets/${id}`, {
+        name: get('name').value,
+        active: get('active').checked
+      }, row);
     }
 
     document.getElementById('new-preset-add-line').addEventListener('click', addPresetLineRow);
@@ -886,16 +927,11 @@
       const id = e.target.dataset.id;
       const row = e.target.closest('tr');
       const get = field => row.querySelector(`[data-field="${field}"]`);
-      const result = await fetch(`/api/commissary/conversion-standards/${id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          ratio_per_unit: get('ratio_per_unit').value,
-          notes: get('notes').value || null,
-          active: get('active').checked
-        })
-      }).then(r => r.json());
-      if (!result.ok) { alert(result.error); loadConversionStandards(); }
+      await saveRow(`/api/commissary/conversion-standards/${id}`, {
+        ratio_per_unit: get('ratio_per_unit').value,
+        notes: get('notes').value || null,
+        active: get('active').checked
+      }, row);
     }
 
     document.getElementById('add-conversion-standard').addEventListener('click', async () => {
@@ -974,17 +1010,11 @@
       const id = e.target.dataset.id;
       const row = e.target.closest('tr');
       const get = field => row.querySelector(`[data-field="${field}"]`);
-      const result = await fetch(`/api/settings/commissaries/${id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: get('name').value,
-          active: get('active').checked
-        })
-      }).then(r => r.json());
-      if (!result.ok) { alert(result.error); }
-      loadCommissariesTable();
-      loadCommissaryMeatCommissaryDropdown();
+      const saved = await saveRow(`/api/settings/commissaries/${id}`, {
+        name: get('name').value,
+        active: get('active').checked
+      }, row);
+      if (saved) loadCommissaryMeatCommissaryDropdown();
     }
 
     document.getElementById('add-commissary').addEventListener('click', async () => {
@@ -1029,15 +1059,10 @@
       const id = e.target.dataset.id;
       const row = e.target.closest('tr');
       const get = field => row.querySelector(`[data-field="${field}"]`);
-      const result = await fetch(`/api/settings/meat-types/${id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: get('name').value,
-          active: get('active').checked
-        })
-      }).then(r => r.json());
-      if (!result.ok) { alert(result.error); loadMeatTypesTable(); }
+      await saveRow(`/api/settings/meat-types/${id}`, {
+        name: get('name').value,
+        active: get('active').checked
+      }, row);
       loadCommissaryMeatTypeDropdown();
     }
 
@@ -1099,13 +1124,14 @@
       // real meat_type_id, since saveCommissaryMeatRow posts every field at
       // once. Retired-but-retained options are labeled so they're obviously
       // not for new tagging.
+      const withCost = meats.some(m => 'cost_per_unit' in m);
       const typeOptionsFor = selectedId => '<option value="">(none)</option>' +
         types.filter(t => t.active || t.id === selectedId)
           .map(t => `<option value="${t.id}" ${t.id === selectedId ? 'selected' : ''}>${t.name}${t.active ? '' : ' (retired)'}</option>`).join('');
       document.getElementById('commissary-meats-table').innerHTML = `
         <div class="table-scroll">
         <table>
-          <thead><tr><th>Code</th><th>Name</th><th>Unit</th><th>Leeway %</th><th>Cost/unit</th><th>Meat Type</th><th>Recount at month start</th><th>Active</th></tr></thead>
+          <thead><tr><th>Code</th><th>Name</th><th>Unit</th><th>Leeway %</th>${withCost ? '<th>Cost/unit</th>' : ''}<th>Meat Type</th><th>Recount at month start</th><th>Active</th></tr></thead>
           <tbody>${meats.map(m => `
             <tr>
               <td>${m.code}</td>
@@ -1117,7 +1143,7 @@
                 </select>
               </td>
               <td><input type="number" step="0.01" value="${m.allowed_leeway_pct ?? ''}" data-field="allowed_leeway_pct" data-id="${m.id}" class="commissary-meat-edit" style="width:5rem"></td>
-              <td><input type="number" step="0.01" value="${m.cost_per_unit ?? ''}" data-field="cost_per_unit" data-id="${m.id}" class="commissary-meat-edit"></td>
+              ${withCost ? `<td>${'cost_per_unit' in m ? `<input type="number" step="0.01" value="${m.cost_per_unit ?? ''}" data-field="cost_per_unit" data-id="${m.id}" class="commissary-meat-edit">` : ''}</td>` : ''}
               <td>
                 <select data-field="meat_type_id" data-id="${m.id}" class="commissary-meat-edit">
                   ${typeOptionsFor(m.meat_type_id)}
@@ -1137,19 +1163,16 @@
       const id = e.target.dataset.id;
       const row = e.target.closest('tr');
       const get = field => row.querySelector(`[data-field="${field}"]`);
-      await fetch(`/api/settings/commissary-meats/${id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: get('name').value,
-          unit: get('unit').value,
-          allowed_leeway_pct: get('allowed_leeway_pct').value,
-          cost_per_unit: get('cost_per_unit').value || null,
-          meat_type_id: get('meat_type_id').value || null,
-          recount_required: get('recount_required').checked,
-          active: get('active').checked
-        })
-      });
+      const body = {
+        name: get('name').value,
+        unit: get('unit').value,
+        allowed_leeway_pct: get('allowed_leeway_pct').value,
+        meat_type_id: get('meat_type_id').value || null,
+        recount_required: get('recount_required').checked,
+        active: get('active').checked
+      };
+      if (get('cost_per_unit')) body.cost_per_unit = get('cost_per_unit').value || null;
+      await saveRow(`/api/settings/commissary-meats/${id}`, body, row);
     }
 
     document.getElementById('add-commissary-meat').addEventListener('click', async () => {
@@ -1374,16 +1397,20 @@
       if (mine !== mealLoad) return;
       const box = document.getElementById('meal-slots');
       if (!Array.isArray(slots) || slots.length === 0) { box.textContent = 'No meal slots yet'; return; }
+      // Step cost-guard: the budgets are the owners' figures (ADR-100).
+      const withMoney = slots.some(x => 'fixed_budget' in x);
+      const moneyCell = (x, key, label) => (withMoney
+        ? `<td>${key in x ? `<input data-f="${key}" type="number" step="any" min="0" inputmode="decimal" value="${x[key] ?? ''}" placeholder="none" aria-label="${label}">` : ''}</td>`
+        : '');
       box.innerHTML = `
         <div class="table-scroll">
         <table>
-          <thead><tr><th>Order</th><th>Name</th><th>Fixed budget</th><th>Per-head rate</th><th>Active</th></tr></thead>
+          <thead><tr><th>Order</th><th>Name</th>${withMoney ? '<th>Fixed budget</th><th>Per-head rate</th>' : ''}<th>Active</th></tr></thead>
           <tbody>${slots.map(x => `
             <tr data-id="${x.id}">
               <td><input data-f="sort_order" type="number" step="1" inputmode="numeric" value="${x.sort_order}" style="width: 4rem" aria-label="Order"></td>
               <td><input data-f="name" value="${esc(x.name)}" aria-label="Name"></td>
-              <td><input data-f="fixed_budget" type="number" step="any" min="0" inputmode="decimal" value="${x.fixed_budget ?? ''}" placeholder="none" aria-label="Fixed budget"></td>
-              <td><input data-f="per_head_rate" type="number" step="any" min="0" inputmode="decimal" value="${x.per_head_rate ?? ''}" placeholder="none" aria-label="Per-head rate"></td>
+              ${moneyCell(x, 'fixed_budget', 'Fixed budget')}${moneyCell(x, 'per_head_rate', 'Per-head rate')}
               <td><input data-f="active" type="checkbox" ${x.active ? 'checked' : ''} aria-label="Active"></td>
             </tr>`).join('')}</tbody>
         </table>
@@ -1391,20 +1418,20 @@
     }
 
     // Any change in a row saves that row; a refusal shows the reason and reloads.
+    // A saved row reloads too, so a new order shows.
     document.getElementById('meal-slots').addEventListener('change', async e => {
       const row = e.target.closest('tr[data-id]');
       if (!row) return;
       const f = name => row.querySelector(`[data-f="${name}"]`);
+      const body = { sort_order: f('sort_order').value, name: f('name').value, active: f('active').checked };
       try {
-        await sendJson('PUT', `/api/settings/staff-meal-slots/${row.dataset.id}`, {
-          sort_order: f('sort_order').value, name: f('name').value,
-          fixed_budget: amount(f('fixed_budget'), 'Fixed budget'), per_head_rate: amount(f('per_head_rate'), 'Per-head rate'), active: f('active').checked,
-        });
-        show(mealMsg, 'Saved.');
+        // A row that never showed the money never sends it (the server keeps it).
+        if (f('fixed_budget')) body.fixed_budget = amount(f('fixed_budget'), 'Fixed budget');
+        if (f('per_head_rate')) body.per_head_rate = amount(f('per_head_rate'), 'Per-head rate');
       } catch (err) {
-        show(mealMsg, err.message, true);
+        return reloadAndMark(row, err.message, true);
       }
-      loadMealSlots();
+      if (await saveRow(`/api/settings/staff-meal-slots/${row.dataset.id}`, body, row)) await reloadAndMark(row, 'Saved', false);
     });
 
     document.getElementById('add-meal-slot').addEventListener('click', async () => {
@@ -1426,11 +1453,12 @@
       const rates = await fetch('/api/settings/staff-rice-rates').then(r => r.json());
       const box = document.getElementById('rice-rates');
       if (!Array.isArray(rates) || rates.length === 0) { box.textContent = 'Rice rate not set'; return; }
+      const withPrice = rates.some(r => 'price_per_kg' in r);
       box.innerHTML = `
         <div class="table-scroll">
         <table>
-          <thead><tr><th>From</th><th>Cups per head</th><th>Grams per cup</th><th>Price per kg</th></tr></thead>
-          <tbody>${rates.map(r => `<tr><td>${esc(r.effective_from)}</td><td>${r.cups_per_head}</td><td>${r.grams_per_cup}</td><td>${r.price_per_kg}</td></tr>`).join('')}</tbody>
+          <thead><tr><th>From</th><th>Cups per head</th><th>Grams per cup</th>${withPrice ? '<th>Price per kg</th>' : ''}</tr></thead>
+          <tbody>${rates.map(r => `<tr><td>${esc(r.effective_from)}</td><td>${r.cups_per_head}</td><td>${r.grams_per_cup}</td>${withPrice ? `<td>${r.price_per_kg ?? ''}</td>` : ''}</tr>`).join('')}</tbody>
         </table>
         </div>`;
     }

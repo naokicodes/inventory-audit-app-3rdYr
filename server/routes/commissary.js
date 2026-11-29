@@ -20,6 +20,7 @@ const commissaryMeatName = id => ((typeof id === 'number' || typeof id === 'stri
   && db.prepare('SELECT name FROM commissary_meats WHERE id = ?').get(id)?.name) || `Meat ${id}`;
 const { listSiteCodes, siteCodeIn } = require('../db/siteAccess.js');
 const requireAdmin = require('../middleware/requireAdmin.js');
+const { costFilter } = require('../db/permissions.js');
 
 const router = express.Router();
 
@@ -90,7 +91,10 @@ router.get('/commissary/meats', (req, res) => {
      LEFT JOIN commissaries c ON c.id = cm.commissary_id
      WHERE ${clauses.join(' AND ')} ORDER BY cm.code`
   ).all(...params);
-  res.json(meats);
+  // Step cost-guard (ADR-060): the cost only for someone with see_costs at
+  // the row's commissary.
+  const guard = costFilter(db, req.user);
+  res.json(meats.map(m => guard(m, m.commissary_code)));
 });
 
 // GET /api/commissary/yield-log?business_date=&commissary_meat_id=&commissary_id=

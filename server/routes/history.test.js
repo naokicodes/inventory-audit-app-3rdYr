@@ -184,6 +184,102 @@ test('queryHistory: combining filters (entity_type + actor + date range) narrows
   assert.strictEqual(rows[0].action, 'UPDATE');
 });
 
-console.log(`\n${passed} passed, ${failed} failed`);
 db.close();
-process.exit(failed > 0 ? 1 : 0);
+
+// ---------- Step cost-guard (ADR-100): the real route over HTTP ----------
+// The real history router and currentUser on an ephemeral port, against a
+// throwaway DB file (DB_PATH set before the connection opens), never the
+// live inventory.db. History has no site: the money fields in a snapshot
+// need see_costs from the base role or an every-site role (Naoki, 2026-11-22).
+console.log('\nAdmin History Route Tests (cost-guard, over HTTP)\n');
+
+const os = require('os');
+const express = require('express');
+const HTTP_DB = path.join(os.tmpdir(), `history-cost-guard-test-${process.pid}-${Date.now()}.db`);
+process.env.DB_PATH = HTTP_DB;
+const liveDb = require('../db/connection.js');
+const { currentUser, cookieFor } = require('./auth.js');
+const { ensureRoleDefaults } = require('../db/permissions.js');
+
+const roleIds = {};
+for (const [name, flags] of Object.entries({
+  admin: [1, 1, 1, 0], management: [0, 0, 0, 1], 'head-chef': [1, 1, 0, 0], checker: [1, 0, 0, 0],
+})) {
+  roleIds[name] = Number(liveDb.prepare(
+    'INSERT INTO roles (name, can_enter_counts, can_finalize, can_admin, read_only) VALUES (?, ?, ?, ?, ?)'
+  ).run(name, ...flags).lastInsertRowid);
+}
+ensureRoleDefaults(liveDb);
+const people = {};
+for (const name of ['admin', 'head-chef', 'checker']) {
+  people[name] = Number(liveDb.prepare('INSERT INTO users (name, default_role_id) VALUES (?, ?)').run(`H ${name}`, roleIds[name]).lastInsertRowid);
+}
+
+// One logged change per money-carrying kind, as their engines write them.
+const MONEY_ROWS = [
+  ['side_items', { id: 1, name: 'Rice', main_unit: 'kg', cost_per_unit: 52, active: 1 }, { id: 1, name: 'Rice', main_unit: 'kg', cost_per_unit: 55, active: 1 }],
+  ['staff_rice_rates', null, { id: 1, effective_from: '2026-11-01', cups_per_head: 1, grams_per_cup: 180, price_per_kg: 55 }],
+  ['staff_meal_slots', { id: 1, site_code: 'RA', name: 'Lunch', fixed_budget: 800, per_head_rate: 50 }, { id: 1, site_code: 'RA', name: 'Lunch', fixed_budget: 900, per_head_rate: 60 }],
+];
+withTransaction(liveDb, () => {
+  for (const [entityType, before, after] of MONEY_ROWS) {
+    logActivity(liveDb, { actor: 'H admin', entityType, entityId: 1, action: before ? 'UPDATE' : 'CREATE', before, after, source: 'MANUAL' });
+  }
+});
+const MONEY = ['cost_per_unit', 'cost_per_portion', 'price_per_kg', 'fixed_budget', 'per_head_rate'];
+
+const app = express();
+app.use(express.json());
+app.use('/api', currentUser);
+app.use('/api', require('./history.js'));
+
+const httpTests = [
+  ['cost-guard: logged out and a checker see no cost or budget key in any before or after; the rest stays', async as => {
+    for (const who of [null, 'checker']) {
+      const rows = await as(who);
+      assert.strictEqual(rows.length, 3);
+      for (const row of rows) {
+        for (const snap of [row.before, row.after].filter(Boolean)) {
+          for (const key of MONEY) assert.ok(!(key in snap), `${who || 'logged out'} ${row.entity_type} has ${key}`);
+        }
+      }
+      const slot = rows.find(r => r.entity_type === 'staff_meal_slots');
+      assert.deepStrictEqual(slot.after, { id: 1, site_code: 'RA', name: 'Lunch' });
+      assert.strictEqual(rows.find(r => r.entity_type === 'staff_rice_rates').before, null);
+    }
+  }],
+  ['cost-guard: a head chef (base role) and an admin see every money field', async as => {
+    for (const who of ['head-chef', 'admin']) {
+      const byType = Object.fromEntries((await as(who)).map(r => [r.entity_type, r]));
+      assert.deepStrictEqual(byType.side_items.after, MONEY_ROWS[0][2], who);
+      assert.deepStrictEqual(byType.staff_rice_rates.after, MONEY_ROWS[1][2], who);
+      assert.deepStrictEqual(byType.staff_meal_slots.before, MONEY_ROWS[2][1], who);
+    }
+  }],
+];
+
+const server = app.listen(0, async () => {
+  const base = `http://localhost:${server.address().port}`;
+  const as = async who => {
+    const res = await fetch(`${base}/api/history`, { headers: who ? { Cookie: cookieFor(people[who]) } : {} });
+    assert.strictEqual(res.status, 200);
+    return res.json();
+  };
+  for (const [name, fn] of httpTests) {
+    try {
+      await fn(as);
+      console.log(`  PASS: ${name}`);
+      passed++;
+    } catch (err) {
+      console.log(`  FAIL: ${name}`);
+      console.log(`    ${err.message}`);
+      failed++;
+    }
+  }
+  server.closeAllConnections();
+  await new Promise(resolve => server.close(resolve));
+  liveDb.close();
+  for (const f of [HTTP_DB, `${HTTP_DB}-wal`, `${HTTP_DB}-shm`]) fs.rmSync(f, { force: true });
+  console.log(`\n${passed} passed, ${failed} failed`);
+  process.exitCode = failed > 0 ? 1 : 0;
+});

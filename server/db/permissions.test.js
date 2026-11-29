@@ -21,7 +21,7 @@ process.env.DB_PATH = DB_FILE;
 const db = require('./connection.js');
 const {
   CAPABILITIES, liveRoles, can, capabilitiesBySite, assignRole, removeAssignment,
-  setRoleCapability, ensureRoleDefaults,
+  setRoleCapability, ensureRoleDefaults, COST_FIELDS, withoutCosts, costFilter,
   isAdmin, createRole, updateRole, setRoleToggle, setBaseRole, extraRolesGrantingNothing, builtInLookAlike,
 } = require('./permissions.js');
 const { canUseSite } = require('./siteAccess.js');
@@ -448,14 +448,16 @@ const switchRows = d => d.prepare(
   'SELECT r.name, c.capability FROM role_capabilities c JOIN roles r ON r.id = c.role_id ORDER BY r.name, c.capability'
 ).all().map(r => `${r.name}:${r.capability}`);
 const EXPECTED_SWITCHES = [
-  'head-chef:pick_tonight', 'head-chef:roster_kitchen', 'head-chef:sees_expected',
-  'management:sees_expected',
-  'supervisor:manage_staff', 'supervisor:pick_tonight', 'supervisor:roster_all', 'supervisor:sees_expected',
+  'head-chef:edit_side_items', 'head-chef:pick_tonight', 'head-chef:roster_kitchen', 'head-chef:see_costs',
+  'head-chef:sees_expected',
+  'management:see_costs', 'management:sees_expected',
+  'supervisor:manage_staff', 'supervisor:pick_tonight', 'supervisor:roster_all', 'supervisor:see_costs',
+  'supervisor:sees_expected',
 ];
 
 test('a database seeded before this step gets the supervisor role and the default switches on its first start; a second start changes nothing', () => {
   const mem = preStepDb();
-  assert.deepStrictEqual(ensureRoleDefaults(mem), { applied: ['role-switches'] });
+  assert.deepStrictEqual(ensureRoleDefaults(mem), { applied: ['role-switches', 'cost-switches'] });
   const sup = mem.prepare(`SELECT can_enter_counts, can_finalize, can_admin, read_only, active FROM roles WHERE name = 'supervisor'`).get();
   assert.deepStrictEqual({ ...sup }, { can_enter_counts: 0, can_finalize: 0, can_admin: 0, read_only: 0, active: 1 });
   assert.deepStrictEqual(switchRows(mem), EXPECTED_SWITCHES);
@@ -471,6 +473,76 @@ test('a switch an admin removed stays removed after a restart', () => {
   mem.prepare(`DELETE FROM role_capabilities WHERE capability = 'sees_expected' AND role_id = (SELECT id FROM roles WHERE name = 'management')`).run();
   assert.deepStrictEqual(ensureRoleDefaults(mem), { applied: [] });
   assert.ok(!switchRows(mem).includes('management:sees_expected'));
+});
+
+// --- Step cost-guard (ADR-060, ADR-062, ADR-100) ---
+
+test('cost-guard: a database that already had the role switches gets cost-switches once on its next start', () => {
+  const mem = preStepDb();
+  mem.prepare("INSERT INTO roles (name, can_enter_counts, can_finalize, can_admin, read_only) VALUES ('supervisor', 0, 0, 0, 0)").run();
+  mem.prepare("INSERT INTO defaults_applied (name) VALUES ('role-switches')").run();
+  assert.deepStrictEqual(ensureRoleDefaults(mem), { applied: ['cost-switches'] });
+  assert.deepStrictEqual(switchRows(mem), [
+    'head-chef:edit_side_items', 'head-chef:see_costs', 'management:see_costs', 'supervisor:see_costs',
+  ]);
+  assert.deepStrictEqual(ensureRoleDefaults(mem), { applied: [] });
+  assert.strictEqual(switchRows(mem).length, 4);
+});
+
+test('cost-guard: an admin\'s removal of see_costs from head-chef is not undone by a restart', () => {
+  const mem = preStepDb();
+  ensureRoleDefaults(mem);
+  mem.prepare(`DELETE FROM role_capabilities WHERE capability = 'see_costs' AND role_id = (SELECT id FROM roles WHERE name = 'head-chef')`).run();
+  assert.deepStrictEqual(ensureRoleDefaults(mem), { applied: [] });
+  assert.ok(!switchRows(mem).includes('head-chef:see_costs'));
+  assert.ok(switchRows(mem).includes('head-chef:edit_side_items'));
+});
+
+test('cost-guard: see_costs and edit_side_items are switches an admin can turn off and on', () => {
+  for (const capability of ['see_costs', 'edit_side_items']) {
+    assert.ok(CAPABILITIES.includes(capability));
+    assert.strictEqual(can(db, hugo, capability, 'RA'), true, `${capability} on by default`);
+    const off = setRoleCapability(db, { roleId: role['head-chef'], capability, on: false }, admin);
+    assert.ok(!off.error, off.error);
+    assert.strictEqual(can(db, hugo, capability, 'RA'), false, `${capability} off`);
+    const on = setRoleCapability(db, { roleId: role['head-chef'], capability, on: true }, admin);
+    assert.ok(!on.error, on.error);
+    assert.strictEqual(can(db, hugo, capability, 'RA'), true, `${capability} back on`);
+  }
+});
+
+test('cost-guard: withoutCosts drops the five money fields and keeps everything else (leeway too)', () => {
+  assert.deepStrictEqual(COST_FIELDS, ['cost_per_unit', 'cost_per_portion', 'price_per_kg', 'fixed_budget', 'per_head_rate']);
+  const row = { id: 1, name: 'Jowl', allowed_leeway_pct: 5, cost_per_unit: 210, cost_per_portion: 80,
+    price_per_kg: 55, fixed_budget: 900, per_head_rate: 60 };
+  assert.deepStrictEqual(withoutCosts(row), { id: 1, name: 'Jowl', allowed_leeway_pct: 5 });
+  assert.strictEqual(row.cost_per_unit, 210, 'the original row is not changed');
+  assert.strictEqual(withoutCosts(null), null);
+});
+
+test('cost-guard: see_costs - head-chef, supervisor, management and admin yes; checker, logged out and an inactive role no', () => {
+  const sees = (user, site) => costFilter(db, user)({ cost_per_unit: 1 }, site).cost_per_unit === 1;
+  let n = 0;
+  const person = roleName => {
+    const id = Number(db.prepare('INSERT INTO users (name, default_role_id) VALUES (?, ?)').run(`Cost ${roleName} ${++n}`, role[roleName]).lastInsertRowid);
+    db.prepare("INSERT INTO user_sites (user_id, site_code) VALUES (?, 'RA')").run(id);
+    return { id };
+  };
+  for (const roleName of ['head-chef', 'supervisor', 'management', 'admin', 'super-admin']) {
+    assert.strictEqual(sees(person(roleName), 'RA'), true, roleName);
+  }
+  assert.strictEqual(sees(person('checker'), 'RA'), false, 'checker');
+  assert.strictEqual(sees(null, 'RA'), false, 'logged out');
+  assert.strictEqual(sees(null, null), false, 'logged out, no site');
+  const chef = person('head-chef');
+  assert.strictEqual(sees(chef, null), true, 'a base role holds everywhere');
+  assert.strictEqual(sees(chef, 'FC'), false, 'not at a site the person cannot use');
+  db.prepare("UPDATE roles SET active = 0 WHERE name = 'head-chef'").run();
+  try {
+    assert.strictEqual(sees(chef, 'RA'), false, 'inactive role');
+  } finally {
+    db.prepare("UPDATE roles SET active = 1 WHERE name = 'head-chef'").run();
+  }
 });
 
 test('on an empty file (server started before the seed) the switches wait for the roles instead of being marked applied', () => {
@@ -491,7 +563,7 @@ test('the seed is idempotent and never re-adds a removed switch', () => {
   try {
     const first = runSeed();
     assert.strictEqual(first.status, 0, first.stderr);
-    assert.match(first.stdout, /Role defaults: applied \["role-switches"\]/);
+    assert.match(first.stdout, /Role defaults: applied \["role-switches","cost-switches"\]/);
     let seeded = new DatabaseSync(scratchDb);
     assert.deepStrictEqual(switchRows(seeded), EXPECTED_SWITCHES);
     seeded.prepare(`DELETE FROM role_capabilities WHERE capability = 'roster_kitchen'`).run();
