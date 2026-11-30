@@ -583,6 +583,7 @@ risk). A partial settings PUT gave 500. PUBLIC -> click-through. Then smoke line
 Full spec: session-status.md -> "Step shipments-error".
 
 ### Step allocations-filter - the allocations list keeps to your restaurants; number boxes take "1,5" honestly  [Naoki; PR #111 - issue #112 answered as built]
+**CLOSED 2026-11-30, PR #111 (`f2fb15b`).**
 **2026-11-30 (issue #112):** answered as built (logged out lists every entry, ADR-040; the 100,000 cap and the named refusal stand). `/naoki-qs 111` merges after the phone look.
 Touches: server/routes/allocations.js, server/routes/allocations.test.js, public/allocations.html, public/commissary.html, public/daily-audit.html, public/sales.html, the routes behind those boxes and their tests, server/uiShell.test.js
 site-picker's cubic finding (Allocations "All") and number-boxes-ii (#105's text boxes on the

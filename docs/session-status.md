@@ -6910,6 +6910,7 @@ server/routes/settings.test.js, server/uiShell.test.js. PUBLIC -> click-through:
 Commi, logs a shipment to RA: the success message shows, no "Error", one stock receipt row.
 
 ## Step allocations-filter - the allocations list keeps to your restaurants; number boxes take "1,5" honestly (A0, number-boxes-ii)
+**CLOSED 2026-11-30, PR #111 (`f2fb15b`).**
 
 Decided 2026-11-30 (Naoki, "recs"; site-picker's cubic finding; #105's follow-up). Naoki's lane,
 after beta-4.1, before the first staff test that uses Allocations. No schema change.
