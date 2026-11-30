@@ -7,7 +7,7 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const { DatabaseSync } = require('node:sqlite');
-const { getUserSiteCodes, userHasSite, resolveSiteCode } = require('./siteAccess.js');
+const { getUserSiteCodes, userHasSite, resolveSiteCode, usableSiteCodes, canUseSite } = require('./siteAccess.js');
 
 let passed = 0, failed = 0;
 function test(name, fn) {
@@ -66,6 +66,26 @@ test('resolveSiteCode finds a restaurant code and a commissary code', () => {
 
 test('resolveSiteCode returns null for an unknown code', () => {
   assert.strictEqual(resolveSiteCode(db, 'NOPE'), null);
+});
+
+// Step site-picker (ADR-099): an old extra role with admin or read-only
+// grants, inserted directly, puts no restaurant in the list and is refused.
+test('an extra role with admin or read-only grants gives no site', () => {
+  db.prepare("INSERT INTO restaurants (name, code) VALUES ('Front', 'FRT')").run();
+  const adminRole = db.prepare("INSERT INTO roles (name, can_admin) VALUES ('old admin', 1)").run().lastInsertRowid;
+  const viewRole = db.prepare("INSERT INTO roles (name, read_only) VALUES ('old viewer', 1)").run().lastInsertRowid;
+  const cara = addUser('cara');
+  const user = { id: cara, can_admin: 0, read_only: 0 };
+  const addRole = (role, code) => db.prepare('INSERT INTO user_roles (user_id, role_id, site_code) VALUES (?, ?, ?)').run(cara, role, code);
+  addRole(adminRole, 'FRT');
+  addRole(viewRole, 'SILT');
+  assert.deepStrictEqual(usableSiteCodes(db, user, '2026-11-30'), []);
+  assert.strictEqual(canUseSite(db, user, 'FRT', '2026-11-30'), false);
+  assert.strictEqual(canUseSite(db, user, 'SILT', '2026-11-30'), false);
+  // A plain extra role at a site still gives it.
+  addRole(roleId, 'FRT');
+  assert.deepStrictEqual(usableSiteCodes(db, user, '2026-11-30'), ['FRT']);
+  assert.strictEqual(canUseSite(db, user, 'FRT', '2026-11-30'), true);
 });
 
 test('resolveSiteCode flags a code that exists in both tables', () => {

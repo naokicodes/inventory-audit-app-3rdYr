@@ -45,12 +45,15 @@ const isBypass = user => user.can_admin === 1 || user.read_only === 1;
 // both read these, so the two cannot drift (ADR-091).
 const MEMBER_SITES_SQL = 'SELECT site_code FROM user_sites WHERE user_id = ?';
 // Step role-assignments: a live user_roles row at that site - an active role
-// whose until_date is NULL or on/after the business date.
+// whose until_date is NULL or on/after the business date. Step site-picker
+// (ADR-099): an old extra role with admin or read-only grants no site, as
+// permissions.js' liveRoles skips it.
 const LIVE_ROLE_SITES_SQL = `
   SELECT ur.site_code FROM user_roles ur
     JOIN roles r ON r.id = ur.role_id
     JOIN users u ON u.id = ur.user_id
    WHERE ur.user_id = ? AND ur.site_code IS NOT NULL AND r.active = 1 AND u.active = 1
+     AND r.can_admin = 0 AND r.read_only = 0
      AND (ur.until_date IS NULL OR ur.until_date >= ?)`;
 
 /**

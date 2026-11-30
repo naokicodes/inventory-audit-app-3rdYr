@@ -104,20 +104,37 @@
       return (n === null || n === undefined) ? '-' : Number(n).toFixed(2);
     }
 
+    // Step site-picker: only this person's restaurants (shell.js), in the add
+    // form's picker and the filter ("All" = all of yours). From and To are
+    // locations, not restaurants: unchanged. Null = the page shows its one
+    // line and nothing else loads.
     async function loadRestaurants() {
-      const res = await fetch('/api/restaurants');
-      restaurants = await res.json();
-      const opts = restaurants.map(r => `<option value="${r.id}">${r.name}</option>`).join('');
-      newRestaurant.innerHTML = opts;
-      filterRestaurant.innerHTML = '<option value="">All</option>' + opts;
+      const rows = await AppShell.setupRestaurants(newRestaurant);
+      if (!rows) return null;
+      restaurants = rows;
+      filterRestaurant.innerHTML = '<option value="">All</option>' + AppShell.restaurantOptions(rows);
+      return rows;
+    }
+
+    // Step site-picker: a list that failed to load (or got no answer) is
+    // empty, with its line - never left to stop the page on "Loading...".
+    async function listOrNothing(url) {
+      try {
+        const res = await fetch(url);
+        if (res.ok) return await res.json();
+        addStatus.textContent = await AppShell.loadFailedText(res);
+      } catch (err) {
+        addStatus.textContent = await AppShell.loadFailedText(err);
+      }
+      addStatus.className = 'status-message error';
+      return [];
     }
 
     // GET /api/settings/adjustment-types returns every type (including
     // inactive, for the Settings admin table) - filtered to active=1 here,
     // same pattern this app already uses for meats/restaurants elsewhere.
     async function loadAdjustmentTypes() {
-      const res = await fetch('/api/settings/adjustment-types');
-      const all = await res.json();
+      const all = await listOrNothing('/api/settings/adjustment-types');
       adjustmentTypes = all.filter(t => t.active);
       const opts = adjustmentTypes.map(t => `<option value="${t.id}">${t.name}</option>`).join('');
       newType.innerHTML = opts;
@@ -126,8 +143,7 @@
     }
 
     async function loadLocations() {
-      const res = await fetch('/api/settings/locations');
-      const all = await res.json();
+      const all = await listOrNothing('/api/settings/locations');
       locations = all.filter(l => l.active);
       const opts = locations.map(l => `<option value="${l.id}">${l.name}${l.restaurant_name ? ' (' + l.restaurant_name + ')' : ' (Shared/Central)'}</option>`).join('');
       newFrom.innerHTML = opts;
@@ -137,8 +153,7 @@
     async function loadMeatsForNewForm() {
       const restaurantId = newRestaurant.value;
       if (!restaurantId) { newMeat.innerHTML = ''; currentMeats = []; return; }
-      const res = await fetch(`/api/stock-receipts/meats?restaurant_id=${restaurantId}`);
-      currentMeats = await res.json();
+      currentMeats = await listOrNothing(`/api/stock-receipts/meats?restaurant_id=${restaurantId}`);
       newMeat.innerHTML = currentMeats.map(m => `<option value="${m.id}">${m.meat_code} - ${m.name}</option>`).join('');
       updateTypeUI();
     }
@@ -146,8 +161,7 @@
     async function loadMeatsForFilter() {
       const restaurantId = filterRestaurant.value;
       if (!restaurantId) { filterMeat.innerHTML = '<option value="">All</option>'; return; }
-      const res = await fetch(`/api/stock-receipts/meats?restaurant_id=${restaurantId}`);
-      const meats = await res.json();
+      const meats = await listOrNothing(`/api/stock-receipts/meats?restaurant_id=${restaurantId}`);
       filterMeat.innerHTML = '<option value="">All</option>' + meats.map(m => `<option value="${m.id}">${m.meat_code} - ${m.name}</option>`).join('');
     }
 
@@ -200,9 +214,19 @@
       if (filterDate.value) params.set('business_date', filterDate.value);
       if (filterType.value) params.set('adjustment_type_id', filterType.value);
 
-      document.getElementById('allocations-table').innerHTML = 'Loading...';
-      const res = await fetch(`/api/allocations?${params.toString()}`);
-      const rows = await res.json();
+      const tableEl = document.getElementById('allocations-table');
+      tableEl.innerHTML = 'Loading...';
+      // Step site-picker: res.ok first; a refusal or failure says so in place
+      // of "Loading...".
+      let rows;
+      try {
+        const res = await fetch(`/api/allocations?${params.toString()}`);
+        if (!res.ok) throw await AppShell.loadFailedText(res);
+        rows = await res.json();
+      } catch (err) {
+        tableEl.textContent = typeof err === 'string' ? err : await AppShell.loadFailedText(err);
+        return;
+      }
 
       if (rows.length === 0) {
         document.getElementById('allocations-table').innerHTML = '<p class="hint">No allocations match these filters yet.</p>';
@@ -329,7 +353,9 @@
       loadAllocations();
     });
 
-    Promise.all([loadRestaurants(), loadAdjustmentTypes(), loadLocations()]).then(() => {
+    loadRestaurants().then(async (rows) => {
+      if (!rows) return;
+      await Promise.all([loadAdjustmentTypes(), loadLocations()]);
       loadMeatsForNewForm();
       loadAllocations();
     });

@@ -135,18 +135,29 @@
       return (n === null || n === undefined) ? '-' : Number(n).toFixed(2);
     }
 
+    // Step site-picker: only this person's restaurants (shell.js), in the add
+    // form's picker, the filter ("All" = all of yours) and the assign box.
+    // Null = the page shows its one line and nothing else loads.
     async function loadRestaurants() {
-      const res = await fetch('/api/restaurants');
-      restaurants = await res.json();
-      const opts = restaurants.map(r => `<option value="${r.id}">${r.name}</option>`).join('');
-      newRestaurant.innerHTML = opts;
-      filterRestaurant.innerHTML = '<option value="">All</option>' + opts;
+      const rows = await AppShell.setupRestaurants(newRestaurant);
+      if (!rows) return null;
+      restaurants = rows;
+      filterRestaurant.innerHTML = '<option value="">All</option>' + AppShell.restaurantOptions(rows);
+      return rows;
     }
 
+    // Step site-picker: a list that failed to load is empty, with its line.
     async function loadMeatsForNewForm() {
       const restaurantId = newRestaurant.value;
       if (!restaurantId) { newMeat.innerHTML = ''; currentMeats = []; return; }
       const res = await fetch(`/api/stock-receipts/meats?restaurant_id=${restaurantId}`);
+      if (!res.ok) {
+        currentMeats = [];
+        newMeat.innerHTML = '';
+        addStatus.textContent = await AppShell.loadFailedText(res);
+        addStatus.className = 'status-message error';
+        return;
+      }
       currentMeats = await res.json();
       newMeat.innerHTML = currentMeats.map(m => `<option value="${m.id}">${m.meat_code} - ${m.name}</option>`).join('');
       updateMappingWarning();
@@ -154,6 +165,13 @@
 
     async function loadCommissaryMeats() {
       const res = await fetch('/api/commissary/meats');
+      if (!res.ok) {
+        commissaryMeats = [];
+        newCommissaryMeat.innerHTML = '';
+        addStatus.textContent = await AppShell.loadFailedText(res);
+        addStatus.className = 'status-message error';
+        return;
+      }
       commissaryMeats = await res.json();
       // Append the commissary as a disambiguator only when the list
       // actually spans more than one commissary - a single-commissary
@@ -185,7 +203,8 @@
 
     function updateUnassignedUI() {
       const unassigned = newSource.value === 'COMMISSARY' && newUnassigned.checked;
-      newRestaurantLabel.style.display = unassigned ? 'none' : '';
+      // Step site-picker: one restaurant keeps its picker hidden (its name shows).
+      newRestaurantLabel.style.display = (unassigned || restaurants.length === 1) ? 'none' : '';
       newMeatLabel.style.display = unassigned ? 'none' : '';
       newCommissaryMeatLabel.style.display = unassigned ? '' : 'none';
       unassignedHint.style.display = unassigned ? '' : 'none';
@@ -229,9 +248,19 @@
       if (filterDate.value) params.set('business_date', filterDate.value);
       if (filterSource.value) params.set('source', filterSource.value);
 
-      document.getElementById('receipts-table').innerHTML = 'Loading...';
-      const res = await fetch(`/api/stock-receipts?${params.toString()}`);
-      lastRows = await res.json();
+      const tableEl = document.getElementById('receipts-table');
+      tableEl.innerHTML = 'Loading...';
+      // Step site-picker: res.ok first; a refusal or failure says so in place
+      // of "Loading...".
+      try {
+        const res = await fetch(`/api/stock-receipts?${params.toString()}`);
+        if (!res.ok) throw await AppShell.loadFailedText(res);
+        lastRows = await res.json();
+      } catch (err) {
+        lastRows = [];
+        tableEl.textContent = typeof err === 'string' ? err : await AppShell.loadFailedText(err);
+        return;
+      }
 
       if (lastRows.length === 0) {
         document.getElementById('receipts-table').innerHTML = '<p class="hint">No receipts match these filters yet.</p>';
@@ -275,7 +304,7 @@
       const id = tr.dataset.id;
       tr.classList.add('assigning');
       tr.querySelector('.cell-restaurant').innerHTML = `<select class="assign-restaurant"><option value="">Pick restaurant...</option>${
-        restaurants.map(r => `<option value="${r.id}">${r.name}</option>`).join('')
+        AppShell.restaurantOptions(restaurants)
       }</select>`;
       tr.querySelector('.cell-meat').innerHTML = `<select class="assign-meat"><option value="">Pick restaurant first</option></select>`;
       tr.querySelector('.row-actions').innerHTML = `
@@ -288,6 +317,13 @@
       restaurantSelect.addEventListener('change', async () => {
         if (!restaurantSelect.value) { meatSelect.innerHTML = '<option value="">Pick restaurant first</option>'; return; }
         const res = await fetch(`/api/stock-receipts/meats?restaurant_id=${restaurantSelect.value}`);
+        if (!res.ok) {
+          const option = document.createElement('option');
+          option.value = '';
+          option.textContent = await AppShell.loadFailedText(res);
+          meatSelect.replaceChildren(option);
+          return;
+        }
         const meats = await res.json();
         meatSelect.innerHTML = meats.map(m => `<option value="${m.id}">${m.meat_code} - ${m.name}</option>`).join('');
       });
@@ -444,7 +480,8 @@
       loadReceipts();
     });
 
-    loadRestaurants().then(() => {
+    loadRestaurants().then((rows) => {
+      if (!rows) return;
       loadMeatsForNewForm();
       loadCommissaryMeats();
       updateSourceUI();
