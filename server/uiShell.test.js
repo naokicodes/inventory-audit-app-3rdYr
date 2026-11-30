@@ -104,6 +104,21 @@ test('command-panel.js no longer fetches /api/auth/me', () => {
   assert.ok(!read('command-panel.js').includes('/api/auth/me'));
 });
 
+test('shipments-error: the shipments page guards its list reads on res.ok and Array.isArray', () => {
+  const html = read('commissary-shipments.html');
+  const helper = html.slice(html.indexOf('async function listFrom(res)'), html.indexOf('const actorInput'));
+  assert.ok(helper.includes('if (!res.ok) return [];'), 'listFrom checks res.ok');
+  assert.ok(helper.includes('Array.isArray(body) ? body : []'), 'listFrom checks Array.isArray');
+  const standards = html.slice(html.indexOf('async function loadStandards()'), html.indexOf('function loadSelectedPreset()'));
+  assert.ok(standards.includes('currentStandards = await listFrom(res);'), 'loadStandards reads through listFrom');
+  // The page parses JSON in exactly two places: saveAnswer (a Save's answer) and listFrom.
+  const parses = [...html.matchAll(/\.json\(/g)].map((m) => m.index);
+  const inside = (start, end) => (i) => i > html.indexOf(start) && i < html.indexOf(end);
+  assert.strictEqual(parses.length, 2, `.json( appears ${parses.length} times`);
+  assert.ok(inside('async function saveAnswer(res)', 'const errorText')(parses[0]), 'first .json( is in saveAnswer');
+  assert.ok(inside('async function listFrom(res)', 'const actorInput')(parses[1]), 'second .json( is in listFrom');
+});
+
 test('the server serves manifest.webmanifest as application/manifest+json', async () => {
   // The same middleware line as server/index.js, on its own port.
   const index = readFileSync(join(__dirname, 'index.js'), 'utf8');
