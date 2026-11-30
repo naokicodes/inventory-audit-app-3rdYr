@@ -6743,6 +6743,7 @@ server/validate.js and server/validate.test.js.
   server/routes/stockReceipts.js and server/routes/stockReceipts.test.js.
 
 ## Step site-picker - the pages list only your restaurants; a refusal shows its message (A0, ADR-124)
+**CLOSED 2026-11-30, PR #109 (`fdcd48d`).**
 
 Decided 2026-11-26 (ADR-091, ADR-124; Naoki). Fable U-02 and the smoke list's line 6 (2026-11-23).
 Naoki's lane, last in beta-4 (after preview-pid; save-safety and this step share three pages).

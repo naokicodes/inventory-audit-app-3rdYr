@@ -292,6 +292,7 @@ session-status.md -> "Step save-safety-ii" (and "Step save-safety").
 `/naoki-qs 104` runs the phone check and merges.
 
 ### Step site-picker - the pages list only your restaurants; a refusal shows its message  [blocked: preview-pid (order)]
+**CLOSED 2026-11-30, PR #109 (`fdcd48d`).**
 Touches: public/shell.js, public/daily-audit.html, public/sales.html, public/stock-receipts.html, public/allocations.html, public/dashboard.html, server/engines/loyversePreview.js, server/engines/loyversePreview.test.js, server/sitePicker.test.js, server/db/siteAccess.js, server/db/siteAccess.test.js
 ADR-091, ADR-124 (Fable U-02; the smoke list's line 6): the Landing, Typed sales, Stock Receipts,
 Allocations and Dashboard list only your restaurants; one opens directly, several remember the last,
