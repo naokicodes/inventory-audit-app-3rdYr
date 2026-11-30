@@ -686,7 +686,7 @@ landing-sales".
 **2026-11-22:** + Silingan's new Kare-Kare as D044 (map only). See the spec's 2026-11-22 block.
 
 ### Step cost-guard - unit costs need the see_costs switch  [blocked: save-safety-ii (order)]
-Touches: server/db/permissions.js, server/db/permissions.test.js, server/routes/commissary.js, server/routes/commissary.test.js, server/routes/settings.js, server/routes/settings.test.js, public/settings.html
+Touches: server/db/permissions.js, server/db/permissions.test.js, server/routes/commissary.js, server/routes/commissary.test.js, server/routes/settings.js, server/routes/settings.test.js, public/settings.html, server/routes/history.js, server/routes/history.test.js, server/routes/sideItems.js, server/routes/sideItems.test.js, server/routes/roles.test.js
 ADR-060: cost fields leave every read for anyone without see_costs, logged out included; adds
 edit_side_items (ADR-062). PUBLIC -> click-through. Full spec: session-status.md -> "Step
 cost-guard".
@@ -694,6 +694,17 @@ cost-guard".
 join the cost fields, History and the two staff-meal reads are covered, a missing key keeps the
 stored value, and Settings shows "Saved" or the error per row. Touches add history.js and
 sideItems.js with their tests.
+
+**2026-11-30:** A0 on PR #106: roles.test.js joins Touches; #106 merges unchanged. The Roles
+toggles, cubic P1 (head chef's conversion boxes) and P2 (on links, on sheets only) go to
+cost-guard-ii. See the spec's 2026-11-30 block.
+
+### Step cost-guard-ii - the two cost switches on the Roles page; head chefs add conversions from Settings  [Naoki; runnable after #106 merges]
+Touches: public/roles.html, public/settings.html, server/routes/sideItems.js, server/routes/sideItems.test.js, server/routes/roles.test.js
+ADR-060, ADR-062: Roles page toggles for see_costs and edit_side_items; conversions only through
+on links on on sheets; GET /api/side-items says can_edit_units and Settings opens just those boxes.
+No shared file with preview-pid or site-picker. PUBLIC -> click-through. Full spec:
+session-status.md -> "Step cost-guard-ii".
 
 ### Step import-settings-env - the settings import uses the app's database and says which file  [runnable]
 **CLOSED 2026-11-15, PR #79 (`300c87a`).**

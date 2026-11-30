@@ -5334,6 +5334,49 @@ every-site role).** These override any reading of the text above. Written 2026-1
   rice price and History shows no cost field; as Test Admin, a cost edit shows "Saved" and a
   refused edit shows the message, then the stored value after the reload.
 
+**Decisions 2026-11-30 (Naoki, A0 on PR #106; pr-reviewer's FAIL and questions, cubic P1/P2).**
+- Touches add: server/routes/roles.test.js (its supervisor switch list gains `see_costs`, which the
+  cost-switches set requires). The scope FAIL is closed by this line; #106 merges unchanged.
+- "At the sheet's site" for conversions: merged as built (any sheet linking the item, on or off).
+  The page keeps the side-item form locked for non-admins, so nobody reaches the route from the page
+  yet. cost-guard-ii narrows it (cubic P2) and opens the page side (cubic P1).
+- DELETE of a conversion stays admin-only (ADR-062 says "Adding").
+- The Roles page toggles for `see_costs` and `edit_side_items` go to cost-guard-ii, not #106.
+
+## Step cost-guard-ii - the two cost switches on the Roles page; head chefs add conversions from Settings (A0)
+
+Decided 2026-11-30 (Naoki, A0 on PR #106; ADR-060, ADR-062). DEPENDS ON cost-guard (PR #106). No
+schema change.
+
+What people see: an admin turns "Sees costs and budgets" and "Adds side-item conversions" on or off
+per role on the Roles page. A head chef opens Settings -> Side items for their restaurant and can
+add or change a conversion (unit and number) on an item that is on that site's sheet; every other
+box stays locked.
+
+- public/roles.html: TOGGLES gains `see_costs` -> "Sees costs and budgets" and `edit_side_items` ->
+  "Adds side-item conversions" (switch rows, no column), after the existing switches.
+- server/routes/sideItems.js canEditUnits: counts only links with `active = 1` on sheets with
+  `active = 1`. An item switched off everywhere at a site is fixed by an admin only.
+- public/settings.html: the non-admin lock skips the side-item conversion boxes (unit, per main)
+  and their Save when the person has `edit_side_items` at the picked site. The page learns that
+  from the side-items read: GET /api/side-items adds `can_edit_units: true|false` for the site asked
+  (from `can(user, 'edit_side_items', site)`); no new route. Name, cost, how-bought, on/off and
+  Remove stay locked. Saves go through saveRow.
+- Not touched: DELETE of a conversion (admin-only); see_costs reads (cost-guard).
+
+Edge states: Blocked - the item's link or sheet is off: the server answers 403 with its message and
+saveRow shows it. Logged out - can_edit_units false. Inactive role - grants nothing.
+
+Tests: roles - GET /api/roles lists both switches and PUT capabilities turns each on and off; side
+items - a head chef adds a conversion on an item on an on sheet (200), is refused on an off link and
+on an off sheet (403), a checker is refused, an admin always passes; GET /api/side-items gives
+can_edit_units true to head chef at their site, false to a checker and logged out.
+
+Touches: public/roles.html, public/settings.html, server/routes/sideItems.js,
+server/routes/sideItems.test.js, server/routes/roles.test.js. PUBLIC -> click-through: Claude
+checks as Test Head Chef RA (conversion box open, Save shows "Saved"; name and cost locked) and Test
+Counter RA (all locked); as Test Admin the two new toggles change and stay after a reload.
+
 ## Step side-items - the side-item catalog and its import (A8)
 **CLOSED 2026-11-14, PR #74 (`c3b1777`).**
 
