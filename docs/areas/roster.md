@@ -176,6 +176,10 @@ Redrafted 2026-11-16 (ADR-096); it replaces the 11-01 draft.
   same Save (usually a swap), and "Swap days with..."; the print's "Prepared by" footer with the
   margins left free; the People tab's cover order and who sees the month counts; next week's four
   steps and Fill's summary; each restaurant's words editable (planned roster-words).
+- Decided 2026-11-30 (ADR-132): the supervisor's staff test needs roster-stations to roster-fill,
+  then beta-5 at the PC with his login and the Stations, Shifts and Staff tabs from the private
+  draft; a Roster group in the menu holds Staff and Roster; the Staff page gets the staff-friendly
+  pass.
 
 ## Open questions
 

@@ -174,6 +174,13 @@ is. Read the step's own section in `session-status.md` before starting.
 > supervisor's real weeks comes before the roster steps build.
 > **2026-11-30 (late):** the dry run is done (ADR-131): roster-staff keeps each station's covers in
 > order with "can do both"; roster-fill's covers and row choice gain a block. No new step.
+> **2026-11-30 (night):** Marble has left: every lane is Naoki's (branch names keep `marble/`).
+> beta-4.1 is tagged. PR #111 (allocations-filter): issue #112 answered as built; `/naoki-qs 111`
+> merges after the phone look. Then the supervisor's staff test (ADR-132), one at a time:
+> roster-stations -> roster-staff -> cost-guard-ii -> roster-week -> roster-day-status ->
+> roster-fill; then the smoke list, tag beta-5 and the PC. The architect checks each roster step's
+> Touches against the code before it builds (roster-stations checked 11-30; roster-staff's and
+> roster-week's Touches fixed).
 
 #### Fable fixes (2026-11-17)
 
@@ -542,21 +549,24 @@ The first cut of the Discord-style screen. PUBLIC -> click-through. Full spec: s
 **2026-11-15 (ADR-082, ADR-083):** built-in roles keep their names; the import stops changing an existing role's switches or person's base role and lists what it left alone. After import-settings-env (same file). See the spec.
 **2026-11-15 (#84, ADR-095):** the four switch lines stay; Remove works on an inactive role's assignment; Add role copies checker by default. PR #83 changes to match. See the spec.
 
-### 3zl. Step roster-stations - stations as roster rows and the sheets they open  [blocked: beta-3, then its 2026-11-17 block]
+### 3zl. Step roster-stations - stations as roster rows and the sheets they open  [Naoki; runnable after PR #111 merges (shared file)]
 **2026-11-16 (ADR-096):** hold lifted. Shift rows (name, kind, minimum) per station, a Shifts import tab. See the spec's decision block.
-Touches: server/db/schema.sql, server/engines/stations.js, server/engines/stations.test.js, server/routes/staff.js, server/routes/staff.test.js, server/index.js, scripts/import-settings.js, public/staff.html, public/index.html
+**2026-11-30 (ADR-132):** Touches follow the shared menu and the importer's tests; a Roster menu group; the site helper, can_manage and keypad boxes on the Staff page; the staff-friendly pass. See the spec's 2026-11-30 block.
+Touches: server/db/schema.sql, server/engines/stations.js, server/engines/stations.test.js, server/routes/staff.js, server/routes/staff.test.js, server/index.js, scripts/import-settings.js, server/db/importSettings.test.js, public/staff.html, public/shell.js, server/uiShell.test.js
 Stations per site (data, never seeded), a kitchen flag, links to sheets (also at another site), a
 Stations import tab and the Staff page's Stations section. PUBLIC -> click-through. Full spec:
 session-status.md -> "Step roster-stations".
 
 ### 3zm. Step roster-staff - main station, sub-stations, standing access, login link  [blocked: roster-stations]
 **2026-11-16 (ADR-096):** hold lifted. Usual break and "also works". See the spec's decision block.
-Touches: server/db/schema.sql, server/engines/staff.js, server/engines/staff.test.js, server/routes/staff.js, server/routes/staff.test.js, scripts/import-settings.js, public/staff.html
+**2026-11-30 (ADR-132):** + the importer's tests; the Staff section follows roster-stations' page rules. See the spec's 2026-11-30 block.
+Touches: server/db/schema.sql, server/engines/staff.js, server/engines/staff.test.js, server/routes/staff.js, server/routes/staff.test.js, scripts/import-settings.js, server/db/importSettings.test.js, public/staff.html
 PUBLIC -> click-through. Full spec: session-status.md -> "Step roster-staff".
 
 ### 3zn. Step roster-week - placements, rest days, copy last week  [blocked: roster-staff, business-day]
 **2026-11-16 (ADR-096):** hold lifted. Two placements a day, shift rows, breaks, Start the week (day offs only), "Add person", the paper-like week view. See the spec's decision block.
-Touches: server/db/schema.sql, server/engines/roster.js, server/engines/roster.test.js, server/routes/roster.js, server/routes/roster.test.js, server/index.js, public/roster.html, public/index.html
+**2026-11-30 (ADR-132):** shell.js and uiShell.test.js replace index.html; an architect check of the whole spec before it builds (it may split).
+Touches: server/db/schema.sql, server/engines/roster.js, server/engines/roster.test.js, server/routes/roster.js, server/routes/roster.test.js, server/index.js, public/roster.html, public/shell.js, server/uiShell.test.js
 PUBLIC -> click-through. Full spec: session-status.md -> "Step roster-week".
 
 ### 3zo. Step roster-day-status - leave, sick, absent, floater, covering; totals and head count  [blocked: roster-week]
@@ -572,7 +582,8 @@ beta-4 smoke line 4: a refused standards read showed "Error" after a saved shipm
 risk). A partial settings PUT gave 500. PUBLIC -> click-through. Then smoke line 4 and tag beta-4.1.
 Full spec: session-status.md -> "Step shipments-error".
 
-### Step allocations-filter - the allocations list keeps to your restaurants; number boxes take "1,5" honestly  [Naoki; after beta-4.1]
+### Step allocations-filter - the allocations list keeps to your restaurants; number boxes take "1,5" honestly  [Naoki; PR #111 - issue #112 answered as built]
+**2026-11-30 (issue #112):** answered as built (logged out lists every entry, ADR-040; the 100,000 cap and the named refusal stand). `/naoki-qs 111` merges after the phone look.
 Touches: server/routes/allocations.js, server/routes/allocations.test.js, public/allocations.html, public/commissary.html, public/daily-audit.html, public/sales.html, the routes behind those boxes and their tests, server/uiShell.test.js
 site-picker's cubic finding (Allocations "All") and number-boxes-ii (#105's text boxes on the
 remaining pages, month-opening box included). PUBLIC -> click-through. Full spec: session-status.md
