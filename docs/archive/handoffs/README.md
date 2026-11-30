@@ -41,6 +41,8 @@ listing what changed after it.
 | `ARCHITECTURE-HANDOFF-2026-11-22b` | `11ae4da` | 814 | 11-22 evening and late: beta-3 on the restaurant PC by update with a fresh beta.db; ui-shell and sales-cache specced as beta-3.1 (ADR-111 to ADR-113, drop-in 08). |
 | `ARCHITECTURE-HANDOFF-2026-11-23` | `cde088b` | 834 | 11-23: beta-3.1 on the PC; the PC moves only for staff tests; staff-friendly pages; Forequarter; the purchaser's run (ADR-114 to ADR-117); A9 round 1; A17's token diet (ADR-118, drop-in 02). |
 | `ARCHITECTURE-HANDOFF-2026-11-23b` | `9d0d9b6` | 846 | 11-23 evening: A0 #96; A9 round 2 - suppliers, purchaser-run, po-lines and receive specced (ADR-119 to ADR-123); beta-3.2 on the PC; PR #97's review fixes recovered after a power cut. |
+| `ARCHITECTURE-HANDOFF-2026-11-30` | `a983a79` | 929 | 11-30: A0 #100 to #105; save-safety built in two PRs and merged; the four colors (ADR-128); the roster for the supervisors, its staff-friendly pages and Fill's dry run (ADR-129 to ADR-131). The 11-26 chat (ADR-124 to ADR-127) left no handoff. |
+| `ARCHITECTURE-HANDOFF-2026-11-30b` | `f2760de` | 958 | 11-30 evening: cost-guard, preview-pid and site-picker merged; beta-4 tagged (14 smoke lines); shipments-error for beta-4.1; allocations-filter and cost-guard-ii specced; Marble left - every lane is Naoki's. |
 
 Not here: the 2026-09-15 handoff and the dispatcher handoff (never committed),
 and `architect-notes-PRIVATE.md` (stays private). Decisions 1-94 from the 10-22 to

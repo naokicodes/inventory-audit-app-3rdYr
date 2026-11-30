@@ -132,9 +132,37 @@ the runner reads the last count line in each file.
 **Decision records - from 2026-10-20 (ADR-001).** New and harvested decisions live in
 `docs/decisions/` (one file each, with the why); retired handoffs live in
 `docs/archive/handoffs/` (history, not current). Recorded so far: ADR-001
-to ADR-131; the index, and a map from handoff item numbers to records, is in
+to ADR-132; the index, and a map from handoff item numbers to records, is in
 `docs/decisions/README.md`. If an entry here and an ADR
 disagree, that is a bug: ask Naoki and fix both the same day.
+
+### 2026-11-30 architect, night (beta-4.1; A0 #111 and issue #112; the roster chain checked before it builds) - decided (recorded: ADR-132)
+
+- **Where things stand:** the 2026-11-30 evening chat (recorded in its steps, drop-ins 07 to 09):
+  cost-guard (PR #106), preview-pid (#108) and site-picker (#109) merged; beta-4 tagged on `84a32d9`
+  (the 14 smoke lines pass); shipments-error (PR #110) merged; beta-4.1 tagged on `f2760de`.
+  **Marble has left the project: every lane is Naoki's**, built with `/naoki-qs` (branch names keep
+  the `marble/` prefix). The 11-30 and 11-30b handoffs are archived (drop-in 10).
+- **PR #111 (allocations-filter), issue #112 - answered as built (Naoki):** logged out, Allocations
+  lists every entry (ADR-040's logged-out pass, as Stock Receipts does; the spec's "no rows"
+  contradicted the rule it named); openings, recounts and Typed sales stay 0 or more, now at most
+  100,000 like the count Saves, naming the item. See the step's Answered block. `/naoki-qs 111`
+  merges after Naoki's phone look.
+- **The supervisor's staff test (ADR-132):** roster-stations through roster-fill, then beta-5 and the
+  PC (the supervisor's login; the Stations, Shifts and Staff tabs from the private draft). A Roster
+  group in the menu holds Staff and Roster; the Staff page gets the staff-friendly pass.
+  cost-guard-ii fits after roster-staff.
+- **The roster steps checked against today's code:** since ui-shell, Home builds from shell.js and
+  uiShell.test.js counts the pages and the menu's links, so a step with a new page touches both and
+  never index.html; the importer's tests live in server/db/importSettings.test.js. roster-stations,
+  roster-staff and roster-week gain 2026-11-30 (ADR-132) blocks; each later roster step gets the same
+  check before it builds.
+- **Still open:** the scullery's minimums (ask the supervisor, before the staff test's data); a
+  shared tablet's login; beta-3.2's tablet check; backup-restore's and restaurant-pc-ii's Windows
+  checks on the laptop; rice per tray and the sack; the receipt photos; the tally's three lines;
+  Forequarter's switch date and the commissary's October line; the people import at the PC; PR #96's
+  practice reply (A17); the laptop's `.env` has no ADMIN_PASSWORD, so the click-checker cannot log in
+  as Test Admin (#111 ran those lines as Test Head Chef RA).
 
 ### 2026-11-30 architect, late (issue #105: save-safety-ii's two questions) - answered
 
@@ -3935,6 +3963,30 @@ any reading of the text above.
 - Station names and times start from the private draft; the supervisor corrects them on the Staff
   page after the update (Naoki, 2026-11-22).
 
+**Decisions 2026-11-30 (ADR-132; the pre-build check against today's code; Naoki).** These override
+any reading of the text above.
+- Touches, replacing the list above: server/db/schema.sql, server/engines/stations.js (new),
+  server/engines/stations.test.js (new), server/routes/staff.js (new), server/routes/staff.test.js
+  (new), server/index.js, scripts/import-settings.js, server/db/importSettings.test.js (the
+  importer's tests), public/staff.html (new), public/shell.js, server/uiShell.test.js. Not
+  public/index.html: since ui-shell (ADR-111) Home builds its buttons from shell.js' list.
+- The menu: a new group "Roster" in shell.js' list, after Commissary, holding { label: 'Staff',
+  href: 'staff.html' } (roster-week adds Roster to it). uiShell.test.js: one page and one link more
+  than before, and Staff in the Roster group.
+- The page's site picker is the shell's helper (AppShell.setupRestaurants, ADR-124): only the
+  restaurants the person can use; with one, its name shows and no picker. GET /api/stations?site=
+  answers { stations, can_manage } (can(user, 'manage_staff', site)); the page shows its buttons only
+  when can_manage, and a refused write still shows the server's message.
+- The minimum boxes (a station's, a row's) are #105's text boxes with the number keypad
+  (inputmode="numeric"), sending what was typed. stations.js checks them with validate.js'
+  quantity() and then a whole number (validate.js itself unchanged), names the station or row in the
+  refusal and saves nothing. Moving up and down stays buttons.
+- The staff-friendly pass (ADR-115, ADR-128): few words, big targets, each section's one main action
+  ("Add a station", "Add a row") in the accent, an inactive station or row greyed, a refusal in red.
+  The click-through's "You check" is Naoki's, at phone width.
+- Tests add: GET /api/stations' can_manage true and false; "1,5", 1.5 and -1 as a minimum refused by
+  name with nothing saved; uiShell.test.js' counts and the Roster group.
+
 ## Step roster-staff - the staff list: main station, sub-stations, standing access, login link (A6)
 **Hold lifted 2026-11-16 (ADR-096):** see the decision block at the end of this step.
 
@@ -4022,6 +4074,12 @@ above.
   both. For an existing person, both are compared and reported, never written (C-15).
 - Tests add: cover_order stored and reordered; both only on a SUB row; the import's order and
   covers_both.
+
+**Decisions 2026-11-30 (ADR-132; the pre-build check; Naoki).** These add to the blocks above.
+- Touches add server/db/importSettings.test.js (the importer's tests live there).
+- The Staff section follows roster-stations' 2026-11-30 page rules: the shell's site helper; the
+  server says can_manage (manage_staff at the site) so the page shows its buttons; the staff-friendly
+  pass. A cover's order stays up and down buttons, never a typed number.
 
 ## Step roster-week - the weekly roster: placements, rest days, copy last week (A6)
 **Hold lifted 2026-11-16 (ADR-096):** see the decision block at the end of this step.
@@ -4186,6 +4244,14 @@ and 11-17 blocks included.
 - Click-through adds (390px): "Needs you" with a short row and an absent person with a cover; the
   person sheet's buttons; the People tab's cover order; the footer in the print preview (1280px).
 - Touches unchanged.
+
+**Decisions 2026-11-30 (ADR-132; the pre-build check; Naoki).** These override the Touches above.
+- public/shell.js and server/uiShell.test.js replace public/index.html (Home builds from shell.js'
+  list since ui-shell): { label: 'Roster', href: 'roster.html' } joins the Roster group after Staff;
+  uiShell.test.js counts one page and one link more. The site picker is the shell's helper
+  (ADR-124).
+- Before it builds, the architect checks the whole spec against the code: its three 2026-11-30
+  blocks make it the largest roster step, and it may split (for example the views, then the print).
 
 ## Step roster-day-status - leave, sick, absent, floater, covering; the day's totals and head count (A6)
 **Hold lifted 2026-11-16 (ADR-096):** see the decision block at the end of this step.
@@ -6872,6 +6938,18 @@ public/commissary.html, public/daily-audit.html, public/sales.html, the routes b
 and their tests (list them in the claim commit), server/uiShell.test.js. PUBLIC -> click-through:
 Claude, as Test Counter RA: Allocations "All" shows RA only; "1,5" in an allocation quantity is
 refused by name; as Test Admin, "1,5" in the month-opening box is refused.
+
+**Answered 2026-11-30 (issue #112 on PR #111; Naoki).** PR #111 stands as built; nothing is rebuilt.
+- Logged out, GET /api/allocations lists every entry, as built: ADR-040's logged-out pass
+  (requireSiteAccess passes a logged-out request; GET /stock-receipts does the same). The "(no rows)"
+  above contradicted the rule it named. write-permission (3zr) ends the logged-out pass everywhere
+  at once.
+- Openings, recounts and Typed sales: 0 or more, as before (each already refused a negative); now at
+  most 100,000, like every count Save since save-safety-i, and the refusal names the item ("<meat>:
+  the recount must be a number, 0 or more. Nothing was saved."). As built.
+- The click-through ran the month-opening and sales lines as Test Head Chef RA (Test Admin needs the
+  admin password, which the laptop's `.env` lacks): accepted, the refusal is the route's for any
+  account. Naoki's phone look comes before the merge.
 
 ## Step suppliers - the supplier list and the sort screen (A9, 2026-11-23)
 

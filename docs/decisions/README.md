@@ -174,6 +174,7 @@ flight. (ADR-001 explains the split.)
 | ADR-129 | The roster for the supervisors: three views, a People tab, printing, changes as they are | Accepted 2026-11-30; its pages detailed by ADR-130 |
 | ADR-130 | The roster pages, made staff-friendly | Accepted 2026-11-30 |
 | ADR-131 | Fill's cover rules, from a dry run on a real week | Accepted 2026-11-30 |
+| ADR-132 | The supervisor's staff test: what it needs, and where Staff and Roster sit | Accepted 2026-11-30 |
 
 **Reversal pairs (A14a, recorded 2026-11-12).** ADR-048 to ADR-059 record swings decided before
 these records existed, in pairs: each older record is marked superseded by the one after it, and
