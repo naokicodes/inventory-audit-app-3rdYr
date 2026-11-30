@@ -104,10 +104,10 @@
       return (n === null || n === undefined) ? '-' : Number(n).toFixed(2);
     }
 
-    async function loadRestaurants() {
-      const res = await fetch('/api/restaurants');
-      const restaurants = await res.json();
-      restaurantSelect.innerHTML = restaurants.map(r => `<option value="${r.id}">${r.name}</option>`).join('');
+    // Step site-picker: only this person's restaurants (shell.js). Null = the
+    // page shows its one line and nothing else loads.
+    function loadRestaurants() {
+      return AppShell.setupRestaurants(restaurantSelect);
     }
 
     // Meat row. Step 26a-ii: Beginning is never an input any more - the
@@ -511,13 +511,27 @@
     async function loadGrid() {
       const restaurantId = restaurantSelect.value;
       const date = dateInput.value;
-      if (!restaurantId || !date) return;
+      if (!restaurantId || !date) return false;
 
       gridContainer.innerHTML = 'Loading...';
       draftNotice.hidden = true;
       touched.clear();
-      const res = await fetch(`/api/daily-audit/mixed?restaurant_id=${restaurantId}&date=${date}`);
-      const data = await res.json();
+      // Step site-picker: every load checks res.ok first - a refusal's
+      // { error } is never read as rows (the Landing hung on "Loading...").
+      let data;
+      try {
+        const res = await fetch(`/api/daily-audit/mixed?restaurant_id=${restaurantId}&date=${date}`);
+        if (!res.ok) throw await AppShell.loadFailedText(res);
+        data = await res.json();
+      } catch (err) {
+        gridContainer.textContent = typeof err === 'string' ? err : await AppShell.loadFailedText(err);
+        gridRows = [];
+        gridDraftKey = null;
+        historyEl.innerHTML = '';
+        showRecountBanner([]);
+        document.getElementById('month-opening').hidden = true;
+        return false;
+      }
 
       // Step blind-count: a counter gets { blind: true, rows } - the count
       // list only, no month opening panel, no history, no view toggle.
@@ -530,7 +544,7 @@
         gridContainer.innerHTML = `<div class="blind-list">${data.rows.map(blindRowHtml).join('')}</div>`;
         gridDraftKey = DraftStore.key('daily-audit', restaurantId, date);
         restoreDraft();
-        return;
+        return true;
       }
       const rows = data;
       gridRows = rows;
@@ -559,6 +573,7 @@
       gridDraftKey = DraftStore.key('daily-audit', restaurantId, date);
       restoreDraft();
       await loadHistory();
+      return true;
     }
 
     // Step blind-count state: whether the server sent the counter's view,
@@ -829,16 +844,18 @@
 
     // Step blind-count: the grid first - a counter never loads the Month
     // opening panel (its numbers would reach the counter's phone).
+    // Step site-picker: a grid that could not load shows its line only - the
+    // panel would only repeat the refusal.
     async function loadAll() {
-      await loadGrid();
-      if (!isBlindView) await monthOpening.load();
+      const loaded = await loadGrid();
+      if (loaded && !isBlindView) await monthOpening.load();
     }
 
     restaurantSelect.addEventListener('change', loadAll);
     dateInput.addEventListener('change', loadAll);
     saveBtn.addEventListener('click', save);
 
-    loadRestaurants().then(loadAll);
+    loadRestaurants().then(rows => { if (rows) loadAll(); });
   </script>
   <script src="command-panel.js"></script>
   <script src="commands/sync-batch-stock.js"></script>

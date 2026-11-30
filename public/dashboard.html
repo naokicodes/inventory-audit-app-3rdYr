@@ -81,9 +81,18 @@
       return Number(n).toFixed(2);
     }
 
+    // Step site-picker: the checkboxes list only this person's restaurants
+    // (shell.js; the server already drops the others for staff). None usable:
+    // no checkbox, and the Commissary column still shows.
     async function loadRestaurants() {
-      const res = await fetch('/api/restaurants');
-      allRestaurants = await res.json();
+      try {
+        allRestaurants = await AppShell.myRestaurants();
+      } catch (e) {
+        allRestaurants = [];
+        togglesEl.textContent = AppShell.siteText.listFailed;
+        selectedRestaurantIds = new Set();
+        return;
+      }
       // All active restaurants selected by default - a real all-Commissary
       // rollup wants everything visible on first load, not an empty table.
       selectedRestaurantIds = new Set(allRestaurants.map(r => r.id));

@@ -534,14 +534,17 @@ async function computeFcLanding({ date, nameMap = loadNameMap(), env = process.e
     for (const { name, quantity } of (r.other || new Map()).values()) addNamed(other, name, quantity);
   }
 
+  // Step site-picker (ADR-124): when no FC account answered, the lines are
+  // unknown, not 0 - sold and taken are null, as the dish table's failed account.
+  const anyAnswered = results.some(r => r.status.ok);
   const landingRows = landing.lines.map(line => {
     const l = perLine.get(line);
     const items = listed(l.items).map(({ name, quantity, portions }) => ({ name, quantity, portions }));
     const takenBy = listed(l.takenBy).map(({ name, quantity, amount }) => ({ name, quantity, amount }));
     return {
       line,
-      sold: items.reduce((s, i) => s + i.quantity * i.portions, 0),
-      taken: takenBy.reduce((s, t) => s + t.quantity * t.amount, 0),
+      sold: anyAnswered ? items.reduce((s, i) => s + i.quantity * i.portions, 0) : null,
+      taken: anyAnswered ? takenBy.reduce((s, t) => s + t.quantity * t.amount, 0) : null,
       items,
       takenBy,
     };

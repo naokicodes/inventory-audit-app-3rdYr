@@ -709,6 +709,23 @@ test('landing-sales: every line in the file order, 0s included (Pork Jowl at 0);
   assert.ok(empty.pizza.rows.every(p => p.fc === 0 && p.total === 0));
 });
 
+// Step site-picker (ADR-124): FC's account failing makes every landing line
+// unknown (null), not 0; with it working the numbers and the 0s are as before.
+test('site-picker: FC failing -> every landing line sold and taken null; working -> numbers, 0s stay 0', async () => {
+  const failed = await computeFcLanding({
+    date: '2026-10-03', nameMap: MAP_LS, env: ENV_FC, fetchImpl: stubFetchFc({ 'secret-fc': { status: 500 } }),
+  });
+  assert.strictEqual(failed.accounts[0].ok, false);
+  assert.strictEqual(failed.landing.length, 27);
+  assert.ok(failed.landing.every(l => l.sold === null && l.taken === null));
+  const unset = await fc([], FC_CAT, ENV);
+  assert.ok(unset.landing.every(l => l.sold === null && l.taken === null));
+  const working = await fc([receipt(D, [['PLATTER - PORK BAGNET', 1], ['Pork Bagnet - Solo', 2]])]);
+  assert.strictEqual(line(working, 'BAGNET').sold, 5);
+  assert.strictEqual(line(working, 'PORK JOWL').sold, 0);
+  assert.strictEqual(line(working, 'PORK JOWL').taken, 0);
+});
+
 test('landing-sales: FC body shape; the Pizza table lists every pizza item, unsold at 0, sorted by name', async () => {
   const r = await fc([receipt(D, [['Pepperoni', 2], ['Extra Cheese', 1], ['Gone Veggie', 1]])]);
   assert.deepStrictEqual(Object.keys(r), ['date', 'group', 'accounts', 'landing', 'pizza', 'other']);

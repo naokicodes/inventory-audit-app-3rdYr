@@ -63,10 +63,10 @@
     // default-to-today pattern for its date input.
     monthInput.value = new Date().toISOString().slice(0, 7);
 
-    async function loadRestaurants() {
-      const res = await fetch('/api/restaurants');
-      const restaurants = await res.json();
-      restaurantSelect.innerHTML = restaurants.map(r => `<option value="${r.id}">${r.name}</option>`).join('');
+    // Step site-picker: only this person's restaurants (shell.js). Null = the
+    // page shows its one line and nothing else loads.
+    function loadRestaurants() {
+      return AppShell.setupRestaurants(restaurantSelect);
     }
 
     function setStatus(msg, kind) {
@@ -130,14 +130,14 @@
 
       gridContainer.innerHTML = 'Loading...';
       setStatus('', '');
+      // Step site-picker: a failed load says so where "Loading..." was.
       try {
         const res = await fetch(`/api/sales?restaurant_id=${restaurantId}&year=${year}&month=${month}`);
-        if (!res.ok) throw new Error((await res.json()).error || 'Failed to load');
+        if (!res.ok) throw await AppShell.loadFailedText(res);
         const data = await res.json();
         renderGrid(data);
       } catch (err) {
-        gridContainer.innerHTML = '';
-        setStatus(`Error loading grid: ${err.message}`, 'error');
+        gridContainer.textContent = typeof err === 'string' ? err : await AppShell.loadFailedText(err);
       }
     }
 
@@ -196,7 +196,7 @@
     monthInput.addEventListener('change', loadGrid);
 
     (async function init() {
-      await loadRestaurants();
+      if (!(await loadRestaurants())) return;
       await loadGrid();
     })();
   </script>
