@@ -31,7 +31,7 @@
     .month-opening .mo-tag { font-size: 0.8em; background: #eee; border-radius: 3px; padding: 0 0.3em; }
     .month-opening .mo-month { color: var(--ink2); font-size: 0.85em; }
     .month-opening .mo-message { margin-top: 0.4rem; color: var(--ink2); }
-    .month-opening input[type="number"] { width: 5rem; padding: 0.3rem; }
+    .month-opening input[inputmode="decimal"] { width: 5rem; padding: 0.3rem; }
     .carry-tag { font-size: 0.8em; color: var(--ink2); font-weight: normal; }
     #count-entry input[type="text"] { width: 8rem; padding: 0.3rem; }
     #count-entry input[inputmode="decimal"] { width: 5rem; padding: 0.3rem; }
@@ -78,7 +78,7 @@
   <div id="adjust-panel" class="add-form" style="display:none;">
     <strong id="adjust-title"></strong>
     <label>Date <input type="date" id="adjust-date"></label>
-    <label>Quantity <input type="number" step="0.01" id="adjust-qty" placeholder="0"></label>
+    <label>Quantity <input type="text" inputmode="decimal" id="adjust-qty" placeholder="0"></label>
     <label id="adjust-dest-wrap" style="display:none;">Destination <select id="adjust-dest"></select></label>
     <label>Notes <input type="text" id="adjust-notes" placeholder="optional"></label>
     <button id="adjust-submit">Save</button>
@@ -94,10 +94,10 @@
   <div class="add-form">
     <label>Date <input type="date" id="new-date"></label>
     <label>Commissary meat <select id="new-meat"></select></label>
-    <label>How many went in <input type="number" step="1" id="new-input-qty" placeholder="0"> <span id="new-input-qty-req" class="hint"></span></label>
-    <label>What they weighed (kg in) <input type="number" step="0.01" id="new-raw" placeholder="0"></label>
-    <label>Backed weight out <input type="number" step="0.01" id="new-backed" placeholder="0"></label>
-    <label>Miscut / reusable trim (kg) <input type="number" step="0.01" id="new-miscut" placeholder="0"></label>
+    <label>How many went in <input type="text" inputmode="decimal" id="new-input-qty" placeholder="0"> <span id="new-input-qty-req" class="hint"></span></label>
+    <label>What they weighed (kg in) <input type="text" inputmode="decimal" id="new-raw" placeholder="0"></label>
+    <label>Backed weight out <input type="text" inputmode="decimal" id="new-backed" placeholder="0"></label>
+    <label>Miscut / reusable trim (kg) <input type="text" inputmode="decimal" id="new-miscut" placeholder="0"></label>
     <label>What this became <select id="new-output-meat"><option value="">Same meat</option></select></label>
     <label>Notes <input type="text" id="new-notes" placeholder="optional"></label>
     <button id="add-yield">Log Event</button>
@@ -621,10 +621,10 @@
 
       tr.classList.add('editing');
       tr.querySelector('.cell-date').innerHTML = `<input type="date" class="edit-date" value="${row.business_date}">`;
-      tr.querySelector('.cell-input-qty').innerHTML = `<input type="number" step="1" class="edit-input-qty" value="${row.input_quantity === null || row.input_quantity === undefined ? '' : row.input_quantity}" placeholder="0">`;
-      tr.querySelector('.cell-raw').innerHTML = `<input type="number" step="0.01" class="edit-raw" value="${row.raw_weight_in}">`;
-      tr.querySelector('.cell-backed').innerHTML = `<input type="number" step="0.01" class="edit-backed" value="${row.backed_weight_out}">`;
-      tr.querySelector('.cell-miscut').innerHTML = `<input type="number" step="0.01" class="edit-miscut" value="${row.miscut_weight}" placeholder="0">`;
+      tr.querySelector('.cell-input-qty').innerHTML = `<input type="text" inputmode="decimal" class="edit-input-qty" value="${row.input_quantity === null || row.input_quantity === undefined ? '' : row.input_quantity}" placeholder="0">`;
+      tr.querySelector('.cell-raw').innerHTML = `<input type="text" inputmode="decimal" class="edit-raw" value="${row.raw_weight_in}">`;
+      tr.querySelector('.cell-backed').innerHTML = `<input type="text" inputmode="decimal" class="edit-backed" value="${row.backed_weight_out}">`;
+      tr.querySelector('.cell-miscut').innerHTML = `<input type="text" inputmode="decimal" class="edit-miscut" value="${row.miscut_weight}" placeholder="0">`;
       tr.querySelector('.cell-output').innerHTML = `<select class="edit-output-meat"></select>`;
       populateOutputOptions(tr.querySelector('.edit-output-meat'), row.commissary_meat_id, row.output_commissary_meat_id || '');
       tr.querySelector('.cell-notes').innerHTML = `<input type="text" class="edit-notes" value="${row.notes || ''}">`;

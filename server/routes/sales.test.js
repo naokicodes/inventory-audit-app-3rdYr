@@ -213,5 +213,69 @@ test('GET matrix does not leak sales from outside the requested month', () => {
   assert.ok(allEmpty, 'August matrix should not include July 31 or September 1 sales');
 });
 
-console.log(`\n${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);
+// ---------- Step allocations-filter: the real PATCH /sales over HTTP ----------
+// The real router on an ephemeral port, against a throwaway database file in
+// the OS temp dir - never the live inventory.db. Typed sales sends what was
+// typed; "1,5" is refused naming the dish and the saved number stays.
+async function typedSalesOverHttp() {
+  console.log('\nSales Route Tests (step allocations-filter: real PATCH /sales)\n');
+  const os = require('os');
+  const express = require('express');
+  const DB_FILE = path.join(os.tmpdir(), `sales-allocations-filter-test-${process.pid}-${Date.now()}.db`);
+  process.env.DB_PATH = DB_FILE;
+  const liveDb = require('../db/connection.js');
+  const app = express();
+  app.use(express.json());
+  app.use('/api', require('./sales.js'));
+  liveDb.prepare(`INSERT INTO restaurants (id, name, code) VALUES (1, 'Restaurant A', 'RA')`).run();
+  liveDb.prepare(`INSERT INTO dishes (id, restaurant_id, dish_code, name, prep_type) VALUES (1, 1, 'D01', 'Beef Tapa', 'DIRECT')`).run();
+
+  const server = await new Promise(resolve => { const srv = app.listen(0, () => resolve(srv)); });
+  const base = `http://localhost:${server.address().port}`;
+  const patch = async quantity => {
+    const res = await fetch(base + '/api/sales', {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ restaurant_id: 1, dish_id: 1, business_date: '2026-11-12', quantity }),
+    });
+    return { status: res.status, body: await res.json() };
+  };
+  const stored = () => liveDb.prepare(`SELECT quantity FROM sales WHERE dish_id = 1 AND business_date = '2026-11-12'`).all().map(r => r.quantity);
+
+  const httpTests = [
+    ['a typed "12.5" is saved; "1,5", "abc" and "-2" are refused naming the dish and the saved 12.5 stays', async () => {
+      assert.deepStrictEqual(await patch('12.5'), { status: 200, body: { ok: true, cleared: false, quantity: 12.5 } });
+      for (const bad of ['1,5', 'abc', '-2']) {
+        assert.deepStrictEqual(await patch(bad),
+          { status: 400, body: { error: 'Beef Tapa: the sales number must be a number, 0 or more. Nothing was saved.' } }, bad);
+      }
+      assert.deepStrictEqual(stored(), [12.5]);
+      assert.deepStrictEqual(await patch(null), { status: 200, body: { ok: true, cleared: true } });
+      assert.deepStrictEqual(stored(), []);
+    }],
+  ];
+  try {
+    for (const [name, fn] of httpTests) {
+      try {
+        await fn();
+        console.log(`  PASS: ${name}`);
+        passed++;
+      } catch (err) {
+        console.log(`  FAIL: ${name}`);
+        console.log(`    ${err.message}`);
+        failed++;
+      }
+    }
+  } finally {
+    // Close the kept-alive fetch sockets and wait, so the process never
+    // exits while a handle is closing (a libuv assertion on Windows).
+    server.closeAllConnections();
+    await new Promise(resolve => server.close(resolve));
+    liveDb.close();
+    for (const f of [DB_FILE, `${DB_FILE}-wal`, `${DB_FILE}-shm`]) fs.rmSync(f, { force: true });
+  }
+}
+
+typedSalesOverHttp().then(() => {
+  console.log(`\n${passed} passed, ${failed} failed`);
+  process.exitCode = failed > 0 ? 1 : 0;
+});

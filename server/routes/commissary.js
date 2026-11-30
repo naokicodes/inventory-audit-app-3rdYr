@@ -18,6 +18,14 @@ const { isBlank, firstBadCount, fieldError } = require('../validate.js');
 // Step save-safety-i: a refused count row's message names the meat.
 const commissaryMeatName = id => ((typeof id === 'number' || typeof id === 'string')
   && db.prepare('SELECT name FROM commissary_meats WHERE id = ?').get(id)?.name) || `Meat ${id}`;
+// Step allocations-filter: a number a box sent that is not a plain number
+// ("1,5", "abc"), or is out of range, is refused naming the item, as the
+// count Saves do: "Pork Jowl: the quantity must be a number, 0 or more.
+// Nothing was saved." Null when it is fine.
+function namedNumberError(itemName, wording, value, options) {
+  const error = fieldError(wording, value, options);
+  return error ? `${itemName}: ${error}. Nothing was saved.` : null;
+}
 const { listSiteCodes, siteCodeIn } = require('../db/siteAccess.js');
 const requireAdmin = require('../middleware/requireAdmin.js');
 const { costFilter } = require('../db/permissions.js');
@@ -355,13 +363,13 @@ router.patch('/commissary/opening-stock', (req, res) => {
   }
 
   const isClearing = quantity === null || quantity === undefined || quantity === '';
-  if (!isClearing && (typeof quantity !== 'number' && isNaN(Number(quantity)))) {
-    return res.status(400).json({ error: 'quantity must be a number, or null/omitted to clear the declared opening' });
-  }
   // Step 26a-ii review: an opening count is never below zero (same guard
-  // as PATCH /daily-audit/opening-stock and recordRecount).
-  if (!isClearing && Number(quantity) < 0) {
-    return res.status(400).json({ error: 'quantity cannot be negative - an opening count is never below zero' });
+  // as PATCH /daily-audit/opening-stock and recordRecount). Step
+  // allocations-filter: through validate.js, naming the meat, so "1,5" is
+  // refused instead of read as some other number.
+  const badOpening = isClearing ? null : namedNumberError(commissaryMeatName(commissary_meat_id), 'the opening', quantity);
+  if (badOpening) {
+    return res.status(400).json({ error: badOpening });
   }
 
   if (isClearing) {
@@ -779,11 +787,18 @@ router.put('/commissary/conversion-standards/:id', requireAdmin, (req, res) => {
 // Step save-safety-i (rule 3): the yield log's four numbers, each checked
 // when sent (a blank one is not written): 0 or more, at most 100,000. The
 // message names the first bad field, or null. The rules below still apply.
-const YIELD_NUMBER_FIELDS = ['raw_weight_in', 'backed_weight_out', 'input_quantity', 'miscut_weight'];
-function yieldNumberError(body) {
-  for (const field of YIELD_NUMBER_FIELDS) {
+// Step allocations-filter: it names the meat too, and the field in the
+// page's words.
+const YIELD_NUMBER_FIELDS = [
+  ['raw_weight_in', 'the kg in'],
+  ['backed_weight_out', 'the backed weight out'],
+  ['input_quantity', 'how many went in'],
+  ['miscut_weight', 'the miscut'],
+];
+function yieldNumberError(body, meatName) {
+  for (const [field, wording] of YIELD_NUMBER_FIELDS) {
     if (isBlank(body[field])) continue;
-    const error = fieldError(field, body[field]);
+    const error = namedNumberError(meatName, wording, body[field]);
     if (error) return error;
   }
   return null;
@@ -870,16 +885,16 @@ router.post('/commissary/yield-log', (req, res, next) => {
     return res.status(400).json({ error: 'commissary_meat_id, business_date, raw_weight_in, and backed_weight_out are required' });
   }
 
-  // Step save-safety-i (rule 3): each weight sent is 0 or more, at most
-  // 100,000; the 400 names the field.
-  const badWeight = yieldNumberError(req.body);
-  if (badWeight) {
-    return res.status(400).json({ error: badWeight });
-  }
-
   const meat = db.prepare('SELECT * FROM commissary_meats WHERE id = ?').get(commissary_meat_id);
   if (!meat) {
     return res.status(400).json({ error: 'Unknown commissary_meat_id' });
+  }
+
+  // Step save-safety-i (rule 3): each weight sent is 0 or more, at most
+  // 100,000; the 400 names the meat and the field (allocations-filter).
+  const badWeight = yieldNumberError(req.body, meat.name);
+  if (badWeight) {
+    return res.status(400).json({ error: badWeight });
   }
 
   const outputId = (output_commissary_meat_id !== undefined && output_commissary_meat_id !== null && output_commissary_meat_id !== '')
@@ -942,7 +957,7 @@ router.patch('/commissary/yield-log/:id', (req, res, next) => {
     return res.status(404).json({ error: 'Yield log entry not found' });
   }
 
-  const badWeight = yieldNumberError(req.body);
+  const badWeight = yieldNumberError(req.body, commissaryMeatName(existing.commissary_meat_id));
   if (badWeight) {
     return res.status(400).json({ error: badWeight });
   }
@@ -1117,13 +1132,20 @@ router.post('/commissary/adjustments', (req, res, next) => {
   if (kind !== 'LOSS' && kind !== 'ALLOCATION') {
     return res.status(400).json({ error: "kind must be 'LOSS' or 'ALLOCATION'" });
   }
-  if (Number(quantity) <= 0) {
-    return res.status(400).json({ error: 'quantity must be positive' });
-  }
 
   const sourceMeat = db.prepare('SELECT * FROM commissary_meats WHERE id = ? AND active = 1').get(commissary_meat_id);
   if (!sourceMeat) {
     return res.status(400).json({ error: 'Unknown or inactive commissary_meat_id' });
+  }
+
+  // Step allocations-filter: "1,5" or any other non-number is refused naming
+  // the meat (validate.js), before the positive rule below.
+  const badQuantity = namedNumberError(sourceMeat.name, 'the quantity', quantity);
+  if (badQuantity) {
+    return res.status(400).json({ error: badQuantity });
+  }
+  if (Number(quantity) <= 0) {
+    return res.status(400).json({ error: 'quantity must be positive' });
   }
 
   const hasDestination = destination_commissary_meat_id !== undefined && destination_commissary_meat_id !== null && destination_commissary_meat_id !== '';
@@ -1172,6 +1194,11 @@ router.patch('/commissary/adjustments/:id', (req, res, next) => {
   const nextKind = kind !== undefined ? kind : existing.kind;
   if (nextKind !== 'LOSS' && nextKind !== 'ALLOCATION') {
     return res.status(400).json({ error: "kind must be 'LOSS' or 'ALLOCATION'" });
+  }
+  // Step allocations-filter: a quantity sent is checked as POST does, naming the meat.
+  const badQuantity = isBlank(quantity) ? null : namedNumberError(commissaryMeatName(existing.commissary_meat_id), 'the quantity', quantity);
+  if (badQuantity) {
+    return res.status(400).json({ error: badQuantity });
   }
   const nextQuantity = quantity !== undefined && quantity !== null && quantity !== '' ? Number(quantity) : existing.quantity;
   if (nextQuantity <= 0) {

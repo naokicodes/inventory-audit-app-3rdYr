@@ -14,7 +14,7 @@
 // require it without a circular require through auditEngine.js.
 
 const { withTransaction } = require('../db/activityLog.js');
-const { isIsoDate } = require('../validate.js');
+const { isIsoDate, fieldError } = require('../validate.js');
 
 const LEDGERS = {
   restaurant: {
@@ -192,14 +192,16 @@ function insertOpening(db, ledger, ownerId, meatId, date, quantity, source) {
  * routes, which keep the source.
  */
 function recordRecount(db, ledger, ownerId, meatId, date, quantity) {
-  if (!findMeat(db, ledger, ownerId, meatId)) {
+  const meat = findMeat(db, ledger, ownerId, meatId);
+  if (!meat) {
     return { status: 404, error: 'No active meat with that id for this restaurant/commissary' };
   }
-  if (quantity === null || quantity === undefined || quantity === '' || isNaN(Number(quantity))) {
-    return { status: 400, error: 'quantity must be a number' };
-  }
-  if (Number(quantity) < 0) {
-    return { status: 400, error: 'quantity cannot be negative - an opening count is never below zero' };
+  // An opening count is never below zero. Step allocations-filter: through
+  // validate.js, so a blank, "1,5" or any other non-number is refused, and
+  // the message names the meat as the count Saves do.
+  const bad = fieldError('the recount', quantity === undefined || quantity === null ? '' : quantity);
+  if (bad) {
+    return { status: 400, error: `${meat.name}: ${bad}. Nothing was saved.` };
   }
   // Literal SQL per ledger, same reason as insertOpening.
   if (ledger === 'restaurant') {

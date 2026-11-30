@@ -29,14 +29,16 @@ const express = require('express');
 const db = require('../db/connection.js');
 const { withTransaction } = require('../db/activityLog.js');
 const { quantity: checkQuantity } = require('../validate.js');
+const { listSiteCodes, siteCodeIn } = require('../db/siteAccess.js');
 
 // Step save-safety-i (rule 4): a number, negative allowed, never 0, at most
-// 100,000 either way. The message names the field, or null.
-function allocationQuantityError(field, value) {
+// 100,000 either way. Step allocations-filter: the message names the item,
+// as the count Saves do ("Whole Chicken: the quantity must be a number.
+// Nothing was saved."), or null.
+function allocationQuantityError(itemName, wording, value) {
   const checked = checkQuantity(value, { negative: true });
-  if (checked.reason) return `${field} ${checked.reason}`;
-  if (checked.value === 0) return `${field} cannot be 0`;
-  return null;
+  const reason = checked.reason || (checked.value === 0 ? 'cannot be 0' : null);
+  return reason ? `${itemName}: ${wording} ${reason}. Nothing was saved.` : null;
 }
 
 const router = express.Router();
@@ -44,6 +46,11 @@ const router = express.Router();
 // GET /api/allocations?restaurant_id=&meat_id=&business_date=&adjustment_type_id=
 // Filterable list - all filters optional. Ordered newest-first, same
 // convention as GET /api/stock-receipts.
+// Step allocations-filter: only the rows of restaurants the person can use
+// (siteAccess.js usableSiteCodes, today's business date), so "All" means
+// all of yours. A restaurant_id outside them is refused 403 by
+// requireSiteAccess before this runs. Logged out and admin/management see
+// every row (listSiteCodes null; ADR-040, ADR-091), as GET /stock-receipts.
 router.get('/allocations', (req, res) => {
   const { restaurant_id, meat_id, business_date, adjustment_type_id } = req.query;
 
@@ -54,6 +61,12 @@ router.get('/allocations', (req, res) => {
   if (meat_id) { clauses.push('a.meat_id = ?'); params.push(Number(meat_id)); }
   if (business_date) { clauses.push('a.business_date = ?'); params.push(business_date); }
   if (adjustment_type_id) { clauses.push('a.adjustment_type_id = ?'); params.push(Number(adjustment_type_id)); }
+  const codes = listSiteCodes(db, req.user);
+  if (codes !== null) {
+    const inCodes = siteCodeIn('r.code', codes);
+    clauses.push(inCodes.sql);
+    params.push(...inCodes.params);
+  }
 
   const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
 
@@ -98,19 +111,19 @@ router.post('/allocations', (req, res) => {
       || quantity === undefined || quantity === null || quantity === '') {
     return res.status(400).json({ error: 'restaurant_id, meat_id, business_date, adjustment_type_id, and quantity are required' });
   }
-  // Step save-safety-i (rule 4): allocations keep negatives (a reversal is
-  // today's only undo); 0, non-numbers and anything beyond 100,000 either
-  // way are refused.
-  const badQuantity = allocationQuantityError('quantity', quantity);
-  if (badQuantity) {
-    return res.status(400).json({ error: badQuantity });
-  }
-
   const restaurant = db.prepare('SELECT id FROM restaurants WHERE id = ? AND active = 1').get(restaurant_id);
   if (!restaurant) return res.status(400).json({ error: 'Unknown or inactive restaurant_id' });
 
-  const meat = db.prepare('SELECT id FROM meats WHERE id = ? AND restaurant_id = ? AND active = 1').get(meat_id, restaurant_id);
+  const meat = db.prepare('SELECT id, name FROM meats WHERE id = ? AND restaurant_id = ? AND active = 1').get(meat_id, restaurant_id);
   if (!meat) return res.status(400).json({ error: `meat_id ${meat_id} is not an active meat belonging to restaurant_id ${restaurant_id}` });
+
+  // Step save-safety-i (rule 4): allocations keep negatives (a reversal is
+  // today's only undo); 0, non-numbers ("1,5") and anything beyond 100,000
+  // either way are refused, naming the item (allocations-filter).
+  const badQuantity = allocationQuantityError(meat.name, 'the quantity', quantity);
+  if (badQuantity) {
+    return res.status(400).json({ error: badQuantity });
+  }
 
   const type = db.prepare('SELECT id, name, requires_transfer_locations FROM adjustment_types WHERE id = ? AND active = 1').get(adjustment_type_id);
   if (!type) return res.status(400).json({ error: 'Unknown or inactive adjustment_type_id' });
@@ -183,25 +196,26 @@ router.post('/allocations/conversion', (req, res) => {
   if (from_meat_id === to_meat_id) {
     return res.status(400).json({ error: 'from_meat_id and to_meat_id must be different - this converts one item into another' });
   }
+  const restaurant = db.prepare('SELECT id FROM restaurants WHERE id = ? AND active = 1').get(restaurant_id);
+  if (!restaurant) return res.status(400).json({ error: 'Unknown or inactive restaurant_id' });
+
+  const fromMeat = db.prepare('SELECT id, name FROM meats WHERE id = ? AND restaurant_id = ? AND active = 1').get(from_meat_id, restaurant_id);
+  if (!fromMeat) return res.status(400).json({ error: `from_meat_id ${from_meat_id} is not an active meat belonging to restaurant_id ${restaurant_id}` });
+
+  const toMeat = db.prepare('SELECT id, name FROM meats WHERE id = ? AND restaurant_id = ? AND active = 1').get(to_meat_id, restaurant_id);
+  if (!toMeat) return res.status(400).json({ error: `to_meat_id ${to_meat_id} is not an active meat belonging to restaurant_id ${restaurant_id}` });
+
   // Step save-safety-i (rule 4): the same number check as POST /allocations
-  // (its negative is the one this route writes for the to-row); the
-  // direction rule below stays.
-  const badQuantity = allocationQuantityError('from_quantity', from_quantity) || allocationQuantityError('to_quantity', to_quantity);
+  // (its negative is the one this route writes for the to-row), naming the
+  // item (allocations-filter); the direction rule below stays.
+  const badQuantity = allocationQuantityError(fromMeat.name, 'the quantity', from_quantity)
+    || allocationQuantityError(toMeat.name, 'the converted quantity', to_quantity);
   if (badQuantity) {
     return res.status(400).json({ error: badQuantity });
   }
   if (Number(from_quantity) <= 0 || Number(to_quantity) <= 0) {
     return res.status(400).json({ error: 'from_quantity and to_quantity must both be positive - the direction is implied, not signed by the caller' });
   }
-
-  const restaurant = db.prepare('SELECT id FROM restaurants WHERE id = ? AND active = 1').get(restaurant_id);
-  if (!restaurant) return res.status(400).json({ error: 'Unknown or inactive restaurant_id' });
-
-  const fromMeat = db.prepare('SELECT id FROM meats WHERE id = ? AND restaurant_id = ? AND active = 1').get(from_meat_id, restaurant_id);
-  if (!fromMeat) return res.status(400).json({ error: `from_meat_id ${from_meat_id} is not an active meat belonging to restaurant_id ${restaurant_id}` });
-
-  const toMeat = db.prepare('SELECT id FROM meats WHERE id = ? AND restaurant_id = ? AND active = 1').get(to_meat_id, restaurant_id);
-  if (!toMeat) return res.status(400).json({ error: `to_meat_id ${to_meat_id} is not an active meat belonging to restaurant_id ${restaurant_id}` });
 
   const type = db.prepare(`SELECT id FROM adjustment_types WHERE name = 'Portion Conversion' AND active = 1`).get();
   if (!type) return res.status(500).json({ error: "The 'Portion Conversion' adjustment type is missing or inactive - this is a setup problem, not a request problem" });
