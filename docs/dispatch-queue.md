@@ -714,6 +714,7 @@ ADR-081: DB_PATH from the environment, else `.env`; prints the file; refuses one
 exist. Server-only, no click-through. Full spec: session-status.md -> "Step import-settings-env".
 
 ### Step preview-pid - the preview script stops only its own server  [Naoki's own PR]
+**CLOSED 2026-11-30, PR #108 (`d638ad6`).**
 Touches: scripts/preview.ps1
 cubic on PR #56: stop the old PID only if it is node and started before the pid file was written.
 Needs Windows; You check only. Full spec: session-status.md -> "Step preview-pid".

@@ -5639,6 +5639,7 @@ Touches: scripts/import-settings.js, server/db/importSettings.test.js. Server-on
 with roles-page (it changes the same file, ADR-082).
 
 ## Step preview-pid - the preview script stops only its own server (A0, cubic on PR #56)
+**CLOSED 2026-11-30, PR #108 (`d638ad6`).**
 
 Decided 2026-11-15 (a late cubic finding on PR #56). DEPENDS ON nothing. Naoki's own PR (like
 3ze): it needs Windows to check, so Marble's runs skip it. Runnable now.
