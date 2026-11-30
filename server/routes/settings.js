@@ -39,6 +39,32 @@ const keepIfAbsent = (body, key, toValue) => (key in body ? [1, toValue(body[key
 const orNull = value => value || null;
 const toFlag = value => (value ? 1 : 0);
 
+// Step shipments-error (ADR-100): on the meat, dish and commissary-meat edits
+// a missing name, unit, leeway or prep type keeps the stored value too; one
+// that is sent is checked here, so a bad save gets a plain 400, never a 500
+// from the database. Each check gives the message, or null when it is fine.
+const isBlank = value => typeof value !== 'string' || value.trim() === '';
+const SENT_CHECKS = {
+  name: value => (isBlank(value) ? 'Name cannot be blank.' : null),
+  unit: value => (isBlank(value) ? 'Unit cannot be blank.'
+    : (['kg', 'unit'].includes(value) ? null : 'Unit must be "kg" or "unit".')),
+  prep_type: value => (isBlank(value) ? 'Prep type cannot be blank.'
+    : (['DIRECT', 'BATCH_PREPPED'].includes(value) ? null : 'Prep type must be DIRECT or BATCH_PREPPED.')),
+  allowed_leeway_pct: value => {
+    const ok = (typeof value === 'number' || (typeof value === 'string' && value.trim() !== ''))
+      && Number.isFinite(Number(value)) && Number(value) >= 0;
+    return ok ? null : 'Leeway must be a number, 0 or more.';
+  },
+};
+const sentProblem = (body, keys) => {
+  for (const key of keys) {
+    const problem = key in body ? SENT_CHECKS[key](body[key]) : null;
+    if (problem) return problem;
+  }
+  return null;
+};
+const asIs = value => value;
+
 // ---------- RESTAURANTS ----------
 // Round 2 findings item 1 (session-status.md): until now, restaurants
 // rows only ever came from seed.js reading a JSON file - no in-app way
@@ -209,16 +235,21 @@ router.post('/settings/commissary-meats', (req, res) => {
 // column cannot silently clear it. Same on PUT /settings/meats/:id below.
 router.put('/settings/commissary-meats/:id', (req, res) => {
   const body = req.body || {};
-  const { name, unit, allowed_leeway_pct, recount_required } = body;
+  const problem = sentProblem(body, ['name', 'unit', 'allowed_leeway_pct']);
+  if (problem) return res.status(400).json({ error: problem });
+  const { recount_required } = body;
   db.prepare(
     `UPDATE commissary_meats
-     SET name = ?, unit = ?, allowed_leeway_pct = ?,
+     SET name = CASE WHEN ? THEN ? ELSE name END,
+         unit = CASE WHEN ? THEN ? ELSE unit END,
+         allowed_leeway_pct = CASE WHEN ? THEN ? ELSE allowed_leeway_pct END,
          cost_per_unit = CASE WHEN ? THEN ? ELSE cost_per_unit END,
          meat_type_id = CASE WHEN ? THEN ? ELSE meat_type_id END,
          active = CASE WHEN ? THEN ? ELSE active END,
          recount_required = COALESCE(?, recount_required)
      WHERE id = ?`
-  ).run(name, unit, Number(allowed_leeway_pct),
+  ).run(...keepIfAbsent(body, 'name', asIs), ...keepIfAbsent(body, 'unit', asIs),
+    ...keepIfAbsent(body, 'allowed_leeway_pct', Number),
     ...keepIfAbsent(body, 'cost_per_unit', orNull), ...keepIfAbsent(body, 'meat_type_id', orNull),
     ...keepIfAbsent(body, 'active', toFlag), toFlagOrNull(recount_required), req.params.id);
   res.json({ ok: true });
@@ -255,13 +286,17 @@ router.post('/settings/meats', (req, res) => {
 
 router.put('/settings/meats/:id', (req, res) => {
   const body = req.body || {};
-  const { name, unit, recount_required } = body;
+  const problem = sentProblem(body, ['name', 'unit']);
+  if (problem) return res.status(400).json({ error: problem });
+  const { recount_required } = body;
   db.prepare(
-    `UPDATE meats SET name = ?, unit = ?,
+    `UPDATE meats SET name = CASE WHEN ? THEN ? ELSE name END,
+       unit = CASE WHEN ? THEN ? ELSE unit END,
        cost_per_unit = CASE WHEN ? THEN ? ELSE cost_per_unit END,
        active = CASE WHEN ? THEN ? ELSE active END,
        recount_required = COALESCE(?, recount_required) WHERE id = ?`
-  ).run(name, unit, ...keepIfAbsent(body, 'cost_per_unit', orNull), ...keepIfAbsent(body, 'active', toFlag),
+  ).run(...keepIfAbsent(body, 'name', asIs), ...keepIfAbsent(body, 'unit', asIs),
+    ...keepIfAbsent(body, 'cost_per_unit', orNull), ...keepIfAbsent(body, 'active', toFlag),
     toFlagOrNull(recount_required), req.params.id);
   res.json({ ok: true });
 });
@@ -297,12 +332,15 @@ router.post('/settings/dishes', (req, res) => {
 
 router.put('/settings/dishes/:id', (req, res) => {
   const body = req.body || {};
-  const { name, prep_type } = body;
+  const problem = sentProblem(body, ['name', 'prep_type']);
+  if (problem) return res.status(400).json({ error: problem });
   db.prepare(
-    `UPDATE dishes SET name = ?, prep_type = ?,
+    `UPDATE dishes SET name = CASE WHEN ? THEN ? ELSE name END,
+       prep_type = CASE WHEN ? THEN ? ELSE prep_type END,
        cost_per_portion = CASE WHEN ? THEN ? ELSE cost_per_portion END,
        active = CASE WHEN ? THEN ? ELSE active END WHERE id = ?`
-  ).run(name, prep_type, ...keepIfAbsent(body, 'cost_per_portion', orNull), ...keepIfAbsent(body, 'active', toFlag),
+  ).run(...keepIfAbsent(body, 'name', asIs), ...keepIfAbsent(body, 'prep_type', asIs),
+    ...keepIfAbsent(body, 'cost_per_portion', orNull), ...keepIfAbsent(body, 'active', toFlag),
     req.params.id);
   res.json({ ok: true });
 });

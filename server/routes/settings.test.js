@@ -659,6 +659,80 @@ httpTest('cost-guard: a meal slot save without its budget and rate keeps both', 
   assert.deepStrictEqual([slot.sort_order, slot.fixed_budget, slot.per_head_rate], [2, 900, 60]);
 });
 
+// ---------- Step shipments-error (ADR-100): a partial edit is kept or refused, never a 500 ----------
+const putAs = (url, body) => call('PUT', url, 'admin', body);
+const refused = async (url, body, message) => {
+  const res = await putAs(url, body);
+  assert.strictEqual(res.status, 400, `${url} ${JSON.stringify(body)} got ${res.status}`);
+  assert.deepStrictEqual(await res.json(), { error: message }, url);
+};
+
+httpTest('shipments-error: a PUT with only the cost keeps name, unit and leeway (200) on all three edits', async () => {
+  const before = {
+    meats: stored('meats', costMeat), dishes: stored('dishes', costDish),
+    commissary_meats: stored('commissary_meats', costCmeat),
+  };
+  let res = await putAs(`/api/settings/meats/${costMeat}`, { cost_per_unit: 130 });
+  assert.strictEqual(res.status, 200);
+  const meat = stored('meats', costMeat);
+  assert.deepStrictEqual([meat.name, meat.unit, meat.cost_per_unit], [before.meats.name, before.meats.unit, 130]);
+
+  res = await putAs(`/api/settings/dishes/${costDish}`, { cost_per_portion: 85 });
+  assert.strictEqual(res.status, 200);
+  const dish = stored('dishes', costDish);
+  assert.deepStrictEqual([dish.name, dish.prep_type, dish.cost_per_portion], [before.dishes.name, before.dishes.prep_type, 85]);
+
+  res = await putAs(`/api/settings/commissary-meats/${costCmeat}`, { cost_per_unit: 220 });
+  assert.strictEqual(res.status, 200);
+  const cmeat = stored('commissary_meats', costCmeat);
+  const was = before.commissary_meats;
+  assert.deepStrictEqual([cmeat.name, cmeat.unit, cmeat.allowed_leeway_pct, cmeat.cost_per_unit],
+    [was.name, was.unit, was.allowed_leeway_pct, 220]);
+});
+
+httpTest('shipments-error: a blank name -> 400 on all three edits, and nothing changes', async () => {
+  for (const [url, table, id] of [
+    [`/api/settings/meats/${costMeat}`, 'meats', costMeat],
+    [`/api/settings/dishes/${costDish}`, 'dishes', costDish],
+    [`/api/settings/commissary-meats/${costCmeat}`, 'commissary_meats', costCmeat],
+  ]) {
+    const before = stored(table, id);
+    await refused(url, { name: '   ', cost_per_unit: 1, cost_per_portion: 1 }, 'Name cannot be blank.');
+    await refused(url, { name: null }, 'Name cannot be blank.');
+    assert.deepStrictEqual(stored(table, id), before, table);
+  }
+});
+
+httpTest('shipments-error: a blank or unknown unit -> 400 on the two meat edits', async () => {
+  for (const url of [`/api/settings/meats/${costMeat}`, `/api/settings/commissary-meats/${costCmeat}`]) {
+    await refused(url, { unit: '' }, 'Unit cannot be blank.');
+    await refused(url, { unit: 'lbs' }, 'Unit must be "kg" or "unit".');
+  }
+  await refused(`/api/settings/dishes/${costDish}`, { prep_type: 'FRIED' }, 'Prep type must be DIRECT or BATCH_PREPPED.');
+});
+
+httpTest('shipments-error: leeway "abc", blank or below 0 -> 400; "7" and 0 are saved', async () => {
+  const url = `/api/settings/commissary-meats/${costCmeat}`;
+  for (const bad of ['abc', '', -1, null]) {
+    await refused(url, { allowed_leeway_pct: bad }, 'Leeway must be a number, 0 or more.');
+  }
+  assert.strictEqual((await putAs(url, { allowed_leeway_pct: '7' })).status, 200);
+  assert.strictEqual(stored('commissary_meats', costCmeat).allowed_leeway_pct, 7);
+  assert.strictEqual((await putAs(url, { allowed_leeway_pct: 0 })).status, 200);
+  assert.strictEqual(stored('commissary_meats', costCmeat).allowed_leeway_pct, 0);
+});
+
+httpTest('shipments-error: the Settings page\'s full save still lands on all three', async () => {
+  await put(`/api/settings/meats/${costMeat}`, { name: 'Full meat', unit: 'unit', recount_required: false, active: true });
+  assert.deepStrictEqual([stored('meats', costMeat).name, stored('meats', costMeat).unit], ['Full meat', 'unit']);
+  await put(`/api/settings/dishes/${costDish}`, { name: 'Full dish', prep_type: 'BATCH_PREPPED', active: true });
+  assert.deepStrictEqual([stored('dishes', costDish).name, stored('dishes', costDish).prep_type], ['Full dish', 'BATCH_PREPPED']);
+  await put(`/api/settings/commissary-meats/${costCmeat}`,
+    { name: 'Full jowl', unit: 'kg', allowed_leeway_pct: '5', meat_type_id: null, recount_required: false, active: true });
+  const cmeat = stored('commissary_meats', costCmeat);
+  assert.deepStrictEqual([cmeat.name, cmeat.unit, cmeat.allowed_leeway_pct], ['Full jowl', 'kg', 5]);
+});
+
 const server = app.listen(0, async () => {
   base = `http://localhost:${server.address().port}`;
   for (const { name, fn } of httpTests) {

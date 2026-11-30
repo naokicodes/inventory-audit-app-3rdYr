@@ -97,6 +97,15 @@
       throw err;
     }
     const errorText = (err, prefix) => (err.fromServer ? err.message : prefix + err.message);
+    // Step shipments-error: a list read that is refused, or that answers with
+    // anything but a list, reads as an empty list - so a later Save never
+    // shows "Error: ... is not a function" in place of its own message.
+    async function listFrom(res) {
+      if (!res.ok) return [];
+      let body = null;
+      try { body = await res.json(); } catch (e) { /* not JSON */ }
+      return Array.isArray(body) ? body : [];
+    }
     const actorInput = document.getElementById('actor-name');
     const commissarySelect = document.getElementById('commissary');
     const newDate = document.getElementById('new-date');
@@ -128,7 +137,7 @@
 
     async function loadCommissaries() {
       const res = await fetch('/api/settings/commissaries');
-      const commissaries = await res.json();
+      const commissaries = await listFrom(res);
       const opts = commissaries.filter(c => c.active === 1).map(c => `<option value="${c.id}">${c.code} - ${c.name}</option>`).join('');
       commissarySelect.innerHTML = '<option value="">All commissaries</option>' + opts;
     }
@@ -137,14 +146,14 @@
       const params = new URLSearchParams();
       if (commissarySelect.value) params.set('commissary_id', commissarySelect.value);
       const res = await fetch(`/api/commissary/meats?${params.toString()}`);
-      const meats = await res.json();
+      const meats = await listFrom(res);
       newCommissaryMeat.innerHTML = meats.map(m => `<option value="${m.id}">${m.code} - ${m.name} (${m.unit})</option>`).join('')
         || '<option value="">No commissary meats seeded yet</option>';
     }
 
     async function loadRestaurants() {
       const res = await fetch('/api/restaurants');
-      const restaurants = await res.json();
+      const restaurants = await listFrom(res);
       newRestaurant.innerHTML = restaurants.map(r => `<option value="${r.id}">${r.name}</option>`).join('');
     }
 
@@ -152,7 +161,7 @@
       const restaurantId = newRestaurant.value;
       if (!restaurantId) { destinationMeats = []; renderLines(); return; }
       const res = await fetch(`/api/stock-receipts/meats?restaurant_id=${restaurantId}`);
-      destinationMeats = await res.json();
+      destinationMeats = await listFrom(res);
       renderLines(); // refresh every line's dropdown options for the new restaurant
     }
 
@@ -168,7 +177,7 @@
       }
       contextCards.innerHTML = 'Loading...';
       const res = await fetch(`/api/commissary/daily-audit?date=${date}&commissary_meat_id=${commissaryMeatId}`);
-      const rows = await res.json();
+      const rows = await listFrom(res);
       const row = rows[0];
       if (!row) { contextCards.innerHTML = '<p class="hint">No data for this meat/date.</p>'; return; }
 
@@ -196,7 +205,7 @@
         return;
       }
       const res = await fetch(`/api/commissary/shipment-presets?commissary_meat_id=${commissaryMeatId}&restaurant_id=${restaurantId}`);
-      currentPresets = await res.json();
+      currentPresets = await listFrom(res);
       if (currentPresets.length === 0) {
         presetBar.style.display = 'none';
         return;
@@ -219,7 +228,8 @@
         return;
       }
       const res = await fetch(`/api/commissary/conversion-standards?commissary_meat_id=${commissaryMeatId}&restaurant_id=${restaurantId}`);
-      currentStandards = await res.json();
+      // Refused or not a list -> no standard; the line-sum hint just has none.
+      currentStandards = await listFrom(res);
       updateLineSumHint();
     }
 

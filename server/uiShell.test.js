@@ -104,6 +104,17 @@ test('command-panel.js no longer fetches /api/auth/me', () => {
   assert.ok(!read('command-panel.js').includes('/api/auth/me'));
 });
 
+test('shipments-error: the shipments page guards its list reads on res.ok and Array.isArray', () => {
+  const html = read('commissary-shipments.html');
+  const helper = html.slice(html.indexOf('async function listFrom(res)'), html.indexOf('const actorInput'));
+  assert.ok(helper.includes('if (!res.ok) return [];'), 'listFrom checks res.ok');
+  assert.ok(helper.includes('Array.isArray(body) ? body : []'), 'listFrom checks Array.isArray');
+  const standards = html.slice(html.indexOf('async function loadStandards()'), html.indexOf('function loadSelectedPreset()'));
+  assert.ok(standards.includes('currentStandards = await listFrom(res);'), 'loadStandards reads through listFrom');
+  assert.ok(!/await res\.json\(\)/.test(html.replace(/try \{ body = await res\.json\(\); \} catch/g, '')),
+    'every other read goes through listFrom or saveAnswer');
+});
+
 test('the server serves manifest.webmanifest as application/manifest+json', async () => {
   // The same middleware line as server/index.js, on its own port.
   const index = readFileSync(join(__dirname, 'index.js'), 'utf8');
