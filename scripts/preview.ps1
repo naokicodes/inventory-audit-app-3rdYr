@@ -46,32 +46,49 @@ function Invoke-Native([string]$What, [scriptblock]$Cmd) {
 }
 
 function Send-PrComment([string]$Body) {
-  # Via a file: PowerShell 5.1 splits an argument at its embedded double quotes.
-  $bodyFile = Join-Path $logDir 'preview-comment.txt'
-  [IO.File]::WriteAllText($bodyFile, $Body, (New-Object System.Text.UTF8Encoding $false))
-  & gh pr comment $Pr --repo $Repo --body-file $bodyFile
-  if ($LASTEXITCODE -ne 0) { Write-Warning "Could not comment on PR #$Pr (gh exit $LASTEXITCODE)." }
+  # Never throws: a comment that fails only warns, so it cannot stop a healthy preview.
+  # (Under 'Stop', gh's stderr becomes a terminating error when the output is redirected.)
+  $ErrorActionPreference = 'Continue'
+  try {
+    # Via a file: PowerShell 5.1 splits an argument at its embedded double quotes.
+    $bodyFile = Join-Path $logDir 'preview-comment.txt'
+    [IO.File]::WriteAllText($bodyFile, $Body, (New-Object System.Text.UTF8Encoding $false))
+    & gh pr comment $Pr --repo $Repo --body-file $bodyFile
+    if ($LASTEXITCODE -ne 0) { Write-Warning "Could not comment on PR #$Pr (gh exit $LASTEXITCODE)." }
+  } catch {
+    Write-Warning "Could not comment on PR #${Pr}: $($_.Exception.Message)"
+  }
 }
+
+$proc = $null   # set once this preview's server starts; the catch below stops it on a failure
 
 try {
   New-Item -ItemType Directory -Force -Path $logDir | Out-Null
 
-  # ---- Stop the previous preview: only that PID, and only if it is node.exe. ----
+  # ---- Stop the previous preview: only that PID, only if it is node.exe, and only if
+  # it started no later than the pid file was written. After a restart Windows can give
+  # the same number to another program, which then started after the file was written. ----
   if (Test-Path $pidFile) {
     $oldPid = 0
     if ([int]::TryParse("$(Get-Content $pidFile -TotalCount 1)".Trim(), [ref]$oldPid)) {
       $old = Get-Process -Id $oldPid -ErrorAction SilentlyContinue
-      if ($old -and $old.ProcessName -eq 'node') {
-        Stop-Process -Id $oldPid -Force
-        $old.WaitForExit(10000) | Out-Null   # it holds preview.db and node_modules open
+      if ($old) {
+        $started = $null
+        try { $started = $old.StartTime } catch { $started = $null }   # unreadable: do not stop it
+        $written = (Get-Item $pidFile).LastWriteTime
+        if ($old.ProcessName -eq 'node' -and $started -and $started -le $written) {
+          Stop-Process -Id $oldPid -Force
+          $old.WaitForExit(10000) | Out-Null   # it holds preview.db and node_modules open
+        } else {
+          Write-Host "Old preview PID $oldPid is another program now - left it running."
+        }
       }
     }
     Remove-Item $pidFile -Force
   }
-  # Something else still on the port would answer the readiness check below for the wrong code.
-  $busy = $true
-  try { Invoke-WebRequest -Uri "http://localhost:$Port/" -UseBasicParsing -TimeoutSec 3 | Out-Null } catch { $busy = $false }
-  if ($busy) { throw "port $Port is already in use by a process this script did not start" }
+  # Something else still listening on the port (web server or not) would be mistaken for this preview.
+  $busy = @(Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue)
+  if ($busy.Count -gt 0) { throw "port $Port is already in use by a process this script did not start" }
 
   # ---- Check out the PR into the worktree. ----
   Invoke-Native 'git fetch' { git fetch origin "+pull/$Pr/head:preview-$Pr" }
@@ -107,16 +124,20 @@ try {
   }
   Set-Content -Path $pidFile -Value $proc.Id -Encoding ASCII
 
-  # ---- Wait until it answers, 60 s max. ----
+  # ---- Wait until it answers, 60 s max. Only this preview's own process counts:
+  # it must still be running and be the one listening on the port. ----
   $up = $false
   $deadline = (Get-Date).AddSeconds(60)
   while (-not $up -and (Get-Date) -lt $deadline -and -not $proc.HasExited) {
-    try {
-      Invoke-WebRequest -Uri "http://localhost:$Port/" -UseBasicParsing -TimeoutSec 3 | Out-Null
-      $up = $true
-    } catch {
-      Start-Sleep -Seconds 2
+    $owners = @(Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue |
+                ForEach-Object { $_.OwningProcess })
+    if ($owners -contains $proc.Id) {
+      try {
+        Invoke-WebRequest -Uri "http://localhost:$Port/" -UseBasicParsing -TimeoutSec 3 | Out-Null
+        $up = -not $proc.HasExited
+      } catch { }
     }
+    if (-not $up) { Start-Sleep -Seconds 2 }
   }
   if (-not $up) { throw "the server did not answer on port $Port within 60 s (see .run-queue-logs/preview.log and preview.err.log)" }
 
@@ -125,7 +146,18 @@ try {
   Write-Host "Preview of PR #$Pr is $where (PID $($proc.Id))."
   exit 0
 } catch {
-  Send-PrComment "Preview of PR #$Pr failed: $($_.Exception.Message)"
-  Write-Error "Preview of PR #$Pr failed: $($_.Exception.Message)" -ErrorAction Continue
+  $failure = $_
+  # A failure after the start leaves nothing behind: stop this preview's server and drop its pid file.
+  if ($proc) {
+    try {
+      if (-not $proc.HasExited) {
+        Stop-Process -Id $proc.Id -Force
+        $proc.WaitForExit(10000) | Out-Null
+      }
+    } catch { Write-Warning "Could not stop preview PID $($proc.Id): $($_.Exception.Message)" }
+    Remove-Item $pidFile -Force -ErrorAction SilentlyContinue
+  }
+  Send-PrComment "Preview of PR #$Pr failed: $($failure.Exception.Message)"
+  Write-Error "Preview of PR #$Pr failed: $($failure.Exception.Message)" -ErrorAction Continue
   exit 1
 }
