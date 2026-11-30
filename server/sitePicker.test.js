@@ -40,11 +40,13 @@ function blockAt(src, from) {
   return src.slice(open);
 }
 
-// Every failure branch of a load: a catch block and an `if (!res.ok)` /
+// Every failure branch of a load: a catch block (with or without a binding,
+// or a promise's .catch(() => { ... })) and an `if (!res.ok)` /
 // `if (!<x>.ok)` block or one-line statement.
 function failureBranches(src) {
   const out = [];
-  for (const m of src.matchAll(/catch\s*\([^)]*\)\s*\{/g)) out.push(blockAt(src, m.index));
+  for (const m of src.matchAll(/catch\s*(?:\([^)]*\))?\s*(?:=>\s*)?\{/g)) out.push(blockAt(src, m.index));
+  for (const m of src.matchAll(/\.catch\(\s*(?:\(\s*\w*\s*\)|\w+)\s*=>\s*\{/g)) out.push(blockAt(src, m.index));
   for (const m of src.matchAll(/if\s*\(\s*!\s*\w+\.ok\s*\)\s*/g)) {
     const after = m.index + m[0].length;
     out.push(src[after] === '{' ? blockAt(src, after) : src.slice(after, src.indexOf('\n', after)));
@@ -76,7 +78,7 @@ test('Shipments, the Terminal and Settings still fetch the full list themselves'
 test('shell.js keeps only can_use rows and fetches the list once', () => {
   const js = read('shell.js');
   assert.ok(/\.filter\(\s*\(?r\)?\s*=>\s*r\.can_use === true\s*\)/.test(js), 'no can_use filter');
-  assert.strictEqual((js.match(FETCHES_RESTAURANTS) || []).length, 1);
+  assert.strictEqual([...js.matchAll(new RegExp(FETCHES_RESTAURANTS.source, 'g'))].length, 1);
 });
 
 test('shell.js wraps every localStorage read and write in try/catch, under inventory.lastRestaurantId', () => {

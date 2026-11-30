@@ -116,11 +116,16 @@
       return rows;
     }
 
-    // Step site-picker: a list that failed to load is empty, with its line.
+    // Step site-picker: a list that failed to load (or got no answer) is
+    // empty, with its line - never left to stop the page on "Loading...".
     async function listOrNothing(url) {
-      const res = await fetch(url);
-      if (res.ok) return res.json();
-      addStatus.textContent = await AppShell.loadFailedText(res);
+      try {
+        const res = await fetch(url);
+        if (res.ok) return await res.json();
+        addStatus.textContent = await AppShell.loadFailedText(res);
+      } catch (err) {
+        addStatus.textContent = await AppShell.loadFailedText(err);
+      }
       addStatus.className = 'status-message error';
       return [];
     }

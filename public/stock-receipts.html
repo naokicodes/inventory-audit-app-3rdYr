@@ -165,7 +165,13 @@
 
     async function loadCommissaryMeats() {
       const res = await fetch('/api/commissary/meats');
-      if (!res.ok) { commissaryMeats = []; newCommissaryMeat.innerHTML = ''; return; }
+      if (!res.ok) {
+        commissaryMeats = [];
+        newCommissaryMeat.innerHTML = '';
+        addStatus.textContent = await AppShell.loadFailedText(res);
+        addStatus.className = 'status-message error';
+        return;
+      }
       commissaryMeats = await res.json();
       // Append the commissary as a disambiguator only when the list
       // actually spans more than one commissary - a single-commissary
