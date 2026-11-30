@@ -586,6 +586,32 @@ async function saveSafetyOverHttp() {
       assert.strictEqual(count('ending_actual', '2026-11-13'), 3);
       assert.strictEqual(await exited, 0);
     }],
+    // Step allocations-filter (number-boxes-ii): the month-opening box sends
+    // what was typed; "1,5" is refused naming the meat, and the opening is
+    // neither changed nor cleared.
+    ['allocations-filter: "1,5" in the month-opening box (recount or Correct) is refused by name; nothing is saved', async () => {
+      const adminRole = Number(liveDb.prepare(
+        'INSERT INTO roles (name, can_enter_counts, can_finalize, can_admin, read_only) VALUES (?, 1, 1, 1, 0)'
+      ).run('test-admin').lastInsertRowid);
+      const admin = Number(liveDb.prepare('INSERT INTO users (name, default_role_id) VALUES (?, ?)').run('Test Admin', adminRole).lastInsertRowid);
+      const send = async (method, url, body) => {
+        const res = await fetch(base + url, {
+          method, headers: { 'Content-Type': 'application/json', Cookie: cookieFor(admin) }, body: JSON.stringify(body),
+        });
+        return { status: res.status, body: await res.json() };
+      };
+      const openings = () => liveDb.prepare('SELECT meat_id, business_date, quantity, opening_source FROM opening_stock WHERE meat_id = 2 ORDER BY business_date').all().map(r => ({ ...r }));
+      const before = openings();
+      assert.deepStrictEqual(await send('POST', '/api/daily-audit/month-opening', { restaurant_id: 1, meat_id: 2, business_date: '2026-11-14', quantity: '1,5' }),
+        { status: 400, body: { error: 'Ground Beef: the recount must be a number, 0 or more. Nothing was saved.' } });
+      assert.deepStrictEqual(await send('PATCH', '/api/daily-audit/opening-stock', { restaurant_id: 1, meat_id: 2, business_date: '2026-11-01', quantity: '1,5' }),
+        { status: 400, body: { error: 'Ground Beef: the opening must be a number, 0 or more. Nothing was saved.' } });
+      assert.deepStrictEqual(await send('PATCH', '/api/daily-audit/opening-stock', { restaurant_id: 1, meat_id: 2, business_date: '2026-11-01', quantity: '-1' }),
+        { status: 400, body: { error: 'Ground Beef: the opening must be a number, 0 or more. Nothing was saved.' } });
+      assert.deepStrictEqual(openings(), before);
+      assert.strictEqual((await send('POST', '/api/daily-audit/month-opening', { restaurant_id: 1, meat_id: 2, business_date: '2026-11-14', quantity: '1.5' })).status, 200);
+      assert.strictEqual(liveDb.prepare("SELECT quantity FROM opening_stock WHERE meat_id = 2 AND business_date = '2026-11-14'").get().quantity, 1.5);
+    }],
   ];
   try {
     for (const [name, fn] of httpTests) {

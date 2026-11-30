@@ -308,5 +308,17 @@ test('the commissary ledger upserts the same way', () => {
   assert.strictEqual(computeCommissaryMeatAudit(db, 10, '2026-10-03').beginning, 80);
 });
 
+console.log('\nMonth opening: allocations-filter (number-boxes-ii)\n');
+
+test('a recount of "1,5", "abc" or blank is refused (400) naming the meat; nothing is written', () => {
+  const before = db.prepare(`SELECT COUNT(*) AS n FROM opening_stock WHERE meat_id = 4`).get().n;
+  for (const bad of ['1,5', 'abc', '', null]) {
+    assert.deepStrictEqual(recordRecount(db, 'restaurant', 1, 4, '2026-11-20', bad),
+      { status: 400, error: 'Lamb Shank: the recount must be a number, 0 or more. Nothing was saved.' }, String(bad));
+  }
+  assert.strictEqual(db.prepare(`SELECT COUNT(*) AS n FROM opening_stock WHERE meat_id = 4`).get().n, before);
+  assert.strictEqual(recordRecount(db, 'restaurant', 1, 4, '2026-11-20', '1.5').ok, true, 'a plain decimal string is fine');
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed > 0 ? 1 : 0);

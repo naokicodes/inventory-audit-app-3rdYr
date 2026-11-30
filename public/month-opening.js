@@ -107,7 +107,7 @@
         <tr data-mo-meat-id="${r.meat_id}">
           <td>${esc(r.name)} <span class="type-badge">(${esc(r.unit)})</span></td>
           <td>${detail}</td>
-          <td><input type="number" step="0.01" class="mo-recount" placeholder="count"></td>
+          <td><input type="text" inputmode="decimal" class="mo-recount" placeholder="count"></td>
           <td><button type="button" class="mo-save-recount">Save recount</button></td>
         </tr>`;
     }
@@ -125,8 +125,8 @@
         <tr data-mo-meat-id="${r.meat_id}" data-mo-date="${r.opening.business_date}">
           <td>${esc(r.name)} <span class="type-badge">(${esc(r.unit)})</span></td>
           <td>${r.opening.business_date}${r.opening.opening_source ? ` <span class="mo-tag">${SOURCE_TAG[r.opening.opening_source]}</span>` : ''}${later}</td>
-          <td><input type="number" step="0.01" class="mo-recount" placeholder="count"> <button type="button" class="mo-save-recount">Save recount</button></td>
-          <td><input type="number" step="0.01" class="mo-edit" value="${r.opening.quantity}"> <button type="button" class="mo-save-edit">Correct</button> <button type="button" class="mo-clear">Clear</button></td>
+          <td><input type="text" inputmode="decimal" class="mo-recount" placeholder="count"> <button type="button" class="mo-save-recount">Save recount</button></td>
+          <td><input type="text" inputmode="decimal" class="mo-edit" value="${r.opening.quantity}"> <button type="button" class="mo-save-edit">Correct</button> <button type="button" class="mo-clear">Clear</button></td>
         </tr>`;
     }
 
@@ -211,7 +211,7 @@
         } else if (e.target.matches('.mo-save-recount')) {
           const value = tr.querySelector('.mo-recount').value;
           if (value === '') { message = 'Enter the counted quantity first.'; await load(); return; }
-          await send(L.recountUrl, 'POST', { ...L.meatBody(ownerId, meatId), business_date: date, quantity: Number(value) });
+          await send(L.recountUrl, 'POST', { ...L.meatBody(ownerId, meatId), business_date: date, quantity: value });
           dropRowDrafts([meatId]);
           await afterWrite('Recount saved.');
         } else if (e.target.matches('.mo-copy-all')) {
@@ -221,7 +221,7 @@
         } else if (e.target.matches('.mo-save-edit')) {
           const value = tr.querySelector('.mo-edit').value;
           if (value === '') { message = 'Use Clear to remove an opening.'; await load(); return; }
-          await send(L.patchUrl, 'PATCH', { ...L.meatBody(ownerId, meatId), business_date: tr.dataset.moDate, quantity: Number(value) });
+          await send(L.patchUrl, 'PATCH', { ...L.meatBody(ownerId, meatId), business_date: tr.dataset.moDate, quantity: value });
           dropRowDrafts([meatId]);
           await afterWrite('Opening updated.');
         } else if (e.target.matches('.mo-clear')) {

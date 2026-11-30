@@ -9,7 +9,7 @@ const { withTransaction, logActivity } = require('../db/activityLog.js');
 const { isIsoDate, isBlocked, getMonthOpeningStatus, recordRecount, copyAll } = require('../engines/monthOpening.js');
 const { listSiteCodes } = require('../db/siteAccess.js');
 const { isBlind, canOrderRecount, blindView, saveCount, createRecountOrders, cancelRecountOrder, countHistory } = require('../engines/blindCount.js');
-const { isBlank, firstBadCount } = require('../validate.js');
+const { isBlank, firstBadCount, fieldError } = require('../validate.js');
 
 const router = express.Router();
 
@@ -460,12 +460,12 @@ router.patch('/daily-audit/opening-stock', (req, res) => {
   }
 
   const isClearing = quantity === null || quantity === undefined || quantity === '';
-  if (!isClearing && (typeof quantity !== 'number' && isNaN(Number(quantity)))) {
-    return res.status(400).json({ error: 'quantity must be a number, or null/omitted to clear the declared opening' });
-  }
-  // Step 26a-ii review: an opening count is never below zero.
-  if (!isClearing && Number(quantity) < 0) {
-    return res.status(400).json({ error: 'quantity cannot be negative - an opening count is never below zero' });
+  // Step 26a-ii review: an opening count is never below zero. Step
+  // allocations-filter: through validate.js (0 or more, a plain number, so
+  // "1,5" is refused), naming the meat as the count Saves do.
+  const badOpening = isClearing ? null : fieldError('the opening', quantity);
+  if (badOpening) {
+    return res.status(400).json({ error: `${meatName(meat_id)}: ${badOpening}. Nothing was saved.` });
   }
 
   if (isClearing) {

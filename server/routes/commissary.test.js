@@ -1616,7 +1616,7 @@ async function staleSavesOverHttp() {
       assert.strictEqual(liveDb.prepare('SELECT COUNT(*) AS n FROM stock_receipts').get().n, 0);
       assert.strictEqual((await ship({ total_quantity: '5', lines: lines('3') })).status, 200);
     }],
-    ['save-safety-i: the yield log refuses a bad weight, naming the field, on create and on edit', async () => {
+    ['save-safety-i: the yield log refuses a bad weight, naming the meat and the field, on create and on edit', async () => {
       const yieldCall = async (method, url, body) => {
         const res = await fetch(base + url, {
           method, headers: { 'Content-Type': 'application/json', Cookie: cookieFor(ana) }, body: JSON.stringify(body),
@@ -1625,17 +1625,51 @@ async function staleSavesOverHttp() {
       };
       const good = { commissary_meat_id: pork, business_date: DATE, raw_weight_in: '10', backed_weight_out: '8' };
       assert.deepStrictEqual(await yieldCall('POST', '/api/commissary/yield-log', { ...good, raw_weight_in: '1,5' }),
-        { status: 400, body: { error: 'raw_weight_in must be a number, 0 or more' } });
+        { status: 400, body: { error: 'Test T01: the kg in must be a number, 0 or more. Nothing was saved.' } });
       assert.deepStrictEqual(await yieldCall('POST', '/api/commissary/yield-log', { ...good, miscut_weight: '-1' }),
-        { status: 400, body: { error: 'miscut_weight must be a number, 0 or more' } });
+        { status: 400, body: { error: 'Test T01: the miscut must be a number, 0 or more. Nothing was saved.' } });
       assert.deepStrictEqual(await yieldCall('POST', '/api/commissary/yield-log', { ...good, input_quantity: 'abc' }),
-        { status: 400, body: { error: 'input_quantity must be a number, 0 or more' } });
+        { status: 400, body: { error: 'Test T01: how many went in must be a number, 0 or more. Nothing was saved.' } });
       assert.strictEqual(liveDb.prepare('SELECT COUNT(*) AS n FROM commissary_yield_log').get().n, 0);
       const created = await yieldCall('POST', '/api/commissary/yield-log', good);
       assert.strictEqual(created.status, 200, JSON.stringify(created.body));
       assert.deepStrictEqual(await yieldCall('PATCH', `/api/commissary/yield-log/${created.body.id}`, { backed_weight_out: 200000 }),
-        { status: 400, body: { error: 'backed_weight_out is too large - check it' } });
-      assert.strictEqual(liveDb.prepare('SELECT backed_weight_out FROM commissary_yield_log WHERE id = ?').get(created.body.id).backed_weight_out, 8);
+        { status: 400, body: { error: 'Test T01: the backed weight out is too large - check it. Nothing was saved.' } });
+      assert.deepStrictEqual(await yieldCall('PATCH', `/api/commissary/yield-log/${created.body.id}`, { raw_weight_in: '1,5', notes: 'changed' }),
+        { status: 400, body: { error: 'Test T01: the kg in must be a number, 0 or more. Nothing was saved.' } });
+      const kept = liveDb.prepare('SELECT raw_weight_in, backed_weight_out, notes FROM commissary_yield_log WHERE id = ?').get(created.body.id);
+      assert.deepStrictEqual({ ...kept }, { raw_weight_in: 10, backed_weight_out: 8, notes: null });
+    }],
+    // Step allocations-filter (number-boxes-ii): the Commissary page's other
+    // boxes send what was typed; "1,5" is refused naming the meat and nothing
+    // from that request is saved.
+    ['allocations-filter: "1,5" in a commissary adjustment, a month-opening recount or an opening fix is refused by name; nothing is saved', async () => {
+      const send = async (method, url, body) => {
+        const res = await fetch(base + url, {
+          method, headers: { 'Content-Type': 'application/json', Cookie: cookieFor(ana) }, body: JSON.stringify(body),
+        });
+        return { status: res.status, body: await res.json() };
+      };
+      const adjustments = () => liveDb.prepare('SELECT COUNT(*) AS n FROM commissary_adjustments').get().n;
+      const before = adjustments();
+      assert.deepStrictEqual(await send('POST', '/api/commissary/adjustments', { commissary_meat_id: beef, business_date: DATE, kind: 'LOSS', quantity: '1,5' }),
+        { status: 400, body: { error: 'Test T02: the quantity must be a number, 0 or more. Nothing was saved.' } });
+      assert.strictEqual(adjustments(), before);
+      const made = await send('POST', '/api/commissary/adjustments', { commissary_meat_id: beef, business_date: DATE, kind: 'LOSS', quantity: '2.5' });
+      assert.strictEqual(made.status, 200, JSON.stringify(made.body));
+      assert.deepStrictEqual(await send('PATCH', `/api/commissary/adjustments/${made.body.id}`, { quantity: '1,5', notes: 'changed' }),
+        { status: 400, body: { error: 'Test T02: the quantity must be a number, 0 or more. Nothing was saved.' } });
+      assert.deepStrictEqual({ ...liveDb.prepare('SELECT quantity, notes FROM commissary_adjustments WHERE id = ?').get(made.body.id) }, { quantity: 2.5, notes: null });
+
+      const opening = () => ({ ...liveDb.prepare("SELECT quantity, opening_source FROM commissary_opening_stock WHERE commissary_meat_id = ? AND business_date = '2026-11-01'").get(beef) });
+      assert.deepStrictEqual(await send('POST', '/api/commissary/month-opening', { commissary_id: comId, commissary_meat_id: beef, business_date: '2026-11-01', quantity: '1,5' }),
+        { status: 400, body: { error: 'Test T02: the recount must be a number, 0 or more. Nothing was saved.' } });
+      assert.deepStrictEqual(await send('PATCH', '/api/commissary/opening-stock', { commissary_meat_id: beef, business_date: '2026-11-01', quantity: '1,5' }),
+        { status: 400, body: { error: 'Test T02: the opening must be a number, 0 or more. Nothing was saved.' } });
+      assert.deepStrictEqual(await send('PATCH', '/api/commissary/opening-stock', { commissary_meat_id: beef, business_date: '2026-11-01', quantity: -1 }),
+        { status: 400, body: { error: 'Test T02: the opening must be a number, 0 or more. Nothing was saved.' } });
+      assert.deepStrictEqual(opening(), { quantity: 100, opening_source: 'RECOUNT' }, 'the opening is untouched, not cleared');
+      assert.strictEqual((await send('PATCH', '/api/commissary/opening-stock', { commissary_meat_id: beef, business_date: '2026-11-01', quantity: '100' })).status, 200);
     }],
     // Step save-safety-ii (issue #105): a failed shipment Save answers
     // through the shared handler, never with SQLite's own words.

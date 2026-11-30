@@ -16,7 +16,7 @@
     th { background: var(--paper); }
     td.dish-name, th.dish-name { text-align: left; position: sticky; left: 0; background: var(--card); min-width: 10rem; }
     th.dish-name { background: var(--paper); }
-    input[type="number"] { width: 3.5rem; padding: 0.2rem; text-align: right; border: 1px solid var(--line2); }
+    input[inputmode="decimal"] { width: 3.5rem; padding: 0.2rem; text-align: right; border: 1px solid var(--line2); }
     input.manual-source { background: var(--card); }
     input.loyverse-source { background: var(--accent-tint); } /* not reachable yet - Loyverse sync isn't built (rule 14) - styled defensively for when it is */
     .type-badge { font-size: 0.7em; color: var(--ink3); }
@@ -102,7 +102,7 @@
           const source = cell ? cell.source : 'MANUAL';
           const sourceClass = source === 'MANUAL' ? 'manual-source' : 'loyverse-source';
           const title = cell ? `${date} - ${source}` : date;
-          return `<td><input type="number" step="0.01" min="0" class="${sourceClass}"
+          return `<td><input type="text" inputmode="decimal" class="${sourceClass}"
             data-dish-id="${dish.dish_id}" data-date="${date}"
             data-original="${value}" value="${value}" title="${title}"></td>`;
         }).join('');
@@ -165,7 +165,9 @@
         }
       }
 
-      const quantity = typed === '' ? null : Number(typed);
+      // Step allocations-filter: send what was typed; the server refuses
+      // "1,5" by the dish's name instead of it becoming some other number.
+      const quantity = typed === '' ? null : typed;
       input.classList.add('cell-saving');
       input.classList.remove('cell-error');
       try {
@@ -181,7 +183,7 @@
         });
         const body = await res.json();
         if (!res.ok) throw new Error(body.error || 'Save failed');
-        input.dataset.original = quantity === null ? '' : String(quantity);
+        input.dataset.original = body.cleared ? '' : String(body.quantity);
         setStatus('Saved.', 'ok');
       } catch (err) {
         input.classList.add('cell-error');

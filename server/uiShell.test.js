@@ -119,6 +119,30 @@ test('shipments-error: the shipments page guards its list reads on res.ok and Ar
   assert.ok(inside('async function listFrom(res)', 'const actorInput')(parses[1]), 'second .json( is in listFrom');
 });
 
+test('allocations-filter: no number box on Allocations, Commissary, the Landing, Typed sales or the month-opening box', () => {
+  // A number box turns "1,5" into 15 before the server sees it (#105); these
+  // are text boxes with the number keypad, sending what was typed.
+  for (const f of ['allocations.html', 'commissary.html', 'daily-audit.html', 'sales.html', 'month-opening.js']) {
+    const text = read(f);
+    assert.ok(!/type\s*=\s*["']?number/i.test(text), `${f} still has a type="number" box`);
+  }
+  for (const [f, boxes] of [
+    ['allocations.html', ['id="new-qty"', 'id="new-converts-to-qty"']],
+    ['commissary.html', ['id="adjust-qty"', 'id="new-input-qty"', 'id="new-raw"', 'id="new-backed"', 'id="new-miscut"',
+      'class="edit-input-qty"', 'class="edit-raw"', 'class="edit-backed"', 'class="edit-miscut"']],
+    ['month-opening.js', ['class="mo-recount"', 'class="mo-edit"']],
+  ]) {
+    const text = read(f);
+    for (const box of boxes) {
+      assert.ok(text.includes(`<input type="text" inputmode="decimal" ${box}`), `${f}: ${box} is a keypad text box`);
+    }
+  }
+  assert.ok(read('sales.html').includes('<input type="text" inputmode="decimal" class="${sourceClass}"'), 'sales.html: the day cells are keypad text boxes');
+  // What was typed is sent, never Number() of it ("1,5" would go as null and clear).
+  assert.ok(!/quantity: Number\(value\)/.test(read('month-opening.js')), 'month-opening.js sends the typed text');
+  assert.ok(!/typed === '' \? null : Number\(typed\)/.test(read('sales.html')), 'sales.html sends the typed text');
+});
+
 test('the server serves manifest.webmanifest as application/manifest+json', async () => {
   // The same middleware line as server/index.js, on its own port.
   const index = readFileSync(join(__dirname, 'index.js'), 'utf8');

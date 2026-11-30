@@ -279,6 +279,7 @@ async function saveSafetyOverHttp() {
   const app = express();
   app.use(express.json());
   app.use('/api', currentUser);
+  app.use('/api', require('../middleware/requireSiteAccess.js'));
   app.use('/api', require('./allocations.js'));
 
   liveDb.prepare(`INSERT INTO restaurants (id, name, code) VALUES (1, 'Restaurant A', 'RA')`).run();
@@ -288,13 +289,21 @@ async function saveSafetyOverHttp() {
     'INSERT INTO roles (name, can_enter_counts, can_finalize, can_admin, read_only) VALUES (?, 1, 1, 1, 0)'
   ).run('test-admin').lastInsertRowid);
   const admin = Number(liveDb.prepare('INSERT INTO users (name, default_role_id) VALUES (?, ?)').run('Test Admin', roleId).lastInsertRowid);
+  // Step allocations-filter: a second restaurant, and a counter of RA only.
+  liveDb.prepare(`INSERT INTO restaurants (id, name, code) VALUES (2, 'Restaurant F', 'FC')`).run();
+  liveDb.prepare(`INSERT INTO meats (id, restaurant_id, meat_code, name, unit) VALUES (3, 2, 'M03', 'Beef Brisket', 'kg')`).run();
+  const counterRole = Number(liveDb.prepare(
+    'INSERT INTO roles (name, can_enter_counts, can_finalize, can_admin, read_only) VALUES (?, 1, 0, 0, 0)'
+  ).run('test-counter').lastInsertRowid);
+  const counterRA = Number(liveDb.prepare('INSERT INTO users (name, default_role_id) VALUES (?, ?)').run('Test Counter RA', counterRole).lastInsertRowid);
+  liveDb.prepare(`INSERT INTO user_sites (user_id, site_code) VALUES (?, 'RA')`).run(counterRA);
 
   const server = await new Promise(resolve => { const srv = app.listen(0, () => resolve(srv)); });
   const base = `http://localhost:${server.address().port}`;
-  const call = async (method, url, body) => {
-    const res = await fetch(base + url, {
-      method, headers: { 'Content-Type': 'application/json', Cookie: cookieFor(admin) }, body: JSON.stringify(body),
-    });
+  const call = async (method, url, body, user = admin) => {
+    const headers = { 'Content-Type': 'application/json' };
+    if (user !== null) headers.Cookie = cookieFor(user);
+    const res = await fetch(base + url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
     return { status: res.status, body: await res.json() };
   };
   const count = table => liveDb.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get().n;
@@ -306,27 +315,56 @@ async function saveSafetyOverHttp() {
       const ok = await call('POST', '/api/allocations', body(-5));
       assert.strictEqual(ok.status, 200, JSON.stringify(ok.body));
       assert.strictEqual(liveDb.prepare('SELECT quantity FROM adjustments WHERE id = ?').get(ok.body.id).quantity, -5);
-      assert.deepStrictEqual(await call('POST', '/api/allocations', body(0)), { status: 400, body: { error: 'quantity cannot be 0' } });
-      assert.deepStrictEqual(await call('POST', '/api/allocations', body('0')), { status: 400, body: { error: 'quantity cannot be 0' } });
+      assert.deepStrictEqual(await call('POST', '/api/allocations', body(0)), { status: 400, body: { error: 'Whole Chicken: the quantity cannot be 0. Nothing was saved.' } });
+      assert.deepStrictEqual(await call('POST', '/api/allocations', body('0')), { status: 400, body: { error: 'Whole Chicken: the quantity cannot be 0. Nothing was saved.' } });
       assert.strictEqual(count('adjustments'), 1);
     }],
     ['an allocation that is not a number, or beyond 100,000 either way, is refused', async () => {
       const type = liveDb.prepare("SELECT id FROM adjustment_types WHERE name = 'Wastage'").get().id;
       const body = quantity => ({ restaurant_id: 1, meat_id: 1, business_date: '2026-11-12', adjustment_type_id: type, quantity });
-      assert.deepStrictEqual(await call('POST', '/api/allocations', body('abc')), { status: 400, body: { error: 'quantity must be a number' } });
-      assert.deepStrictEqual(await call('POST', '/api/allocations', body('1,5')), { status: 400, body: { error: 'quantity must be a number' } });
-      assert.deepStrictEqual(await call('POST', '/api/allocations', body(-100001)), { status: 400, body: { error: 'quantity is too large - check it' } });
-      assert.deepStrictEqual(await call('POST', '/api/allocations', body(100001)), { status: 400, body: { error: 'quantity is too large - check it' } });
+      assert.deepStrictEqual(await call('POST', '/api/allocations', body('abc')), { status: 400, body: { error: 'Whole Chicken: the quantity must be a number. Nothing was saved.' } });
+      assert.deepStrictEqual(await call('POST', '/api/allocations', body('1,5')), { status: 400, body: { error: 'Whole Chicken: the quantity must be a number. Nothing was saved.' } });
+      assert.deepStrictEqual(await call('POST', '/api/allocations', body(-100001)), { status: 400, body: { error: 'Whole Chicken: the quantity is too large - check it. Nothing was saved.' } });
+      assert.deepStrictEqual(await call('POST', '/api/allocations', body(100001)), { status: 400, body: { error: 'Whole Chicken: the quantity is too large - check it. Nothing was saved.' } });
       assert.strictEqual(count('adjustments'), 1);
       assert.strictEqual((await call('POST', '/api/allocations', body('2.5'))).status, 200);
     }],
     ['a conversion with a non-number, 0 or a too-large quantity is refused, naming the field; nothing is written', async () => {
       const before = count('adjustments');
       const body = (from_quantity, to_quantity) => ({ restaurant_id: 1, business_date: '2026-11-12', from_meat_id: 1, from_quantity, to_meat_id: 2, to_quantity });
-      assert.deepStrictEqual(await call('POST', '/api/allocations/conversion', body('abc', 2)), { status: 400, body: { error: 'from_quantity must be a number' } });
-      assert.deepStrictEqual(await call('POST', '/api/allocations/conversion', body(2, 0)), { status: 400, body: { error: 'to_quantity cannot be 0' } });
-      assert.deepStrictEqual(await call('POST', '/api/allocations/conversion', body(2, 100001)), { status: 400, body: { error: 'to_quantity is too large - check it' } });
+      assert.deepStrictEqual(await call('POST', '/api/allocations/conversion', body('abc', 2)), { status: 400, body: { error: 'Whole Chicken: the quantity must be a number. Nothing was saved.' } });
+      assert.deepStrictEqual(await call('POST', '/api/allocations/conversion', body(2, 0)), { status: 400, body: { error: 'Pork Belly: the converted quantity cannot be 0. Nothing was saved.' } });
+      assert.deepStrictEqual(await call('POST', '/api/allocations/conversion', body(2, 100001)), { status: 400, body: { error: 'Pork Belly: the converted quantity is too large - check it. Nothing was saved.' } });
+      assert.deepStrictEqual(await call('POST', '/api/allocations/conversion', body(2, '1,5')), { status: 400, body: { error: 'Pork Belly: the converted quantity must be a number. Nothing was saved.' } });
       assert.strictEqual((await call('POST', '/api/allocations/conversion', body(-2, 2))).status, 400, 'the direction rule stays: both positive');
+      assert.strictEqual(count('adjustments'), before);
+    }],
+    // Step allocations-filter: "All" keeps to the restaurants the person can use.
+    ['a counter of RA gets only RA rows with no filter; 403 for FC; an admin and logged out get all', async () => {
+      const type = liveDb.prepare("SELECT id FROM adjustment_types WHERE name = 'Wastage'").get().id;
+      liveDb.prepare(`INSERT INTO adjustments (restaurant_id, meat_id, business_date, quantity, adjustment_type_id) VALUES (2, 3, '2026-11-12', 4, ?)`).run(type);
+      const raRows = liveDb.prepare('SELECT COUNT(*) AS n FROM adjustments WHERE restaurant_id = 1').get().n;
+      assert.ok(raRows > 0, 'RA has rows from the tests above');
+      const counter = await call('GET', '/api/allocations', undefined, counterRA);
+      assert.strictEqual(counter.status, 200, JSON.stringify(counter.body));
+      assert.strictEqual(counter.body.length, raRows);
+      assert.ok(counter.body.every(r => r.restaurant_id === 1), 'only RA rows');
+      const ownFilter = await call('GET', '/api/allocations?restaurant_id=1', undefined, counterRA);
+      assert.strictEqual(ownFilter.body.length, raRows);
+      const fc = await call('GET', '/api/allocations?restaurant_id=2', undefined, counterRA);
+      assert.deepStrictEqual(fc, { status: 403, body: { error: 'No access to site FC' } });
+      const all = count('adjustments');
+      assert.strictEqual((await call('GET', '/api/allocations', undefined, admin)).body.length, all, 'an admin sees every restaurant');
+      assert.strictEqual((await call('GET', '/api/allocations', undefined, null)).body.length, all, 'logged out passes (ADR-040)');
+      assert.ok((await call('GET', '/api/allocations?restaurant_id=2', undefined, admin)).body.every(r => r.restaurant_id === 2));
+    }],
+    ['a counter of RA cannot write an allocation for FC; "1,5" for RA is refused by name and nothing is saved', async () => {
+      const type = liveDb.prepare("SELECT id FROM adjustment_types WHERE name = 'Wastage'").get().id;
+      const before = count('adjustments');
+      const fc = await call('POST', '/api/allocations', { restaurant_id: 2, meat_id: 3, business_date: '2026-11-12', adjustment_type_id: type, quantity: '2' }, counterRA);
+      assert.strictEqual(fc.status, 403);
+      const ra = await call('POST', '/api/allocations', { restaurant_id: 1, meat_id: 1, business_date: '2026-11-12', adjustment_type_id: type, quantity: '1,5' }, counterRA);
+      assert.deepStrictEqual(ra, { status: 400, body: { error: 'Whole Chicken: the quantity must be a number. Nothing was saved.' } });
       assert.strictEqual(count('adjustments'), before);
     }],
   ];

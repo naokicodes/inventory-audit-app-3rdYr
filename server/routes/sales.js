@@ -9,6 +9,7 @@
 
 const express = require('express');
 const db = require('../db/connection.js');
+const { fieldError } = require('../validate.js');
 
 const router = express.Router();
 
@@ -116,17 +117,18 @@ router.patch('/sales', (req, res) => {
     return res.status(400).json({ error: 'business_date must be YYYY-MM-DD' });
   }
 
-  const dish = db.prepare(`SELECT id FROM dishes WHERE id = ? AND restaurant_id = ? AND active = 1`).get(dish_id, restaurant_id);
+  const dish = db.prepare(`SELECT id, name FROM dishes WHERE id = ? AND restaurant_id = ? AND active = 1`).get(dish_id, restaurant_id);
   if (!dish) {
     return res.status(400).json({ error: 'Unknown dish_id for this restaurant, or dish is inactive' });
   }
 
   const isClearing = quantity === null || quantity === undefined || quantity === '';
-  if (!isClearing && (typeof quantity !== 'number' && isNaN(Number(quantity)))) {
-    return res.status(400).json({ error: 'quantity must be a number, or null/omitted to clear the cell' });
-  }
-  if (!isClearing && Number(quantity) < 0) {
-    return res.status(400).json({ error: 'quantity cannot be negative' });
+  // Step allocations-filter: a typed number goes through validate.js (0 or
+  // more, a plain number, so "1,5" is refused), naming the dish; the cell's
+  // saved value is left as it was.
+  const badQuantity = isClearing ? null : fieldError('the sales number', quantity);
+  if (badQuantity) {
+    return res.status(400).json({ error: `${dish.name}: ${badQuantity}. Nothing was saved.` });
   }
 
   const deleteManual = db.prepare(
