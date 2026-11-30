@@ -46,11 +46,18 @@ function Invoke-Native([string]$What, [scriptblock]$Cmd) {
 }
 
 function Send-PrComment([string]$Body) {
-  # Via a file: PowerShell 5.1 splits an argument at its embedded double quotes.
-  $bodyFile = Join-Path $logDir 'preview-comment.txt'
-  [IO.File]::WriteAllText($bodyFile, $Body, (New-Object System.Text.UTF8Encoding $false))
-  & gh pr comment $Pr --repo $Repo --body-file $bodyFile
-  if ($LASTEXITCODE -ne 0) { Write-Warning "Could not comment on PR #$Pr (gh exit $LASTEXITCODE)." }
+  # Never throws: a comment that fails only warns, so it cannot stop a healthy preview.
+  # (Under 'Stop', gh's stderr becomes a terminating error when the output is redirected.)
+  $ErrorActionPreference = 'Continue'
+  try {
+    # Via a file: PowerShell 5.1 splits an argument at its embedded double quotes.
+    $bodyFile = Join-Path $logDir 'preview-comment.txt'
+    [IO.File]::WriteAllText($bodyFile, $Body, (New-Object System.Text.UTF8Encoding $false))
+    & gh pr comment $Pr --repo $Repo --body-file $bodyFile
+    if ($LASTEXITCODE -ne 0) { Write-Warning "Could not comment on PR #$Pr (gh exit $LASTEXITCODE)." }
+  } catch {
+    Write-Warning "Could not comment on PR #${Pr}: $($_.Exception.Message)"
+  }
 }
 
 $proc = $null   # set once this preview's server starts; the catch below stops it on a failure
