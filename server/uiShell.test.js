@@ -111,8 +111,12 @@ test('shipments-error: the shipments page guards its list reads on res.ok and Ar
   assert.ok(helper.includes('Array.isArray(body) ? body : []'), 'listFrom checks Array.isArray');
   const standards = html.slice(html.indexOf('async function loadStandards()'), html.indexOf('function loadSelectedPreset()'));
   assert.ok(standards.includes('currentStandards = await listFrom(res);'), 'loadStandards reads through listFrom');
-  assert.ok(!/await res\.json\(\)/.test(html.replace(/try \{ body = await res\.json\(\); \} catch/g, '')),
-    'every other read goes through listFrom or saveAnswer');
+  // The page parses JSON in exactly two places: saveAnswer (a Save's answer) and listFrom.
+  const parses = [...html.matchAll(/\.json\(/g)].map((m) => m.index);
+  const inside = (start, end) => (i) => i > html.indexOf(start) && i < html.indexOf(end);
+  assert.strictEqual(parses.length, 2, `.json( appears ${parses.length} times`);
+  assert.ok(inside('async function saveAnswer(res)', 'const errorText')(parses[0]), 'first .json( is in saveAnswer');
+  assert.ok(inside('async function listFrom(res)', 'const actorInput')(parses[1]), 'second .json( is in listFrom');
 });
 
 test('the server serves manifest.webmanifest as application/manifest+json', async () => {
