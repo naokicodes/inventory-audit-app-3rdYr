@@ -80,8 +80,8 @@ start the server with the three Loyverse tokens set empty (`LOYVERSE_SILINGAN_TO
    never 0.
 6. Site access (after site-filter and site-filter-ii): Test Floater sees RA and FC in the picker,
    Test Counter RA only RA; Test No Sites is refused on a site page.
-7. Settings (after settings-guard): Test Counter RA saving a change sees "Only an admin can change
-   settings"; Test Admin saves.
+7. Settings (after settings-guard and cost-guard): Test Counter RA sees every Settings box greyed
+   out; a direct save is refused with "Only an admin can change settings"; Test Admin saves.
 8. Logged out (until write-permission): a counting page still works and stays blind.
 9. Login (after sign-the-cookie): Test Admin is asked for the admin password and a wrong one is
    refused; Test Counter RA logs in on one tap; a typed `user_id=1` cookie reads as logged out.

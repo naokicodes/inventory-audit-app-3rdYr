@@ -565,6 +565,18 @@ Touches: server/engines/roster.js, server/engines/roster.test.js, server/routes/
 Provides the staff-meal head-count prefill (A10 uses it). PUBLIC -> click-through. Full spec:
 session-status.md -> "Step roster-day-status".
 
+### Step shipments-error - a saved shipment says so; a partial settings save is kept or refused  [Naoki; runnable - beta-4.1]
+Touches: public/commissary-shipments.html, server/routes/settings.js, server/routes/settings.test.js, server/uiShell.test.js
+beta-4 smoke line 4: a refused standards read showed "Error" after a saved shipment (double-logging
+risk). A partial settings PUT gave 500. PUBLIC -> click-through. Then smoke line 4 and tag beta-4.1.
+Full spec: session-status.md -> "Step shipments-error".
+
+### Step allocations-filter - the allocations list keeps to your restaurants; number boxes take "1,5" honestly  [Naoki; after beta-4.1]
+Touches: server/routes/allocations.js, server/routes/allocations.test.js, public/allocations.html, public/commissary.html, public/daily-audit.html, public/sales.html, the routes behind those boxes and their tests, server/uiShell.test.js
+site-picker's cubic finding (Allocations "All") and number-boxes-ii (#105's text boxes on the
+remaining pages, month-opening box included). PUBLIC -> click-through. Full spec: session-status.md
+-> "Step allocations-filter".
+
 ### Step roster-fill - Fill places the week  [blocked: roster-day-status]
 Touches: server/engines/roster.js, server/engines/roster.test.js, server/routes/roster.js, server/routes/roster.test.js, public/roster.html
 ADR-096: places everyone not off by main station and shift (closers never open the next day),

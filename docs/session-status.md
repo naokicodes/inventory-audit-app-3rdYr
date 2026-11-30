@@ -6817,6 +6817,61 @@ read_only = 1, as permissions.js' liveRoles does. Test: such a row, inserted dir
 restaurant in the person's list and canUseSite refuses it. Touches add server/db/siteAccess.js and
 server/db/siteAccess.test.js.
 
+## Step shipments-error - a saved shipment says so; a partial settings save is kept or refused (A0, beta-4.1)
+
+Decided 2026-11-30 (Naoki, "recs" on the beta-4 smoke report; Fable U-02's Shipments line). Naoki's
+lane. No schema change. Tag beta-4.1 after it (smoke line 4 again, then the tag).
+
+What people see: the commi logs a shipment and sees the success message, never "Error:
+currentStandards.find is not a function". The shipment is saved once.
+
+- public/commissary-shipments.html loadStandards(): when the answer is not ok or is not an array,
+  currentStandards = [] (the line-sum hint simply has no standard). A refused standards read never
+  replaces a save's message. Check the page's other list reads for the same `await res.json()`
+  into a list and give each the same guard.
+- server/routes/settings.js PUT /settings/commissary-meats/:id, /meats/:id, /dishes/:id: `name`,
+  `unit` and `allowed_leeway_pct` keep the stored value when the key is absent (the keepIfAbsent
+  pattern, ADR-100's "a missing key keeps the stored value"); sent but blank name or unit -> 400
+  with a plain message; a leeway that is not a number, 0 or more -> 400. Never a 500.
+
+Tests: settings - PUT with only cost_per_unit keeps name, unit and leeway (200) on each of the
+three routes; a blank name -> 400; leeway "abc" -> 400. Static check on commissary-shipments.html:
+loadStandards guards on res.ok and Array.isArray.
+
+Touches: public/commissary-shipments.html, server/routes/settings.js,
+server/routes/settings.test.js, server/uiShell.test.js. PUBLIC -> click-through: Claude, as Test
+Commi, logs a shipment to RA: the success message shows, no "Error", one stock receipt row.
+
+## Step allocations-filter - the allocations list keeps to your restaurants; number boxes take "1,5" honestly (A0, number-boxes-ii)
+
+Decided 2026-11-30 (Naoki, "recs"; site-picker's cubic finding; #105's follow-up). Naoki's lane,
+after beta-4.1, before the first staff test that uses Allocations. No schema change.
+
+What people see: on Allocations, "All" lists only the restaurants the person can use. On
+Allocations, Commissary, the Landing's month-opening box and Typed sales, "1,5" is refused with the
+item's name instead of becoming 15.
+
+- server/routes/allocations.js GET /api/allocations: rows only for restaurants whose site is in
+  usableSiteCodes(db, user, today) (server/db/siteAccess.js); a restaurant_id outside them -> 403
+  with site-picker's message; logged out -> the logged-out rule of requireSiteAccess (no rows).
+  Admins and every-site roles see all, as today.
+- number-boxes-ii: every remaining `type="number"` quantity, weight or count box on
+  public/allocations.html, public/commissary.html, public/daily-audit.html (the month-opening box)
+  and public/sales.html becomes #105's text box with the number keypad (inputmode="decimal"),
+  sending what was typed; the routes behind them refuse a value that is not a plain number through
+  server/validate.js (#105's helper), naming the item, saving nothing from that request.
+  settings.html is admin-only and stays as is.
+
+Tests: allocations - a counter of RA gets only RA rows with no filter, 403 for FC's restaurant_id,
+an admin gets all; each changed route refuses "1,5" naming the item and saves nothing; static
+check: none of the four pages has a type="number" box.
+
+Touches: server/routes/allocations.js, server/routes/allocations.test.js, public/allocations.html,
+public/commissary.html, public/daily-audit.html, public/sales.html, the routes behind those boxes
+and their tests (list them in the claim commit), server/uiShell.test.js. PUBLIC -> click-through:
+Claude, as Test Counter RA: Allocations "All" shows RA only; "1,5" in an allocation quantity is
+refused by name; as Test Admin, "1,5" in the month-opening box is refused.
+
 ## Step suppliers - the supplier list and the sort screen (A9, 2026-11-23)
 
 Decided 2026-11-23 (ADR-119, ADR-123; Naoki). After the roster chain (ADR-114: the roster is the
