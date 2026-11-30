@@ -543,6 +543,122 @@ httpTest('a write outside Settings (POST /stock-receipts) is not caught by the g
   assert.strictEqual((await call('POST', '/api/stock-receipts', null)).status, 200);
 });
 
+// ---------- Step cost-guard (ADR-060, ADR-100): money fields need see_costs ----------
+// The defaults as the server applies them (head-chef, supervisor and
+// management get see_costs; admin has it through admin), one restaurant and
+// one commissary the non-admins belong to, and one row of each kind.
+const { ensureRoleDefaults } = require('../db/permissions.js');
+ensureRoleDefaults(liveDb);
+users.supervisor = Number(liveDb.prepare(
+  "INSERT INTO users (name, default_role_id) VALUES ('U supervisor', (SELECT id FROM roles WHERE name = 'supervisor'))"
+).run().lastInsertRowid);
+const costRestaurant = Number(liveDb.prepare("INSERT INTO restaurants (name, code) VALUES ('Cost R', 'CR')").run().lastInsertRowid);
+const otherRestaurant = Number(liveDb.prepare("INSERT INTO restaurants (name, code) VALUES ('Other R', 'CX')").run().lastInsertRowid);
+const costCommissary = Number(liveDb.prepare("INSERT INTO commissaries (name, code) VALUES ('Cost C', 'CC')").run().lastInsertRowid);
+for (const as of ['head-chef', 'checker', 'supervisor']) {
+  for (const code of ['CR', 'CC']) liveDb.prepare('INSERT INTO user_sites (user_id, site_code) VALUES (?, ?)').run(users[as], code);
+}
+const meatTypeId = Number(liveDb.prepare("INSERT INTO meat_types (name) VALUES ('Cost type')").run().lastInsertRowid);
+const costMeat = Number(liveDb.prepare(
+  "INSERT INTO meats (restaurant_id, meat_code, name, unit, cost_per_unit) VALUES (?, 'CM1', 'Cost meat', 'kg', 120)"
+).run(costRestaurant).lastInsertRowid);
+liveDb.prepare("INSERT INTO meats (restaurant_id, meat_code, name, unit, cost_per_unit) VALUES (?, 'CX1', 'Other meat', 'kg', 99)").run(otherRestaurant);
+const costDish = Number(liveDb.prepare(
+  "INSERT INTO dishes (restaurant_id, dish_code, name, prep_type, cost_per_portion) VALUES (?, 'CD1', 'Cost dish', 'DIRECT', 80)"
+).run(costRestaurant).lastInsertRowid);
+const costCmeat = Number(liveDb.prepare(
+  `INSERT INTO commissary_meats (commissary_id, code, name, unit, allowed_leeway_pct, cost_per_unit, meat_type_id)
+   VALUES (?, 'CCM1', 'Cost jowl', 'kg', 5, 210, ?)`
+).run(costCommissary, meatTypeId).lastInsertRowid);
+const costSlot = Number(liveDb.prepare(
+  "INSERT INTO staff_meal_slots (site_code, name, sort_order, fixed_budget, per_head_rate) VALUES ('CR', 'Lunch', 1, 900, 60)"
+).run().lastInsertRowid);
+liveDb.prepare("INSERT INTO staff_rice_rates (effective_from, cups_per_head, grams_per_cup, price_per_kg) VALUES ('2026-01-01', 1, 180, 55)").run();
+
+const COST_READS = [
+  [`/api/settings/meats?restaurant_id=${costRestaurant}`, 'cost_per_unit'],
+  [`/api/settings/dishes?restaurant_id=${costRestaurant}`, 'cost_per_portion'],
+  [`/api/settings/commissary-meats?commissary_id=${costCommissary}`, 'cost_per_unit'],
+  ['/api/settings/staff-meal-slots?site=CR', 'fixed_budget'],
+  ['/api/settings/staff-meal-slots?site=CR', 'per_head_rate'],
+  ['/api/settings/staff-rice-rates', 'price_per_kg'],
+];
+const MONEY = ['cost_per_unit', 'cost_per_portion', 'price_per_kg', 'fixed_budget', 'per_head_rate'];
+const getJson = async (url, as) => {
+  const res = await call('GET', url, as);
+  assert.strictEqual(res.status, 200, `${as} ${url}`);
+  return res.json();
+};
+
+httpTest('cost-guard: logged out and a checker get no money field on any of the five reads; leeway stays', async () => {
+  for (const as of [null, 'checker']) {
+    for (const [url] of COST_READS) {
+      const rows = await getJson(url, as);
+      assert.ok(rows.length > 0, `${as} ${url} has rows`);
+      for (const row of rows) {
+        for (const key of MONEY) assert.ok(!(key in row), `${as || 'logged out'} ${url} has ${key}`);
+      }
+    }
+    const [cmeat] = await getJson(`/api/settings/commissary-meats?commissary_id=${costCommissary}`, as);
+    assert.strictEqual(cmeat.allowed_leeway_pct, 5, 'leeway is not money');
+    assert.strictEqual(cmeat.name, 'Cost jowl');
+  }
+});
+
+httpTest('cost-guard: head-chef, supervisor, management, admin and super-admin get every money field', async () => {
+  for (const as of ['head-chef', 'supervisor', 'management', 'admin', 'super-admin']) {
+    for (const [url, key] of COST_READS) {
+      const rows = await getJson(url, as);
+      assert.ok(rows.some(row => row[key] !== undefined && row[key] !== null), `${as} ${url} lacks ${key}`);
+    }
+    const [cmeat] = await getJson(`/api/settings/commissary-meats?commissary_id=${costCommissary}`, as);
+    assert.strictEqual(cmeat.allowed_leeway_pct, 5);
+  }
+});
+
+httpTest("cost-guard: costs follow the row's site - a head chef sees none at a restaurant they do not belong to", async () => {
+  const [meat] = await getJson(`/api/settings/meats?restaurant_id=${otherRestaurant}`, 'head-chef');
+  assert.strictEqual(meat.name, 'Other meat');
+  assert.ok(!('cost_per_unit' in meat));
+  const [same] = await getJson(`/api/settings/meats?restaurant_id=${otherRestaurant}`, 'admin');
+  assert.strictEqual(same.cost_per_unit, 99);
+});
+
+const stored = (table, id) => ({ ...liveDb.prepare(`SELECT * FROM ${table} WHERE id = ?`).get(id) });
+const put = async (url, body) => {
+  const res = await call('PUT', url, 'admin', body);
+  assert.strictEqual(res.status, 200, `${url} ${res.status}`);
+};
+
+httpTest("cost-guard: a save without the cost, meat type or active key keeps each; cost null or meat type '' clears it", async () => {
+  await put(`/api/settings/meats/${costMeat}`, { name: 'Cost meat 2', unit: 'kg' });
+  let meat = stored('meats', costMeat);
+  assert.deepStrictEqual([meat.name, meat.cost_per_unit, meat.active], ['Cost meat 2', 120, 1]);
+  await put(`/api/settings/meats/${costMeat}`, { name: 'Cost meat 2', unit: 'kg', cost_per_unit: null, active: false });
+  meat = stored('meats', costMeat);
+  assert.deepStrictEqual([meat.cost_per_unit, meat.active], [null, 0]);
+
+  await put(`/api/settings/dishes/${costDish}`, { name: 'Cost dish 2', prep_type: 'DIRECT' });
+  let dish = stored('dishes', costDish);
+  assert.deepStrictEqual([dish.name, dish.cost_per_portion, dish.active], ['Cost dish 2', 80, 1]);
+  await put(`/api/settings/dishes/${costDish}`, { name: 'Cost dish 2', prep_type: 'DIRECT', cost_per_portion: null });
+  dish = stored('dishes', costDish);
+  assert.deepStrictEqual([dish.cost_per_portion, dish.active], [null, 1]);
+
+  await put(`/api/settings/commissary-meats/${costCmeat}`, { name: 'Cost jowl', unit: 'kg', allowed_leeway_pct: 6 });
+  let cmeat = stored('commissary_meats', costCmeat);
+  assert.deepStrictEqual([cmeat.allowed_leeway_pct, cmeat.cost_per_unit, cmeat.meat_type_id, cmeat.active], [6, 210, meatTypeId, 1]);
+  await put(`/api/settings/commissary-meats/${costCmeat}`, { name: 'Cost jowl', unit: 'kg', allowed_leeway_pct: 6, cost_per_unit: null, meat_type_id: '' });
+  cmeat = stored('commissary_meats', costCmeat);
+  assert.deepStrictEqual([cmeat.cost_per_unit, cmeat.meat_type_id, cmeat.active], [null, null, 1]);
+});
+
+httpTest('cost-guard: a meal slot save without its budget and rate keeps both', async () => {
+  await put(`/api/settings/staff-meal-slots/${costSlot}`, { name: 'Lunch', sort_order: 2, active: true });
+  const slot = stored('staff_meal_slots', costSlot);
+  assert.deepStrictEqual([slot.sort_order, slot.fixed_budget, slot.per_head_rate], [2, 900, 60]);
+});
+
 const server = app.listen(0, async () => {
   base = `http://localhost:${server.address().port}`;
   for (const { name, fn } of httpTests) {

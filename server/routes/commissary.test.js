@@ -1686,6 +1686,44 @@ async function staleSavesOverHttp() {
       assert.ok(!/trigger|sqlite|Failed to/i.test(text), text);
       assert.ok(logged.length === 1 && logged[0].includes('test trigger refused the shipment'), 'the error goes to the server window');
     }],
+    // Step cost-guard (ADR-060): the meat list's cost follows see_costs at
+    // each row's commissary; leeway is not money and stays for everyone.
+    ['cost-guard: GET /commissary/meats - logged out and a checker get no cost; a head chef at that commissary and an admin do', async () => {
+      liveDb.prepare('UPDATE commissary_meats SET cost_per_unit = 150 WHERE id = ?').run(pork);
+      const otherCom = Number(liveDb.prepare("INSERT INTO commissaries (code, name) VALUES ('COM-U', 'Other Commissary')").run().lastInsertRowid);
+      liveDb.prepare("INSERT INTO commissary_meats (commissary_id, code, name, unit, allowed_leeway_pct, cost_per_unit) VALUES (?, 'U01', 'Other U01', 'kg', 4, 90)").run(otherCom);
+      const roleOf = (name, flags) => Number(liveDb.prepare(
+        'INSERT INTO roles (name, can_enter_counts, can_finalize, can_admin, read_only) VALUES (?, ?, ?, 0, 0)'
+      ).run(name, ...flags).lastInsertRowid);
+      const chefRole = roleOf('cost-chef', [1, 1]);
+      liveDb.prepare("INSERT INTO role_capabilities (role_id, capability) VALUES (?, 'see_costs')").run(chefRole);
+      const checkerRole = roleOf('cost-checker', [1, 0]);
+      const member = (name, roleId) => {
+        const id = Number(liveDb.prepare('INSERT INTO users (name, default_role_id) VALUES (?, ?)').run(name, roleId).lastInsertRowid);
+        liveDb.prepare("INSERT INTO user_sites (user_id, site_code) VALUES (?, 'COM-T')").run(id);
+        return id;
+      };
+      const chef = member('Cost Chef', chefRole);
+      const checker = member('Cost Checker', checkerRole);
+      const meats = async (userId, query = '') => {
+        const res = await fetch(base + `/api/commissary/meats${query}`, { headers: userId ? { Cookie: cookieFor(userId) } : {} });
+        assert.strictEqual(res.status, 200);
+        return Object.fromEntries((await res.json()).map(m => [m.code, m]));
+      };
+      for (const query of ['', `?commissary_id=${comId}`]) {
+        for (const userId of [null, checker]) {
+          const rows = await meats(userId, query);
+          assert.ok(rows.T01, `${userId} ${query} lists T01`);
+          for (const m of Object.values(rows)) assert.ok(!('cost_per_unit' in m), `${userId} ${query} ${m.code} has a cost`);
+          assert.strictEqual(rows.T01.allowed_leeway_pct, 5, 'leeway stays');
+        }
+      }
+      const asChef = await meats(chef);
+      assert.strictEqual(asChef.T01.cost_per_unit, 150, 'a head chef sees costs at their commissary');
+      assert.ok(!('cost_per_unit' in asChef.U01), 'but not at a commissary they do not belong to');
+      const asAdmin = await meats(ana);
+      assert.deepStrictEqual([asAdmin.T01.cost_per_unit, asAdmin.U01.cost_per_unit], [150, 90]);
+    }],
   ];
   try {
     for (const [name, fn] of httpTests) {

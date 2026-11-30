@@ -26,7 +26,10 @@ const LEGACY = {
   read_only: 'read_only',
 };
 // Switches: rows in role_capabilities.
-const SWITCHES = ['sees_expected', 'roster_kitchen', 'roster_all', 'pick_tonight', 'manage_staff'];
+// Step cost-guard (ADR-060, ADR-062): see_costs shows the money fields;
+// edit_side_items lets a role add side-item conversions.
+const SWITCHES = ['sees_expected', 'roster_kitchen', 'roster_all', 'pick_tonight', 'manage_staff',
+  'see_costs', 'edit_side_items'];
 const CAPABILITIES = [...Object.keys(LEGACY), ...SWITCHES];
 
 const SUPER_ADMIN = 'super-admin';
@@ -41,7 +44,26 @@ const DEFAULT_SETS = {
     'head-chef': ['sees_expected', 'roster_kitchen', 'pick_tonight'],
     management: ['sees_expected'],
   },
+  // Step cost-guard: admin and super-admin have both through admin.
+  'cost-switches': {
+    'head-chef': ['see_costs', 'edit_side_items'],
+    supervisor: ['see_costs'],
+    management: ['see_costs'],
+  },
 };
+
+// Step cost-guard (ADR-060, ADR-100): the money fields a reader without
+// see_costs never gets. The rice price is a unit price; the budgets are the
+// owners' figures. allowed_leeway_pct is not money and stays.
+const COST_FIELDS = ['cost_per_unit', 'cost_per_portion', 'price_per_kg', 'fixed_budget', 'per_head_rate'];
+
+/** A copy of `row` without any COST_FIELDS key (null and non-objects pass through). */
+function withoutCosts(row) {
+  if (row === null || typeof row !== 'object' || Array.isArray(row)) return row;
+  const out = { ...row };
+  for (const field of COST_FIELDS) delete out[field];
+  return out;
+}
 
 function checkCapability(capability) {
   if (!CAPABILITIES.includes(capability)) {
@@ -99,6 +121,20 @@ function can(db, user, capability, siteCode, date) {
   checkCapability(capability);
   if (!user) return false;
   return liveRoles(db, user, siteCode, date).some(role => roleGrants(db, role, capability));
+}
+
+/**
+ * Step cost-guard: (row, siteCode) -> the row, or withoutCosts(row) when
+ * `user` lacks see_costs at siteCode (null = the roles that hold everywhere).
+ * One can() per site, however many rows. Logged out never sees costs.
+ */
+function costFilter(db, user) {
+  const sees = new Map();
+  return (row, siteCode) => {
+    const site = siteCode === undefined ? null : siteCode;
+    if (!sees.has(site)) sees.set(site, can(db, user, 'see_costs', site));
+    return sees.get(site) ? row : withoutCosts(row);
+  };
 }
 
 /** { siteCode: [capabilities] } for every site the user can use (for /api/auth/me). */
@@ -536,6 +572,9 @@ module.exports = {
   CAPABILITIES,
   SWITCHES,
   DEFAULT_SETS,
+  COST_FIELDS,
+  withoutCosts,
+  costFilter,
   liveRoles,
   can,
   capabilitiesBySite,

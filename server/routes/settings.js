@@ -22,6 +22,23 @@ function toFlagOrNull(value) {
   return value ? 1 : 0;
 }
 
+// Step cost-guard (ADR-060, ADR-100): money fields only for someone with
+// see_costs at the row's site; logged out never.
+const { costFilter } = require('../db/permissions.js');
+const siteCodeOf = (table, id) => db.prepare(`SELECT code FROM ${table} WHERE id = ?`).get(id)?.code ?? null;
+const guardRows = (req, rows, siteCode) => {
+  const guard = costFilter(db, req.user);
+  return rows.map(row => guard(row, siteCode));
+};
+
+// Step cost-guard (I-11 item 4): a save that leaves a key out keeps the
+// stored value, so a form that never saw the cost cannot erase it. A key sent
+// as null or '' still clears a cost or a meat type. Gives [sent?, value]
+// for `CASE WHEN ? THEN ? ELSE <column> END`.
+const keepIfAbsent = (body, key, toValue) => (key in body ? [1, toValue(body[key])] : [0, null]);
+const orNull = value => value || null;
+const toFlag = value => (value ? 1 : 0);
+
 // ---------- RESTAURANTS ----------
 // Round 2 findings item 1 (session-status.md): until now, restaurants
 // rows only ever came from seed.js reading a JSON file - no in-app way
@@ -164,7 +181,7 @@ router.get('/settings/commissary-meats', (req, res) => {
     `SELECT id, code, name, unit, allowed_leeway_pct, cost_per_unit, meat_type_id, active, recount_required
      FROM commissary_meats WHERE commissary_id = ? ORDER BY code`
   ).all(commissaryId);
-  res.json(rows);
+  res.json(guardRows(req, rows, siteCodeOf('commissaries', commissaryId)));
 });
 
 router.post('/settings/commissary-meats', (req, res) => {
@@ -191,13 +208,19 @@ router.post('/settings/commissary-meats', (req, res) => {
 // the body - omitted keeps the stored value, so a caller that predates the
 // column cannot silently clear it. Same on PUT /settings/meats/:id below.
 router.put('/settings/commissary-meats/:id', (req, res) => {
-  const { name, unit, allowed_leeway_pct, cost_per_unit, meat_type_id, active, recount_required } = req.body;
+  const body = req.body || {};
+  const { name, unit, allowed_leeway_pct, recount_required } = body;
   db.prepare(
     `UPDATE commissary_meats
-     SET name = ?, unit = ?, allowed_leeway_pct = ?, cost_per_unit = ?, meat_type_id = ?, active = ?,
+     SET name = ?, unit = ?, allowed_leeway_pct = ?,
+         cost_per_unit = CASE WHEN ? THEN ? ELSE cost_per_unit END,
+         meat_type_id = CASE WHEN ? THEN ? ELSE meat_type_id END,
+         active = CASE WHEN ? THEN ? ELSE active END,
          recount_required = COALESCE(?, recount_required)
      WHERE id = ?`
-  ).run(name, unit, Number(allowed_leeway_pct), cost_per_unit || null, meat_type_id || null, active ? 1 : 0, toFlagOrNull(recount_required), req.params.id);
+  ).run(name, unit, Number(allowed_leeway_pct),
+    ...keepIfAbsent(body, 'cost_per_unit', orNull), ...keepIfAbsent(body, 'meat_type_id', orNull),
+    ...keepIfAbsent(body, 'active', toFlag), toFlagOrNull(recount_required), req.params.id);
   res.json({ ok: true });
 });
 
@@ -209,7 +232,7 @@ router.get('/settings/meats', (req, res) => {
   const meats = db.prepare(
     `SELECT id, meat_code, name, unit, cost_per_unit, active, recount_required FROM meats WHERE restaurant_id = ? ORDER BY meat_code`
   ).all(restaurantId);
-  res.json(meats);
+  res.json(guardRows(req, meats, siteCodeOf('restaurants', restaurantId)));
 });
 
 router.post('/settings/meats', (req, res) => {
@@ -231,10 +254,15 @@ router.post('/settings/meats', (req, res) => {
 });
 
 router.put('/settings/meats/:id', (req, res) => {
-  const { name, unit, cost_per_unit, active, recount_required } = req.body;
+  const body = req.body || {};
+  const { name, unit, recount_required } = body;
   db.prepare(
-    `UPDATE meats SET name = ?, unit = ?, cost_per_unit = ?, active = ?, recount_required = COALESCE(?, recount_required) WHERE id = ?`
-  ).run(name, unit, cost_per_unit || null, active ? 1 : 0, toFlagOrNull(recount_required), req.params.id);
+    `UPDATE meats SET name = ?, unit = ?,
+       cost_per_unit = CASE WHEN ? THEN ? ELSE cost_per_unit END,
+       active = CASE WHEN ? THEN ? ELSE active END,
+       recount_required = COALESCE(?, recount_required) WHERE id = ?`
+  ).run(name, unit, ...keepIfAbsent(body, 'cost_per_unit', orNull), ...keepIfAbsent(body, 'active', toFlag),
+    toFlagOrNull(recount_required), req.params.id);
   res.json({ ok: true });
 });
 
@@ -246,7 +274,7 @@ router.get('/settings/dishes', (req, res) => {
   const dishes = db.prepare(
     `SELECT id, dish_code, name, prep_type, cost_per_portion, active FROM dishes WHERE restaurant_id = ? ORDER BY dish_code`
   ).all(restaurantId);
-  res.json(dishes);
+  res.json(guardRows(req, dishes, siteCodeOf('restaurants', restaurantId)));
 });
 
 router.post('/settings/dishes', (req, res) => {
@@ -268,10 +296,14 @@ router.post('/settings/dishes', (req, res) => {
 });
 
 router.put('/settings/dishes/:id', (req, res) => {
-  const { name, prep_type, cost_per_portion, active } = req.body;
+  const body = req.body || {};
+  const { name, prep_type } = body;
   db.prepare(
-    `UPDATE dishes SET name = ?, prep_type = ?, cost_per_portion = ?, active = ? WHERE id = ?`
-  ).run(name, prep_type, cost_per_portion || null, active ? 1 : 0, req.params.id);
+    `UPDATE dishes SET name = ?, prep_type = ?,
+       cost_per_portion = CASE WHEN ? THEN ? ELSE cost_per_portion END,
+       active = CASE WHEN ? THEN ? ELSE active END WHERE id = ?`
+  ).run(name, prep_type, ...keepIfAbsent(body, 'cost_per_portion', orNull), ...keepIfAbsent(body, 'active', toFlag),
+    req.params.id);
   res.json({ ok: true });
 });
 
@@ -447,7 +479,7 @@ function answer(res, fn) {
 
 router.get('/settings/staff-meal-slots', (req, res) => {
   if (!req.query.site) return res.status(400).json({ error: 'site is required' });
-  res.json(staffMeals.listSlots(db, String(req.query.site)));
+  res.json(guardRows(req, staffMeals.listSlots(db, String(req.query.site)), String(req.query.site)));
 });
 
 router.post('/settings/staff-meal-slots', (req, res) => answer(res, () => ({
@@ -458,7 +490,8 @@ router.put('/settings/staff-meal-slots/:id', (req, res) => answer(res, () =>
   staffMeals.updateSlot(db, Number(req.params.id), pick(req.body, SLOT_FIELDS.filter(k => k !== 'site_code')), req.user)));
 
 router.get('/settings/staff-rice-rates', (req, res) => {
-  res.json(staffMeals.listRiceRates(db));
+  // Group-wide, not per site: see_costs from the base role or an every-site role.
+  res.json(guardRows(req, staffMeals.listRiceRates(db), null));
 });
 
 router.post('/settings/staff-rice-rates', (req, res) => answer(res, () => ({

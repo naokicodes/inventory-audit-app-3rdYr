@@ -28,9 +28,27 @@ const users = {
   'head-chef': roleUser('head-chef', [1, 1, 0, 0]),
   checker: roleUser('checker', [1, 0, 0, 0]),
 };
-db.prepare("INSERT INTO restaurants (name, code) VALUES ('Restaurant A', 'RA')").run();
+// Step cost-guard: the switches as the server applies them (head-chef gets
+// see_costs and edit_side_items; supervisor and management see_costs), and
+// the non-bypass people belong to RA.
+const { ensureRoleDefaults } = require('../db/permissions.js');
+ensureRoleDefaults(db);
+users.supervisor = Number(db.prepare(
+  "INSERT INTO users (name, default_role_id) VALUES ('U supervisor', (SELECT id FROM roles WHERE name = 'supervisor'))"
+).run().lastInsertRowid);
+db.prepare("INSERT INTO restaurants (name, code) VALUES ('Restaurant A', 'RA'), ('Restaurant B', 'RB')").run();
+for (const as of ['head-chef', 'checker', 'supervisor']) {
+  db.prepare("INSERT INTO user_sites (user_id, site_code) VALUES (?, 'RA')").run(users[as]);
+}
 const sheetId = Number(db.prepare(
   "INSERT INTO sheet_definitions (site_code, category, engine_type) VALUES ('RA', 'Bar Sides', 'SIDE')"
+).run().lastInsertRowid);
+// A second RA sheet, so the tests below keep Bar Sides' items to themselves.
+const kitchenSheetId = Number(db.prepare(
+  "INSERT INTO sheet_definitions (site_code, category, engine_type) VALUES ('RA', 'Kitchen Sides', 'SIDE')"
+).run().lastInsertRowid);
+const otherSheetId = Number(db.prepare(
+  "INSERT INTO sheet_definitions (site_code, category, engine_type) VALUES ('RB', 'Bar Sides', 'SIDE')"
 ).run().lastInsertRowid);
 
 const app = express();
@@ -63,11 +81,15 @@ test('admin creates an item, adds a conversion and puts it on a sheet; each is l
   assert.ok(log.every(l => l.actor === 'U admin' && l.source === 'MANUAL'));
 });
 
-test('GET shows the cost to an admin and leaves it out for anyone else', async () => {
+test('cost-guard: GET shows the cost to an admin, head chef, supervisor and management; a checker and logged out get none', async () => {
   const asAdmin = await call('GET', '/api/side-items?site=RA', 'admin');
   assert.strictEqual(asAdmin.body[0].items[0].cost_per_unit, 50);
   assert.deepStrictEqual(asAdmin.body[0].items[0].units, [{ unit: 'sack', per_main: 25 }]);
-  for (const as of ['checker', 'head-chef', 'management', null]) {
+  for (const as of ['head-chef', 'supervisor', 'management']) {
+    const res = await call('GET', '/api/side-items?site=RA', as);
+    assert.strictEqual(res.body[0].items[0].cost_per_unit, 50, `${as} sees the cost`);
+  }
+  for (const as of ['checker', null]) {
     const res = await call('GET', '/api/side-items?site=RA', as);
     assert.strictEqual(res.status, 200);
     assert.ok(!('cost_per_unit' in res.body[0].items[0]), `${as} sees no cost`);
@@ -83,8 +105,11 @@ test('non-admin writes -> 403 (logged out -> 401), nothing written', async () =>
     ['PUT', '/api/side-item-links', { sheet_id: sheetId, side_item_id: itemId, active: false }],
   ];
   const logs = db.prepare('SELECT COUNT(*) AS n FROM activity_log').get().n;
+  // A head chef's conversion writes are allowed (edit_side_items): the next test.
+  const unitWrite = url => url.endsWith('/units');
   for (const as of ['checker', 'head-chef', 'management']) {
     for (const [m, url, body] of writes) {
+      if (as === 'head-chef' && unitWrite(url)) continue;
       const res = await call(m, url, as, body);
       assert.strictEqual(res.status, 403, `${as} ${m} ${url}`);
       assert.deepStrictEqual(res.body, { error: 'Only an admin can change settings' });
@@ -92,6 +117,33 @@ test('non-admin writes -> 403 (logged out -> 401), nothing written', async () =>
   }
   for (const [m, url, body] of writes) assert.strictEqual((await call(m, url, null, body)).status, 401);
   assert.strictEqual(db.prepare('SELECT COUNT(*) AS n FROM activity_log').get().n, logs);
+});
+
+test("cost-guard: a head chef adds a conversion on an item of their site's sheet; not elsewhere, not without the switch; removal stays admin-only", async () => {
+  const item = (await call('POST', '/api/side-items', 'admin', { name: 'Test Beans', main_unit: 'kg' })).body.item.id;
+  const away = (await call('POST', '/api/side-items', 'admin', { name: 'Test Away', main_unit: 'kg' })).body.item.id;
+  assert.strictEqual((await call('POST', '/api/side-item-links', 'admin', { sheet_id: kitchenSheetId, side_item_id: item })).status, 200);
+  assert.strictEqual((await call('POST', '/api/side-item-links', 'admin', { sheet_id: otherSheetId, side_item_id: away })).status, 200);
+
+  const added = await call('POST', `/api/side-items/${item}/units`, 'head-chef', { unit: 'Can', per_main: 0.4 });
+  assert.strictEqual(added.status, 200, JSON.stringify(added.body));
+  const changed = await call('PUT', `/api/side-items/${item}/units`, 'head-chef', { unit: 'can', per_main: 0.5 });
+  assert.strictEqual(changed.status, 200, JSON.stringify(changed.body));
+  const log = db.prepare("SELECT actor FROM activity_log WHERE entity_type = 'side_item_units' ORDER BY id DESC LIMIT 1").get();
+  assert.strictEqual(log.actor, 'U head-chef');
+  assert.deepStrictEqual(db.prepare('SELECT unit, per_main FROM side_item_units WHERE side_item_id = ?').all(item).map(r => ({ ...r })), [{ unit: 'can', per_main: 0.5 }]);
+
+  const elsewhere = await call('POST', `/api/side-items/${away}/units`, 'head-chef', { unit: 'can', per_main: 0.4 });
+  assert.strictEqual(elsewhere.status, 403, 'only on a sheet at a site of theirs');
+  assert.strictEqual((await call('DELETE', `/api/side-items/${item}/units/can`, 'head-chef')).status, 403);
+  for (const as of ['supervisor', 'checker']) {
+    assert.strictEqual((await call('POST', `/api/side-items/${item}/units`, as, { unit: 'box', per_main: 2 })).status, 403, as);
+  }
+
+  db.prepare("DELETE FROM role_capabilities WHERE capability = 'edit_side_items' AND role_id = (SELECT id FROM roles WHERE name = 'head-chef')").run();
+  const off = await call('POST', `/api/side-items/${item}/units`, 'head-chef', { unit: 'box', per_main: 2 });
+  assert.strictEqual(off.status, 403, 'the switch off grants nothing');
+  assert.strictEqual(db.prepare('SELECT COUNT(*) AS n FROM side_item_units WHERE side_item_id = ?').get(item).n, 1);
 });
 
 test('a bad save answers 400 with the message; switching off keeps the link', async () => {

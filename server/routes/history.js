@@ -10,6 +10,7 @@
 
 const express = require('express');
 const db = require('../db/connection.js');
+const { can, withoutCosts } = require('../db/permissions.js');
 
 const router = express.Router();
 
@@ -64,11 +65,15 @@ router.get('/history', (req, res) => {
 
   // before/after are stored as JSON text (see activityLog.js) - parse here
   // so the frontend gets real objects, not a string to parse itself.
-  const parsed = rows.map(r => ({
-    ...r,
-    before: r.before ? JSON.parse(r.before) : null,
-    after: r.after ? JSON.parse(r.after) : null
-  }));
+  // Step cost-guard (ADR-100): History has no site, so the money fields in
+  // a snapshot need see_costs from the base role or an every-site role
+  // (Naoki, 2026-11-22). Logged out never sees them.
+  const seesCosts = can(db, req.user, 'see_costs', null);
+  const snapshot = text => {
+    const value = text ? JSON.parse(text) : null;
+    return seesCosts ? value : withoutCosts(value);
+  };
+  const parsed = rows.map(r => ({ ...r, before: snapshot(r.before), after: snapshot(r.after) }));
 
   res.json(parsed);
 });
