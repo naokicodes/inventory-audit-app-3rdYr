@@ -6818,6 +6818,7 @@ restaurant in the person's list and canUseSite refuses it. Touches add server/db
 server/db/siteAccess.test.js.
 
 ## Step shipments-error - a saved shipment says so; a partial settings save is kept or refused (A0, beta-4.1)
+**CLOSED 2026-11-30, PR #110 (`ebee156`).**
 
 Decided 2026-11-30 (Naoki, "recs" on the beta-4 smoke report; Fable U-02's Shipments line). Naoki's
 lane. No schema change. Tag beta-4.1 after it (smoke line 4 again, then the tag).

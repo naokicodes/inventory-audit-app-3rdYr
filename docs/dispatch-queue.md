@@ -566,6 +566,7 @@ Provides the staff-meal head-count prefill (A10 uses it). PUBLIC -> click-throug
 session-status.md -> "Step roster-day-status".
 
 ### Step shipments-error - a saved shipment says so; a partial settings save is kept or refused  [Naoki; runnable - beta-4.1]
+**CLOSED 2026-11-30, PR #110 (`ebee156`).**
 Touches: public/commissary-shipments.html, server/routes/settings.js, server/routes/settings.test.js, server/uiShell.test.js
 beta-4 smoke line 4: a refused standards read showed "Error" after a saved shipment (double-logging
 risk). A partial settings PUT gave 500. PUBLIC -> click-through. Then smoke line 4 and tag beta-4.1.
