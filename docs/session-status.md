@@ -5263,6 +5263,7 @@ known).
   committed-map test counts 44 dishes.
 
 ## Step cost-guard - unit costs need the see_costs switch (A0)
+**CLOSED 2026-11-30, PR #106 (`b5c0a90`).**
 
 Decided 2026-11-14 (ADR-060, ADR-062). DEPENDS ON role-assignments (3zj: can(), switch rows,
 ensureRoleDefaults with named sets). No schema change.

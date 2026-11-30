@@ -686,6 +686,7 @@ landing-sales".
 **2026-11-22:** + Silingan's new Kare-Kare as D044 (map only). See the spec's 2026-11-22 block.
 
 ### Step cost-guard - unit costs need the see_costs switch  [blocked: save-safety-ii (order)]
+**CLOSED 2026-11-30, PR #106 (`b5c0a90`).**
 Touches: server/db/permissions.js, server/db/permissions.test.js, server/routes/commissary.js, server/routes/commissary.test.js, server/routes/settings.js, server/routes/settings.test.js, public/settings.html, server/routes/history.js, server/routes/history.test.js, server/routes/sideItems.js, server/routes/sideItems.test.js, server/routes/roles.test.js
 ADR-060: cost fields leave every read for anyone without see_costs, logged out included; adds
 edit_side_items (ADR-062). PUBLIC -> click-through. Full spec: session-status.md -> "Step
