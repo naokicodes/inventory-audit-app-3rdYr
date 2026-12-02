@@ -564,6 +564,7 @@ Stations import tab and the Staff page's Stations section. PUBLIC -> click-throu
 session-status.md -> "Step roster-stations".
 
 ### 3zm. Step roster-staff - main station, sub-stations, standing access, login link  [Naoki; runnable]
+**CLOSED 2026-12-03, PR #114 (`1be8bbb`).**
 **2026-11-16 (ADR-096):** hold lifted. Usual break and "also works". See the spec's decision block.
 **2026-11-30 (ADR-132):** + the importer's tests; the Staff section follows roster-stations' page rules. See the spec's 2026-11-30 block.
 **2026-12-02 (ADR-133):** routes and the read rule named; a cover or access at a station is set at that station's site; "link a login" offers the site's unlinked logins; People and Stations tabs; Claude checks as Test Supervisor RA. See the spec's 2026-12-02 block.

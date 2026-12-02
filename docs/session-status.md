@@ -4018,6 +4018,7 @@ any reading of the text above.
   name with nothing saved; uiShell.test.js' counts and the Roster group.
 
 ## Step roster-staff - the staff list: main station, sub-stations, standing access, login link (A6)
+**CLOSED 2026-12-03, PR #114 (`1be8bbb`).**
 **Hold lifted 2026-11-16 (ADR-096):** see the decision block at the end of this step.
 
 Decided ADR-013 (a staff table separate from users) and ADR-037. DEPENDS ON roster-stations.
