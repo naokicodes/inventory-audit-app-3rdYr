@@ -41,6 +41,10 @@
       { label: 'Shipments', href: 'commissary-shipments.html' },
       { label: 'Terminal', href: 'terminal.html' },
     ] },
+    // Step roster-stations (ADR-132): roster-week adds Roster here.
+    { name: 'Roster', links: [
+      { label: 'Staff', href: 'staff.html' },
+    ] },
     { name: 'Management', links: [
       { label: 'Dashboard', href: 'dashboard.html' },
     ] },

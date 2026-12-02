@@ -66,6 +66,7 @@ const loyverseRoutes = require('./routes/loyverse.js');
 const authRoutes = require('./routes/auth.js');
 const sideItemsRoutes = require('./routes/sideItems.js');
 const rolesRoutes = require('./routes/roles.js');
+const staffRoutes = require('./routes/staff.js');
 const requireSiteAccess = require('./middleware/requireSiteAccess.js');
 const { apiNotFound, apiErrorHandler } = require('./middleware/errors.js');
 
@@ -90,6 +91,7 @@ app.use('/api', dashboardRoutes);
 app.use('/api', loyverseRoutes);
 app.use('/api', sideItemsRoutes);
 app.use('/api', rolesRoutes);
+app.use('/api', staffRoutes);
 // Step save-safety-ii (rule 9): after every router - an unknown /api path is
 // 404 JSON, and an error answers plain JSON, never a page of code.
 app.use('/api', apiNotFound);

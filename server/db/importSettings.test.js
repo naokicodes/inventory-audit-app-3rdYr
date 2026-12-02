@@ -361,11 +361,11 @@ try {
     assert.deepStrictEqual(sites(db, user(db, 'Ana').id), ['FC', 'RA']);
   });
 
-  test('lists the tabs it skipped (Stations, Staff) and reads only Roles / Users', () => {
+  test('lists the tabs it skipped (Staff, Notes) and reads only the known ones', () => {
     const db = freshDb();
-    const report = importSettings(db, workbook({ Users: USERS_CSV, Stations: 'x\n1\n', Staff: 'y\n2\n' }));
+    const report = importSettings(db, workbook({ Users: USERS_CSV, Notes: 'x\n1\n', Staff: 'y\n2\n' }));
     assert.deepStrictEqual(report.tabsRead, ['Users']);
-    assert.deepStrictEqual(report.tabsSkipped, ['Staff', 'Stations']);
+    assert.deepStrictEqual(report.tabsSkipped, ['Notes', 'Staff']);
   });
 
   // --- the Roles page owns roles (ADR-082) ---
@@ -663,6 +663,146 @@ try {
     assert.deepStrictEqual(sideChanges(again), []);
     assert.deepStrictEqual([again.sideDuplicates, again.unitClashes, again.sideUnresolved], [[], [], []]);
     assert.strictEqual(db.prepare('SELECT COUNT(*) AS n FROM activity_log').get().n, logs);
+  });
+
+  // --- Stations / Shifts (step roster-stations, ADR-096, ADR-107) ---
+
+  // RA's Landing and COM-A's Commi, as ensureDefaultSheets makes them, plus a side sheet.
+  function rosterDb() {
+    const db = freshDb();
+    db.prepare(`INSERT INTO sheet_definitions (site_code, category, engine_type) VALUES
+      ('RA', 'Landing', 'MEAT'), ('COM-A', 'Commi', 'MEAT'), ('RA', 'Bar Sides', 'SIDE')`).run();
+    return db;
+  }
+  const STATIONS_CSV = 'site_code,name,sort_order,kitchen,sheets,min_people\n'
+    + 'RA,Grill,1,Y,Landing,2\n'
+    + 'RA,Commissary,2,,"COM-A:Commi, Landing",1\n'
+    + 'RA,Bar,3,,"bar sides, Pastry",\n'
+    + 'FC,Grill,1,,,0\n';
+  const SHIFTS_CSV = 'site_code,station,name,kind,min_people,sort_order\n'
+    + 'RA,Grill,Opener 9AM-8PM,opener,2,1\n'
+    + 'RA,grill,Closer 2PM-Close,Closer,1,2\n'
+    + 'RA,Bar,Bar,,1,1\n'
+    + 'RA,Pastry,Opener,opener,1,1\n';
+  const stationList = (db, site) => db.prepare(
+    'SELECT name, sort_order, kitchen, min_people FROM stations WHERE site_code = ? ORDER BY sort_order, id'
+  ).all(site).map(r => ({ ...r }));
+  const linksOf = (db, name) => db.prepare(`
+    SELECT d.site_code || ':' || d.category AS sheet FROM station_sheets l
+      JOIN stations s ON s.id = l.station_id JOIN sheet_definitions d ON d.id = l.sheet_definition_id
+     WHERE s.site_code = 'RA' AND s.name = ? ORDER BY sheet`).all(name).map(r => r.sheet);
+  const rowsOf = (db, name) => db.prepare(`
+    SELECT r.name, r.kind, r.min_people, r.sort_order FROM station_shifts r JOIN stations s ON s.id = r.station_id
+     WHERE s.site_code = 'RA' AND s.name = ? ORDER BY r.sort_order`).all(name).map(r => ({ ...r }));
+  const logCount = db => db.prepare('SELECT COUNT(*) AS n FROM activity_log').get().n;
+
+  test('stations: added per site with their sheets (also at another site); an unknown sheet is warned and its link skipped, not the station', () => {
+    const db = rosterDb();
+    const report = importSettings(db, workbook({ Stations: STATIONS_CSV }));
+    assert.deepStrictEqual(report.tabsRead, ['Stations']);
+    assert.strictEqual(report.stationsAdded, 4);
+    assert.strictEqual(report.stationSheetsLinked, 4);
+    assert.deepStrictEqual(stationList(db, 'RA'), [
+      { name: 'Grill', sort_order: 1, kitchen: 1, min_people: 2 },
+      { name: 'Commissary', sort_order: 2, kitchen: 0, min_people: 1 },
+      { name: 'Bar', sort_order: 3, kitchen: 0, min_people: 1 },
+    ]);
+    assert.deepStrictEqual(stationList(db, 'FC'), [{ name: 'Grill', sort_order: 1, kitchen: 0, min_people: 0 }]);
+    assert.deepStrictEqual(linksOf(db, 'Commissary'), ['COM-A:Commi', 'RA:Landing']);
+    assert.deepStrictEqual(linksOf(db, 'Bar'), ['RA:Bar Sides']);
+    assert.deepStrictEqual(report.rosterUnresolved, ['Stations row 4 "Bar": no sheet "Pastry" - link skipped']);
+    const log = db.prepare("SELECT actor, source FROM activity_log WHERE entity_type LIKE 'station%'").all();
+    assert.strictEqual(log.length, 8);
+    assert.ok(log.every(l => l.actor === 'import-settings' && l.source === 'SYSTEM'));
+    assert.match(formatReport(report), /Stations: 4 added, 4 sheet links added/);
+  });
+
+  test('stations: an unknown site, a bad kitchen and a bad minimum skip the row; a name on two rows is held', () => {
+    const db = rosterDb();
+    const report = importSettings(db, workbook({ Stations: 'site_code,name,sort_order,kitchen,sheets,min_people\n'
+      + 'ZZ,Grill,,,,\nRA,Grill,,maybe,,\nRA,Fry,,,,1.5\nRA,Bar,,,,\nRA, bar ,,,,\nRA,Prep,,,,\n' }));
+    assert.deepStrictEqual(stationList(db, 'RA').map(s => s.name), ['Prep']);
+    assert.deepStrictEqual(report.rosterDuplicates, ['Stations: RA / Bar (rows 5, 6)']);
+    assert.deepStrictEqual(report.rosterUnresolved, [
+      'Stations row 2: site "ZZ" not found - skipped',
+      'Stations row 3: "Grill": kitchen must be Y or blank - skipped',
+      'Stations row 4: "Fry": min_people must be a whole number, 0 or more - skipped',
+    ]);
+  });
+
+  test('shifts: rows added per station in order; an unknown station is warned and the row skipped', () => {
+    const db = rosterDb();
+    const report = importSettings(db, workbook({ Stations: STATIONS_CSV, Shifts: SHIFTS_CSV }));
+    assert.deepStrictEqual(report.tabsRead, ['Stations', 'Shifts']);
+    assert.strictEqual(report.shiftsAdded, 3);
+    assert.deepStrictEqual(rowsOf(db, 'Grill'), [
+      { name: 'Opener 9AM-8PM', kind: 'OPENER', min_people: 2, sort_order: 1 },
+      { name: 'Closer 2PM-Close', kind: 'CLOSER', min_people: 1, sort_order: 2 },
+    ]);
+    assert.deepStrictEqual(rowsOf(db, 'Bar'), [{ name: 'Bar', kind: 'NONE', min_people: 1, sort_order: 1 }]);
+    assert.ok(report.rosterUnresolved.includes('Shifts row 5: no station "Pastry" at RA - skipped'), report.rosterUnresolved.join('; '));
+    assert.match(formatReport(report), /Shift rows: 3 added/);
+  });
+
+  test('shifts: a bad kind is skipped; a row name on two rows of one station is held', () => {
+    const db = rosterDb();
+    const report = importSettings(db, workbook({ Stations: STATIONS_CSV, Shifts: 'site_code,station,name,kind,min_people,sort_order\n'
+      + 'RA,Grill,Late,night,,\nRA,Grill,Opener,,,\nRA,Grill,OPENER,,,\nRA,Bar,Opener,,,\n' }));
+    assert.deepStrictEqual(rowsOf(db, 'Grill'), []);
+    assert.deepStrictEqual(rowsOf(db, 'Bar').map(r => r.name), ['Opener'], 'another station may reuse the name');
+    assert.deepStrictEqual(report.rosterDuplicates, ['Shifts: RA / Grill / Opener (rows 3, 4)']);
+    assert.ok(report.rosterUnresolved.includes('Shifts row 2: "Late": kind must be opener, mid, closer or blank - skipped'));
+  });
+
+  test('stations and shifts: a second run changes nothing and logs nothing', () => {
+    const db = rosterDb();
+    const dir = workbook({ Stations: STATIONS_CSV, Shifts: SHIFTS_CSV });
+    importSettings(db, dir);
+    const logs = logCount(db);
+    const again = importSettings(db, dir);
+    assert.deepStrictEqual([again.stationsAdded, again.stationSheetsLinked, again.shiftsAdded], [0, 0, 0]);
+    assert.deepStrictEqual(again.staffPageDiffs, []);
+    assert.strictEqual(logCount(db), logs);
+  });
+
+  test('ADR-107: an existing station or row is compared, each difference listed, never written; nothing is removed', () => {
+    const db = rosterDb();
+    importSettings(db, workbook({ Stations: STATIONS_CSV, Shifts: SHIFTS_CSV }));
+    const logs = logCount(db);
+    const report = importSettings(db, workbook({
+      Stations: 'site_code,name,sort_order,kitchen,sheets,min_people\nRA,GRILL,5,,COM-A:Commi,3\n',
+      Shifts: 'site_code,station,name,kind,min_people,sort_order\nRA,Grill,opener 9am-8pm,mid,4,\n',
+    }));
+    assert.deepStrictEqual(report.staffPageDiffs, [
+      'RA / Grill: sheet says kitchen blank, app has Y',
+      'RA / Grill: sheet says sort_order 5, app has 1',
+      'RA / Grill: sheet says min_people 3, app has 2',
+      'RA / Grill: sheet lists COM-A:Commi, app does not link it',
+      'RA / Grill: app links Landing, sheet does not list it',
+      'RA / Grill / Opener 9AM-8PM: sheet says kind mid, app has opener',
+      'RA / Grill / Opener 9AM-8PM: sheet says min_people 4, app has 2',
+    ]);
+    assert.strictEqual(logCount(db), logs, 'nothing written');
+    assert.deepStrictEqual(stationList(db, 'RA')[0], { name: 'Grill', sort_order: 1, kitchen: 1, min_people: 2 });
+    assert.deepStrictEqual(linksOf(db, 'Grill'), ['RA:Landing']);
+    assert.strictEqual(rowsOf(db, 'Grill').length, 2, 'rows absent from the sheet stay');
+    assert.match(formatReport(report), /Left as the app has them - change it on the Staff page \(7\)/);
+  });
+
+  test('stations and shifts: export then import changes nothing', () => {
+    const db = rosterDb();
+    importSettings(db, workbook({ Stations: STATIONS_CSV, Shifts: SHIFTS_CSV }));
+    const out = path.join(tmpRoot, 'export-roster');
+    const result = exportSettings(db, out);
+    assert.strictEqual(result.stations, 4);
+    assert.strictEqual(result.shifts, 3);
+    assert.match(fs.readFileSync(path.join(out, 'Stations.csv'), 'utf8'), /RA,Commissary,2,,"COM-A:Commi, Landing",1/);
+    assert.match(fs.readFileSync(path.join(out, 'Shifts.csv'), 'utf8'), /RA,Grill,Closer 2PM-Close,closer,1,2/);
+    const logs = logCount(db);
+    const again = importSettings(db, out);
+    assert.deepStrictEqual([again.stationsAdded, again.stationSheetsLinked, again.shiftsAdded], [0, 0, 0]);
+    assert.deepStrictEqual([again.staffPageDiffs, again.rosterDuplicates, again.rosterUnresolved], [[], [], []]);
+    assert.strictEqual(logCount(db), logs);
   });
 
   // --- seed guard (real seed.js on a scratch file) ---

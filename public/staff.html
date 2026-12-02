@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Staff - Inventory Audit App</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/favicon-32.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="theme-color" content="#222121">
+  <style>
+    .site-pick { display: flex; align-items: center; gap: 0.5rem; margin: 0 0 1rem; }
+    .site-pick select { font-size: 1rem; padding: 0.5rem; min-height: 44px; }
+    .station { padding: 0.75rem 1rem; margin: 0 0 0.75rem; border: 1px solid var(--line2); border-radius: 10px; background: var(--card); }
+    .station.inactive, .shift.inactive { color: var(--ink3); }
+    .station-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
+    .station-name { font-weight: 600; font-size: 1.1rem; }
+    .tag { font-size: 0.85rem; color: var(--ink2); border: 1px solid var(--line2); border-radius: 20px; padding: 0.05rem 0.55rem; }
+    .tag.kitchen { color: var(--accent-ink); background: var(--accent-tint); border-color: var(--accent-tint); }
+    .label { font-size: 0.85rem; color: var(--ink2); margin: 0.6rem 0 0.2rem; }
+    .chips { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; }
+    .chip { display: inline-flex; align-items: center; gap: 0.3rem; border: 1px solid var(--line2); border-radius: 20px; padding: 0.15rem 0.2rem 0.15rem 0.65rem; }
+    .chip button { min-height: 36px; padding: 0.2rem 0.6rem; font-size: 0.9rem; }
+    .shifts { list-style: none; margin: 0; padding: 0; }
+    .shift { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.4rem; padding: 0.35rem 0; border-top: 1px solid var(--line); }
+    .shift-text { flex: 1 1 12rem; }
+    .actions { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+    .actions button, .form button, .chips > button { min-height: 44px; padding: 0.4rem 0.8rem; font-size: 0.95rem; }
+    .form { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin-top: 0.5rem; }
+    .form input, .form select { font: inherit; padding: 0.45rem 0.5rem; min-height: 44px; max-width: 100%; }
+    .form input.name { flex: 1 1 11rem; min-width: 0; }
+    .form input.min { width: 4.5rem; }
+    button.main { background: var(--accent); color: var(--card); border-color: var(--accent); }
+    .refusal { color: var(--danger); background: var(--danger-tint); border-radius: 6px; padding: 0.2rem 0.5rem; margin: 0.4rem 0 0; }
+    .empty { color: var(--ink2); }
+    #add-station { margin: 0 0 1rem; }
+    #status { min-height: 1.4em; }
+  </style>
+</head>
+<body class="page-wide">
+  <nav></nav>
+  <script src="shell.js"></script>
+  <!-- Step roster-stations (ADR-096, ADR-107, ADR-132): the paper roster's
+       rows per restaurant, each station's shift rows and the sheets it
+       opens. Anyone may look; buttons only with manage_staff at the site;
+       the server checks every change. -->
+  <h1>Staff</h1>
+  <label class="site-pick">Restaurant <select id="site"></select></label>
+  <p id="status" class="status-message" role="status"></p>
+
+  <h2>Stations</h2>
+  <div id="add-station"></div>
+  <div id="stations"></div>
+
+  <script>
+    const KINDS = [['NONE', 'No kind'], ['OPENER', 'Opener'], ['MID', 'Mid'], ['CLOSER', 'Closer']];
+    const kindText = (k) => (KINDS.find((x) => x[0] === k) || KINDS[0])[1];
+
+    const siteSelect = document.getElementById('site');
+    const statusEl = document.getElementById('status');
+    const addEl = document.getElementById('add-station');
+    const listEl = document.getElementById('stations');
+    let restaurants = [];
+    let data = null;
+    let editing = null;   // 'station:<id>' | 'row:<id>' being renamed / edited
+    let refusal = null;   // { key, text }: the server's refusal, shown where it happened
+
+    // A tiny element builder: el('p', { className: 'x' }, 'text', child).
+    function el(tag, props, ...children) {
+      const node = document.createElement(tag);
+      Object.assign(node, props || {});
+      for (const child of children) {
+        if (child === null || child === undefined || child === false) continue;
+        node.append(child);
+      }
+      return node;
+    }
+    function button(text, onClick, main) {
+      const b = el('button', { type: 'button', textContent: text, className: main ? 'main' : '' });
+      b.addEventListener('click', onClick);
+      return b;
+    }
+    function say(text, kind) {
+      statusEl.textContent = text;
+      statusEl.className = 'status-message' + (kind ? ' ' + kind : '');
+    }
+    function refusalFor(key) {
+      return refusal && refusal.key === key ? el('p', { className: 'refusal', textContent: refusal.text }) : null;
+    }
+    const siteCode = () => {
+      const r = restaurants.find((x) => String(x.id) === siteSelect.value);
+      return r ? r.code : '';
+    };
+
+    // Every change: send it, then reload (stale-proof). One at a time, in
+    // the order clicked. A refusal shows the server's message beside `key`.
+    let queue = Promise.resolve();
+    function act(method, url, body, done, key) {
+      queue = queue.then(() => send(method, url, body, done, key));
+      return queue;
+    }
+    async function send(method, url, body, done, key) {
+      refusal = null;
+      try {
+        const res = await fetch(url, {
+          method,
+          headers: { 'Content-Type': 'application/json' },
+          body: body === undefined ? undefined : JSON.stringify(body),
+        });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          refusal = { key, text: json.error || `Could not save (${res.status}).` };
+          say('');
+        } else {
+          editing = null;
+          say(done, 'success');
+        }
+      } catch (err) {
+        refusal = { key, text: 'Could not reach the server.' };
+        say('');
+      }
+      await load();
+    }
+
+    async function load() {
+      const site = siteCode();
+      if (!site) return;
+      let res;
+      try {
+        res = await fetch(`/api/stations?site=${encodeURIComponent(site)}`);
+      } catch (err) {
+        say(await AppShell.loadFailedText(err), 'error');
+        return;
+      }
+      if (!res.ok) {
+        say(await AppShell.loadFailedText(res), 'error');
+        return;
+      }
+      data = await res.json();
+      render();
+    }
+
+    function nameForm(key, value, saveText, onSave, onCancel) {
+      const input = el('input', { type: 'text', className: 'name', value: value || '' });
+      input.setAttribute('aria-label', 'Name');
+      const form = el('div', { className: 'form' }, input,
+        button(saveText, () => onSave(input.value), true),
+        onCancel ? button('Cancel', onCancel) : null);
+      return { form, input };
+    }
+
+    function minBox(value) {
+      const input = el('input', { type: 'text', className: 'min', value: value === undefined ? '' : String(value) });
+      input.setAttribute('inputmode', 'numeric');
+      input.setAttribute('aria-label', 'Minimum');
+      return input;
+    }
+
+    function kindSelect(value) {
+      const select = el('select');
+      select.setAttribute('aria-label', 'Kind');
+      for (const [k, text] of KINDS) select.append(el('option', { value: k, textContent: text }));
+      select.value = value || 'NONE';
+      return select;
+    }
+
+    function renderAddStation(manage) {
+      addEl.innerHTML = '';
+      if (!manage) return;
+      const { form, input } = nameForm('add', '', 'Add a station', (name) =>
+        act('POST', '/api/stations', { site_code: siteCode(), name }, `Added ${name.trim()}.`, 'add'));
+      input.placeholder = 'New station';
+      addEl.append(form, refusalFor('add'));
+    }
+
+    function renderShift(station, shift, manage, isFirst, isLast) {
+      const key = `row:${shift.id}`;
+      const url = `/api/stations/${station.id}/shifts/${shift.id}`;
+      const li = el('li', { className: 'shift' + (shift.active ? '' : ' inactive') });
+      if (manage && editing === key) {
+        const name = el('input', { type: 'text', className: 'name', value: shift.name });
+        name.setAttribute('aria-label', 'Row name');
+        const kind = kindSelect(shift.kind);
+        const min = minBox(shift.min_people);
+        li.append(el('div', { className: 'form' }, name, kind, min,
+          button('Save', () => act('PUT', url, { name: name.value, kind: kind.value, min_people: min.value }, 'Saved.', key), true),
+          button('Cancel', () => { editing = null; refusal = null; render(); })));
+      } else {
+        li.append(el('span', { className: 'shift-text' },
+          shift.name, shift.kind !== 'NONE' ? ` · ${kindText(shift.kind)}` : '', ` · min ${shift.min_people}`,
+          shift.active ? '' : ' · off'));
+        if (manage) {
+          li.append(el('div', { className: 'actions' },
+            button('Edit', () => { editing = key; refusal = null; render(); }),
+            isFirst ? null : button('Up', () => act('PUT', url, { move: 'up' }, 'Moved.', key)),
+            isLast ? null : button('Down', () => act('PUT', url, { move: 'down' }, 'Moved.', key)),
+            button(shift.active ? 'Turn off' : 'Turn on', () => act('PUT', url, { active: !shift.active }, shift.active ? 'Turned off.' : 'Turned on.', key))));
+        }
+      }
+      return el('div', {}, li, refusalFor(key));
+    }
+
+    function renderStation(station, manage, isFirst, isLast) {
+      const key = `station:${station.id}`;
+      const url = `/api/stations/${station.id}`;
+      const card = el('section', { className: 'station' + (station.active ? '' : ' inactive') });
+
+      // Name line, or the rename box.
+      if (manage && editing === key) {
+        card.append(nameForm(key, station.name, 'Save', (name) => act('PUT', url, { name }, 'Renamed.', key),
+          () => { editing = null; refusal = null; render(); }).form);
+      } else {
+        card.append(el('div', { className: 'station-head' },
+          el('span', { className: 'station-name', textContent: station.name }),
+          station.kitchen ? el('span', { className: 'tag kitchen', textContent: 'Kitchen' }) : null,
+          station.active ? null : el('span', { className: 'tag', textContent: 'Off' })));
+      }
+      card.append(refusalFor(key));
+
+      // The sheets it opens.
+      card.append(el('div', { className: 'label', textContent: 'Opens' }));
+      const chips = el('div', { className: 'chips' });
+      if (station.sheets.length === 0) chips.append(el('span', { className: 'empty', textContent: 'No sheets' }));
+      for (const sheet of station.sheets) {
+        const text = sheet.site_code === siteCode() ? sheet.category : `${sheet.site_code}: ${sheet.category}`;
+        chips.append(el('span', { className: 'chip' }, text,
+          manage ? button('Unlink', () => act('DELETE', `${url}/sheets/${sheet.id}`, undefined, `Unlinked ${text}.`, `sheets:${station.id}`)) : null));
+      }
+      card.append(chips);
+      if (manage) {
+        const linked = new Set(station.sheets.map((s) => s.id));
+        const choices = (data.sheet_choices || []).filter((s) => !linked.has(s.id));
+        if (choices.length > 0) {
+          const pick = el('select');
+          pick.setAttribute('aria-label', 'Sheet to link');
+          for (const s of choices) {
+            pick.append(el('option', { value: String(s.id), textContent: s.site_code === siteCode() ? s.category : `${s.site_code}: ${s.category}` }));
+          }
+          card.append(el('div', { className: 'form' }, pick,
+            button('Link', () => act('POST', `${url}/sheets`, { sheet_definition_id: Number(pick.value) }, 'Linked.', `sheets:${station.id}`))));
+        }
+      }
+      card.append(refusalFor(`sheets:${station.id}`));
+
+      // Its rows, or its minimum when it has none.
+      const active = station.shifts.filter((r) => r.active);
+      card.append(el('div', { className: 'label', textContent: 'Rows' }));
+      if (station.shifts.length === 0) card.append(el('div', { className: 'empty', textContent: 'No rows' }));
+      const list = el('ul', { className: 'shifts' });
+      station.shifts.forEach((shift, i) => list.append(renderShift(station, shift, manage, i === 0, i === station.shifts.length - 1)));
+      card.append(list);
+      if (active.length === 0) {
+        if (manage) {
+          const min = minBox(station.min_people);
+          card.append(el('div', { className: 'form' }, el('span', { textContent: 'Minimum' }), min,
+            button('Save', () => act('PUT', url, { min_people: min.value }, 'Saved.', `min:${station.id}`))));
+        } else {
+          card.append(el('div', { textContent: `Minimum ${station.min_people}` }));
+        }
+        card.append(refusalFor(`min:${station.id}`));
+      }
+      if (manage) {
+        const name = el('input', { type: 'text', className: 'name', placeholder: 'New row, e.g. Opener 9AM-8PM' });
+        name.setAttribute('aria-label', 'New row name');
+        const kind = kindSelect('NONE');
+        const min = minBox('1');
+        card.append(el('div', { className: 'form' }, name, kind, min,
+          button('Add a row', () => act('POST', `${url}/shifts`, { name: name.value, kind: kind.value, min_people: min.value }, 'Row added.', `add-row:${station.id}`), true)));
+        card.append(refusalFor(`add-row:${station.id}`));
+
+        card.append(el('div', { className: 'actions', style: 'margin-top: 0.6rem' },
+          button('Rename', () => { editing = key; refusal = null; render(); }),
+          isFirst ? null : button('Up', () => act('PUT', url, { move: 'up' }, 'Moved.', key)),
+          isLast ? null : button('Down', () => act('PUT', url, { move: 'down' }, 'Moved.', key)),
+          button(station.kitchen ? 'Kitchen off' : 'Kitchen on', () => act('PUT', url, { kitchen: !station.kitchen }, 'Saved.', key)),
+          button(station.active ? 'Turn off' : 'Turn on', () => act('PUT', url, { active: !station.active }, station.active ? 'Turned off.' : 'Turned on.', key))));
+      }
+      return card;
+    }
+
+    function render() {
+      const manage = data.can_manage === true;
+      renderAddStation(manage);
+      listEl.innerHTML = '';
+      if (data.stations.length === 0) {
+        listEl.append(el('p', { className: 'empty', textContent: 'No stations yet - import the workbook or add one' }));
+        return;
+      }
+      data.stations.forEach((s, i) => listEl.append(renderStation(s, manage, i === 0, i === data.stations.length - 1)));
+    }
+
+    (async () => {
+      const rows = await AppShell.setupRestaurants(siteSelect);
+      if (!rows) return;
+      restaurants = rows;
+      siteSelect.addEventListener('change', () => { editing = null; refusal = null; say(''); load(); });
+      load();
+    })();
+  </script>
+</body>
+</html>
