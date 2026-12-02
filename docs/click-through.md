@@ -6,14 +6,23 @@ policy).
 Since 2026-11-02 (ADR-039) it has two halves: Claude checks the logic, a person checks the looks.
 Since 2026-11-23 (ADR-118) the click-checker subagent (`.claude/agents/click-checker.md`, Sonnet)
 walks the "Claude checks" half and returns one PASS or FAIL line per check; the build acts on them.
+Since 2026-12-03 (ADR-135) Claude checks the looks too, and a person's phone look comes once,
+before a beta tag that goes to a staff test.
 
 1. **Claude checks (logic).** Claude in Chrome opens the PR's preview (the link in the "Preview of
    PR #n is up" comment; label the PR `preview` to get one) at 390px wide (a same-origin iframe
    works well) and at desktop width. It logs in as the test accounts the step names and walks the
    step's "Claude checks" list (or its whole "Click-through" line when the spec has one list),
    plus its Edge states.
-2. **You check (looks).** Naoki or a tester opens the same build on a real phone, on the
-   restaurant or home Wi-Fi: colors, spacing, readability.
+2. **Looks pass (ADR-135).** The click-checker takes one screenshot per page the step touches, at
+   390px and at desktop width, and judges it against ADR-115 (few words, work order, the four
+   colours, room) and these lines: no sideways scroll; nothing cut off or overlapping; buttons big
+   enough for a thumb (about 44px); number boxes take the keypad the spec names; no console errors.
+   One `LOOKS PASS` or `LOOKS FAIL` line per page.
+   **The rehearsal (a person).** Before a beta tag that goes to a staff test, Naoki or a tester walks
+   the staff's real day on a real phone, on the restaurant or home Wi-Fi, on the pages the test
+   uses: thumb reach, the phone's own keypad, scrolling, speed, reading in kitchen light, Add to
+   Home screen, the words, and whether the flow fits the real work.
 3. **Record it.** Put the commit hash that was checked, the date, and what was checked in the PR
    (a comment or the description). A later commit on the branch needs a new check.
 
@@ -24,8 +33,9 @@ network response, not only on screen.
 
 A public step's spec splits its click-through into **Claude checks:** (what saves, what shows,
 what is hidden, what is refused, what survives a refresh, and which test account to log in as)
-and **You check:** (looks). A step that adds a role, a switch or an access rule also adds the
-test account that shows it.
+and **You check:** (looks; since ADR-135 the click-checker's looks pass covers them, and the list
+feeds the rehearsal before the staff test). A step that adds a role, a switch or an access rule
+also adds the test account that shows it.
 
 ## The prompt for Claude in Chrome
 
@@ -66,8 +76,10 @@ to the click-checker with the accounts; Test Admin logs in with it. The shell's 
 
 ## Beta smoke list
 
-Before tagging a new `beta-N`, Claude in Chrome runs this on the commit to be tagged, on a
-throwaway database with the test accounts. Skip a line whose step is not merged yet.
+Before tagging a new `beta-N`, a Claude Code session (Sonnet, Medium) runs this in Claude in
+Chrome - never an architect chat (ADR-135); once step ui-checks is built, `npm run ui` runs it -
+on the commit to be tagged, on a throwaway database with the test accounts. Skip a line whose step
+is not merged yet.
 
 On a freshly reseeded database, open the month first (as Test Admin) before line 1. For line 5,
 start the server with the three Loyverse tokens set empty (`LOYVERSE_SILINGAN_TOKEN=`,

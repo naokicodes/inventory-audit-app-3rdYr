@@ -81,7 +81,7 @@ flight. (ADR-001 explains the split.)
 | ADR-036 | The business day turns at 8am everywhere | Accepted 2026-11-01 |
 | ADR-037 | Roster placements, copying, picks and access | Accepted 2026-11-01; superseded in part by ADR-096 (copy last week, one placement a day) and ADR-107 (kitchen edits) |
 | ADR-038 | Blind counting follows the site's roles; Likod counts blind | Accepted 2026-11-01 |
-| ADR-039 | Testing: Claude checks the logic, people check the looks; fake test accounts | Accepted 2026-11-02 |
+| ADR-039 | Testing: Claude checks the logic, people check the looks; fake test accounts | Accepted 2026-11-02; superseded in part by ADR-135 (the looks) |
 | ADR-040 | Logged-out visitors keep working until write-permission | Accepted 2026-11-02 |
 | ADR-041 | Site scoping: one owner site per request | Accepted 2026-11-02; superseded in part by ADR-091 (the site picker list) |
 | ADR-042 | Settings changes need an admin | Accepted 2026-11-02; superseded in part by ADR-099 (the admin check stays on the base role) |
@@ -177,6 +177,7 @@ flight. (ADR-001 explains the split.)
 | ADR-132 | The supervisor's staff test: what it needs, and where Staff and Roster sit | Accepted 2026-11-30 |
 | ADR-133 | The Staff page and the roster: who sees, who sets what, and roster-week in two | Accepted 2026-12-02 |
 | ADR-134 | A throwaway admin word for click-checks | Accepted 2026-12-02 |
+| ADR-135 | Claude checks the looks; a person's phone only before a staff test | Accepted 2026-12-03 |
 
 **Reversal pairs (A14a, recorded 2026-11-12).** ADR-048 to ADR-059 record swings decided before
 these records existed, in pairs: each older record is marked superseded by the one after it, and

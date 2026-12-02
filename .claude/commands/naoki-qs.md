@@ -161,24 +161,25 @@ Then comment on the PR, before section 7:
 One short clause per finding, "none" where a group is empty. cubic is never a gate: an unsorted or
 unfixed finding never blocks a merge by itself.
 
-## 6. Phone check (only if the PR touches `public/`)
+## 6. Looks check (only if the PR touches `public/`)
 
-A green suite has let real screen bugs through before, so a person looks before
-anything in `public/` merges. **Skip this section** if the PR already has a
-`Click-through:` comment naming its current head commit (`gh pr view <n>
---comments`); that check still counts.
-1. On the PR's branch, reseed and start the server against the Beta database
-   (`DB_PATH=server/db/beta.db`; `npm run reseed`, then `npm run dev` in the
-   background).
-2. Give the person running this the address: `http://localhost:3000` for the PC,
-   and `http://<this PC's IPv4 from ipconfig>:3000` for a phone on the same Wi-Fi.
-3. Turn the step spec's "Click-through" line into 3 to 6 short numbered things
-   to try, in everyday words, plus "anything that looks broken or hard to read".
-4. Ask them to reply **ok**, or to say what's wrong. Wait.
-5. On **ok**: comment on the PR
-   `Click-through: <short head commit hash> — <their name>, <phone or PC> — "<their words>"`,
-   then stop the server. On a problem: that is a fix round (section 5 limits
-   apply). Fix, push, re-run section 5, then do this check again.
+A green suite has let real screen bugs through before, so the looks are checked
+before anything in `public/` merges - by Claude, not by a person (ADR-135; a
+person's phone look comes once, at the rehearsal before a staff-test tag).
+**Skip this section** if the PR already has a `Click-through:` comment naming its
+current head commit (`gh pr view <n> --comments`); that check still counts.
+1. On the PR's branch, start the server on a throwaway database with a throwaway
+   ADMIN_PASSWORD set in that shell (`docs/click-through.md`, ADR-134), in the
+   background.
+2. Run the Agent tool with `subagent_type` `click-checker` for its looks pass: the
+   PR number, the address, the pages the step touches, the test accounts (with
+   that word for Test Admin), and "looks pass only".
+3. All `LOOKS PASS`: comment on the PR
+   `Click-through: <short head commit hash> — Claude (click-checker), 390px and desktop — looks pass, <n> pages`,
+   then stop the server. A `LOOKS FAIL` is a fix round (section 5 limits apply):
+   fix, push, re-run section 5, then this check again. `Not checked` lines (Claude
+   in Chrome not connected): do not merge; stop and tell Naoki in plain words.
+4. Naoki clicks nothing here: section 8 tells him what was checked, in plain words.
 
 ## 7. Merge and close
 

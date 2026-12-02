@@ -132,9 +132,23 @@ the runner reads the last count line in each file.
 **Decision records - from 2026-10-20 (ADR-001).** New and harvested decisions live in
 `docs/decisions/` (one file each, with the why); retired handoffs live in
 `docs/archive/handoffs/` (history, not current). Recorded so far: ADR-001
-to ADR-134; the index, and a map from handoff item numbers to records, is in
+to ADR-135; the index, and a map from handoff item numbers to records, is in
 `docs/decisions/README.md`. If an entry here and an ADR
 disagree, that is a bug: ask Naoki and fix both the same day.
+
+### 2026-12-03 Cowork (testing: Claude checks the looks) - decided (recorded: ADR-135)
+
+- **Claude checks the looks (ADR-135):** no person's phone look before a `public/` PR merges; the
+  click-checker adds a looks pass (a screenshot per touched page at 390px and desktop, judged
+  against ADR-115 and the layout lines). `/naoki-qs` section 6 is now the looks check;
+  click-through.md, the click-checker and continue.md's Verify line say so. ADR-039 is superseded
+  in part (its looks half).
+- **A person's look comes once:** Naoki's rehearsal on his own phone before a beta tag that goes to
+  a staff test (beta-5 first), then the staff test (ADR-132).
+- **The smoke list** runs in a Claude Code session (Sonnet, Medium), never in an architect chat.
+- **Planned, not specced: ui-checks** - Playwright tests in the repo (the smoke list, layout lines
+  on every menu page in Chromium and WebKit, screenshots); specced and built after roster-fill,
+  before beta-5; then `npm run ui` runs the smoke list with no Claude usage.
 
 ### 2026-12-02 architect (A0: #111 and #113 merged; roster-staff, roster-week and cost-guard-ii checked against the code) - decided (recorded: ADR-133, ADR-134)
 

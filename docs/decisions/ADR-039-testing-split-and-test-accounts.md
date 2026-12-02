@@ -1,6 +1,6 @@
 # ADR-039 Testing: Claude checks the logic, people check the looks; fake test accounts
 
-- Status: Accepted 2026-11-02
+- Status: Accepted 2026-11-02; superseded in part by ADR-135 (the looks)
 - Decided by: Naoki
 - Supersedes: none (sharpens `docs/click-through.md`)
 

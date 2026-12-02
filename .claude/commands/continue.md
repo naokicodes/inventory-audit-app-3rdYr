@@ -30,8 +30,9 @@ from the plan `/start` already stated — the full detail for each phase lives i
   set in that shell (`docs/click-through.md`, ADR-134), then run the Agent tool
   with `subagent_type` `click-checker`, giving it the PR number, the address, the
   step's "Claude checks" list, its Edge states and the test accounts to log in as,
-  with that word for Test Admin (ADR-118); fix
-  every FAIL before the PR is ready, then run it again. If `click-checker` is not
+  with that word for Test Admin, and the pages the step touches for its looks pass
+  (ADR-118, ADR-135); fix every FAIL and LOOKS FAIL before the PR is ready, then
+  run it again. If `click-checker` is not
   offered: `general-purpose` with model `sonnet`, told to follow main's
   `.claude/agents/click-checker.md`, and say in the report that the fallback ran.
   If it fails to start or Claude in Chrome is not connected, say so in the report

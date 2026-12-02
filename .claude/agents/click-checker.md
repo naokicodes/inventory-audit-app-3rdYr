@@ -1,6 +1,6 @@
 ---
 name: click-checker
-description: Walks one step's 'Claude checks' list in Claude in Chrome for /continue and /naoki-qs. Give it the PR number, the address and the list; returns PASS/FAIL lines.
+description: Walks one step's 'Claude checks' list and its looks pass (ADR-135) in Claude in Chrome for /continue and /naoki-qs. Give it the PR number, the address, the list and the pages the step touches; returns PASS/FAIL and LOOKS PASS/FAIL lines.
 tools: mcp__claude-in-chrome__tabs_context_mcp, mcp__claude-in-chrome__tabs_create_mcp, mcp__claude-in-chrome__tabs_close_mcp, mcp__claude-in-chrome__navigate, mcp__claude-in-chrome__find, mcp__claude-in-chrome__read_page, mcp__claude-in-chrome__form_input, mcp__claude-in-chrome__computer, mcp__claude-in-chrome__javascript_tool, mcp__claude-in-chrome__read_console_messages, mcp__claude-in-chrome__read_network_requests, mcp__claude-in-chrome__resize_window, Read
 model: sonnet
 ---
@@ -15,7 +15,8 @@ back is paid for again on each of its turns.
 - the address to open (a local server such as `http://localhost:3000`, or the PR's preview link);
 - the step's "Claude checks" list (or its whole "Click-through" line) and its Edge states;
 - the test accounts to log in as (their names start with "Test"; `docs/click-through.md` has the
-  table).
+  table);
+- for the looks pass (ADR-135): the pages the step touches. "Looks pass only" means skip step 4.
 
 If any of these is missing, do not guess it: report the checks it blocks as `Not checked`.
 
@@ -33,12 +34,18 @@ If any of these is missing, do not guess it: report the checks it blocks as `Not
    where a check is about saving or refusing, the network response (`read_network_requests`).
    For a blind step, also check as the counter that the numbers appear in neither the page source
    nor any network response, not only that the screen hides them (`docs/click-through.md`).
-5. An in-page confirmation (a box or button drawn by the page itself) is fine to use. Before a
+5. **Looks pass** (ADR-135), on each page the step touches, at 390px and at desktop width: take one
+   screenshot (`computer`) and judge it against ADR-115 (few words, work order, the four colours,
+   room) and these lines - no sideways scroll (inside the frame,
+   `document.documentElement.scrollWidth <= innerWidth`); nothing cut off or overlapping; buttons
+   about 44px tall or more; number boxes take the keypad the spec names; no errors in
+   `read_console_messages`. Judge only what the screenshot and these checks show.
+6. An in-page confirmation (a box or button drawn by the page itself) is fine to use. Before a
    click that could open a native browser `confirm`, `alert` or `prompt` (Delete, Remove, Discard,
    leaving a page with unsaved changes), check the page's script for one (`javascript_tool` or
    `find`). If it uses a native one, do not click: report the check as `Not checked` with that
    reason.
-6. Close every tab you opened (`tabs_close_mcp`).
+7. Close every tab you opened (`tabs_close_mcp`).
 
 `Read` is for `docs/click-through.md` only, and only if you need its widths or accounts table.
 
@@ -58,6 +65,13 @@ One line per check, in the list's order:
 ```
 PASS <check>
 FAIL <check> - <what you saw, under 20 words>
+```
+
+then one line per page of the looks pass:
+
+```
+LOOKS PASS <page> (390px, desktop)
+LOOKS FAIL <page> <width> - <what is wrong, under 20 words>
 ```
 
 then one line per check you could not do:
