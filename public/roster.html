@@ -67,6 +67,43 @@
     .jobs button { min-height: 44px; padding: 0.3rem 0.8rem; background: var(--paper); border: 1px solid var(--line2); }
     .jobs button[aria-pressed="true"] { background: var(--ink); color: var(--card); border-color: var(--ink); }
     .pick-list { list-style: none; margin: 0.5rem 0 0; padding: 0; }
+
+    /* Step roster-views (ADR-129, ADR-130): the views bar, the paper grid, People, Print. */
+    .views { margin: 0 0 0.8rem; }
+    .print-bar { display: none; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 0 0 0.8rem; }
+    .print-bar label { display: flex; align-items: center; gap: 0.4rem; }
+    .print-bar select { font: inherit; font-size: 1rem; min-height: 48px; padding: 0.3rem 0.5rem; }
+    .print-bar button { min-height: 48px; padding: 0.4rem 1.1rem; font-size: 1rem; }
+    .grid { border-collapse: collapse; width: 100%; font-size: 0.85rem; line-height: 1.25; }
+    .grid.week { min-width: 54rem; }
+    .grid.three { min-width: 30rem; }
+    .grid th, .grid td { border: 1px solid var(--line2); padding: 0.25rem 0.4rem; text-align: left; vertical-align: top; }
+    .grid thead th { background: var(--paper); text-align: center; }
+    .grid thead th.today { background: var(--ink); color: var(--card); }
+    .grid .corner { width: 8rem; }
+    .grid tr.note-row td { background: var(--warn-tint); color: var(--warn-ink); font-weight: 600; text-align: center; }
+    .grid tr.station-head th { background: var(--paper); font-size: 0.95rem; }
+    .grid th.label { font-weight: 400; background: var(--card); white-space: nowrap; }
+    .grid th.label.station { font-weight: 600; }
+    .grid th.label.greyed, .grid .greyed { color: var(--ink3); }
+    .grid .pcell { margin: 0 0 0.15rem; }
+    .grid .pcell b { font-weight: 600; }
+    .grid .brk { color: var(--ink2); }
+    .grid .away, .grid .notset, .grid .none { color: var(--ink3); }
+    .grid tr.dayoff-row th, .grid tr.dayoff-row td { background: var(--paper); }
+    .grid-head { margin: 0 0 0.4rem; color: var(--ink2); }
+    .print-only { display: none; }
+    .people-bar { margin: 0 0 0.8rem; }
+    @media print {
+      nav, .site-pick, .week-bar, .days, .views, .print-bar, #status, #sheet-holder, h1, .grid-head { display: none !important; }
+      body { background: #fff; padding: 0; margin: 0; }
+      * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      .table-scroll { overflow: visible !important; max-width: none; }
+      .grid.week { min-width: 0; width: 100%; font-size: 8pt; }
+      .print-only { display: block; }
+      .print-title { font-size: 11pt; font-weight: 600; margin: 0 0 4pt; }
+      .print-footer { font-size: 8pt; margin: 4pt 0 0; color: #333; }
+    }
     @media (min-width: 768px) {
       .sheet { left: 50%; right: auto; bottom: auto; top: 8vh; width: 32rem; transform: translateX(-50%); border: 1px solid var(--line2); border-radius: 14px; max-height: 84vh; }
     }
@@ -79,19 +116,37 @@
        view - the week bar and day tabs, "Needs you" (the short rows), the
        stations with their rows and people, the day offs. Tap a person to
        change their day. Buttons only where the server allows; it checks every
-       change. The 3 days and Week views, People and Print come with
-       roster-views. -->
+       change. Step roster-views (ADR-129, ADR-130, ADR-133) adds the views bar:
+       3 days and Week (read only grids), People, and Print on Week. -->
   <h1>Roster</h1>
   <label class="site-pick">Restaurant <select id="site"></select></label>
+  <div class="modes views" id="views" role="group" aria-label="View">
+    <button type="button" data-view="day">Day</button>
+    <button type="button" data-view="3days">3 days</button>
+    <button type="button" data-view="week">Week</button>
+    <button type="button" data-view="people">People</button>
+  </div>
   <div class="week-bar">
     <button type="button" id="prev-week" aria-label="Last week">&lsaquo;</button>
     <span class="week-label" id="week-label"></span>
     <button type="button" id="next-week" aria-label="Next week">&rsaquo;</button>
   </div>
   <div class="days" id="days" role="tablist" aria-label="Day"></div>
+  <div class="print-bar" id="print-bar">
+    <label>Paper
+      <select id="paper">
+        <option value="A4">A4</option>
+        <option value="Short">Short (8.5 x 11 in)</option>
+        <option value="Long">Long (8.5 x 13 in)</option>
+      </select>
+    </label>
+    <button type="button" id="print-btn">Print</button>
+  </div>
   <p id="status" class="status-message" role="status"></p>
   <div id="day"></div>
+  <p class="print-only print-footer" id="print-footer"></p>
   <div id="sheet-holder"></div>
+  <style id="page-style"></style>
 
   <script>
     const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -107,6 +162,22 @@
     let weekDate = null;  // any date in the week shown (null = today's)
     let day = null;       // the date shown
     let sheet = null;     // what the open sheet shows (see openSheet)
+    // Step roster-views: 'day' | '3days' | 'week' | 'people'. The last view
+    // is remembered on the device (storage can be unavailable).
+    const VIEW_KEY = 'roster.view';
+    const PAPER_KEY = 'roster.paper';
+    function remembered(key, allowed, fallback) {
+      try {
+        const v = localStorage.getItem(key);
+        if (allowed.includes(v)) return v;
+      } catch (e) { /* not remembered */ }
+      return fallback;
+    }
+    function remember(key, value) {
+      try { localStorage.setItem(key, value); } catch (e) { /* not remembered */ }
+    }
+    let view = remembered(VIEW_KEY, ['day', '3days', 'week', 'people'], 'day');
+    let peopleStation = 'all';  // the People tab: 'all' or a station id
 
     function el(tag, props, ...children) {
       const node = document.createElement(tag);
@@ -232,9 +303,13 @@
       return null;
     }
 
-    // --- the Day view ---
+    // --- the views ---
     function render() {
+      if (!data) return;
       document.getElementById('week-label').textContent = weekLabel(data.dates);
+      document.querySelectorAll('#views button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.view === view)));
+      document.getElementById('print-bar').style.display = view === 'week' ? 'flex' : 'none';
+      daysEl.style.display = view === 'week' ? 'none' : '';
       daysEl.textContent = '';
       for (const d of data.dates) {
         const tab = el('button', { type: 'button' }, el('span', { className: 'dname', textContent: DAY_NAMES[weekdayIndex(d)] }), el('span', { className: 'dnum', textContent: String(dayNum(d)) }));
@@ -244,8 +319,217 @@
         daysEl.append(tab);
       }
       dayEl.textContent = '';
-      dayEl.append(...[setUpNextWeek(), dayNote(), needsYou(), ...stationCards(), dayOffs(), addPerson()].filter(Boolean));
+      if (view === 'day') {
+        dayEl.append(...[setUpNextWeek(), dayNote(), needsYou(), ...stationCards(), dayOffs(), addPerson()].filter(Boolean));
+      } else if (view === '3days') {
+        // Three day columns from the chosen day; Saturday and Sunday show the
+        // last three days of this week (the week is what is loaded).
+        const start = Math.min(data.dates.indexOf(day), 4);
+        dayEl.append(gridView(data.dates.slice(start, start + 3), 'three'));
+      } else if (view === 'week') {
+        dayEl.append(gridView(data.dates, 'week'));
+      } else {
+        dayEl.append(...peopleView());
+      }
       renderSheet();
+    }
+
+    // The views bar: choosing a view reloads the week (stale-proof).
+    function setView(next) {
+      view = next;
+      remember(VIEW_KEY, next);
+      say('');
+      load();
+    }
+
+    // --- the paper grid (3 days, Week) ---
+    // "1-2PM" -> "1-2": the paper writes break times short.
+    const shortBreak = (t) => String(t || '').replace(/(\d)\s*(?:am|pm|nn)\b/gi, '$1').trim();
+    const onDutyHere = (e) => e.status === 'ON_DUTY' && e.site_code === data.site_code;
+
+    function gridView(dates, kind) {
+      const out = el('div', {});
+      const site = restaurants.find((x) => x.code === data.site_code);
+      out.append(el('p', { className: 'print-only print-title', textContent: `Roster - ${site ? site.name : data.site_code} - ${weekLabel(data.dates)}` }));
+      if (kind === 'three') out.append(el('p', { className: 'grid-head', textContent: `${longDay(dates[0])} to ${longDay(dates[dates.length - 1])}` }));
+      const table = el('table', { className: 'grid ' + kind });
+      const cols = dates.length + 1;
+      const head = el('thead', {});
+      if (dates.some((d) => data.day_notes[d])) {
+        head.append(el('tr', { className: 'note-row' }, el('td', { className: 'corner', textContent: 'Note' }), ...dates.map((d) => el('td', { textContent: data.day_notes[d] || '' }))));
+      }
+      head.append(el('tr', {}, el('th', { className: 'corner', textContent: '' }), ...dates.map((d) => {
+        const th = el('th', { textContent: `${DAY_NAMES[weekdayIndex(d)]} ${dayNum(d)}` });
+        if (d === data.business_date) th.className = 'today';
+        return th;
+      })));
+      table.append(head);
+      const nobody = new Set(dates.filter((d) => !data.entries.some((e) => e.business_date === d && onDutyHere(e))));
+      const body = el('tbody', {});
+      for (const s of data.stations) gridStation(body, s, dates, cols, nobody);
+      table.append(body);
+      // The Day off block under the grid.
+      const foot = el('tfoot', {});
+      foot.append(el('tr', { className: 'dayoff-row' }, el('th', { className: 'label station', textContent: 'Day off' }), ...dates.map((d) => {
+        const names = homePeople().filter((p) => (firstJob(p.id, d) || {}).status === 'REST_DAY').map((p) => p.name);
+        return el('td', names.length ? { textContent: names.join(', ') } : { className: 'none', textContent: '-' });
+      })));
+      table.append(foot);
+      out.append(el('div', { className: 'table-scroll', id: 'print-area' }, table));
+      return out;
+    }
+
+    function gridStation(body, s, dates, cols, nobody) {
+      const here = data.entries.filter((e) => onDutyHere(e) && e.station_id === s.id);
+      const rowIds = new Set(s.rows.map((r) => r.id));
+      const lines = s.rows.map((r) => ({ label: r.name, match: (e) => e.station_shift_id === r.id, grey: false }));
+      // Entries on no row, or on a switched-off row (greyed, its name shown).
+      const loose = new Map();
+      for (const e of here) {
+        if (rowIds.has(e.station_shift_id)) continue;
+        const key = e.station_shift_id ? e.shift_name : '';
+        if (!loose.has(key)) loose.set(key, { label: key, match: (x) => !rowIds.has(x.station_shift_id) && (x.station_shift_id ? x.shift_name : '') === key, grey: Boolean(key) });
+      }
+      if (!s.rows.length && !loose.has('')) loose.set('', { label: '', match: (x) => !x.station_shift_id, grey: false });
+      for (const l of loose.values()) lines.push(l);
+      if (s.rows.length) {
+        body.append(el('tr', { className: 'station-head' }, el('th', { colSpan: cols, className: s.active ? '' : 'greyed', textContent: s.name })));
+      }
+      const mainHere = homePeople().filter((p) => p.main_station_id === s.id);
+      lines.forEach((line, i) => {
+        const label = s.rows.length ? line.label || 'no row' : (line.label ? (i === 0 ? `${s.name} · ${line.label}` : line.label) : (i === 0 ? s.name : 'no row'));
+        const th = el('th', { className: 'label' + (s.rows.length ? '' : ' station') + (line.grey || !s.active ? ' greyed' : ''), textContent: label });
+        const tr = el('tr', {}, th);
+        for (const d of dates) {
+          const td = el('td', {});
+          for (const e of here.filter((x) => x.business_date === d && line.match(x))) {
+            const p = personById(e.staff_id);
+            const bits = [shortBreak(e.break_text), e.note].filter(Boolean).join(' ');
+            const mark = p.visitor ? ` (${p.home_site})` : '';
+            td.append(el('div', { className: 'pcell' + (line.grey || e.shift_active === 0 || !e.station_active ? ' greyed' : '') },
+              el('b', { textContent: p.name + mark }), bits ? el('span', { className: 'brk', textContent: ' ' + bits }) : null));
+          }
+          // The station's own people (first line only): at another restaurant, or not set.
+          if (i === 0) {
+            const notSet = [];
+            for (const p of mainHere) {
+              const first = firstJob(p.id, d);
+              if (!first) notSet.push(p.name);
+              else if (first.status === 'ON_DUTY' && first.site_code !== data.site_code) {
+                td.append(el('div', { className: 'pcell away', textContent: `${p.name} at ${first.site_code}` }));
+              }
+            }
+            if (notSet.length) td.append(el('div', { className: 'pcell notset', textContent: `not set: ${notSet.join(', ')}` }));
+          }
+          if (!td.childNodes.length) td.append(el('span', { className: 'none', textContent: nobody.has(d) ? 'not set' : '-' }));
+          tr.append(td);
+        }
+        body.append(tr);
+      });
+    }
+
+    // --- Print (Week) ---
+    // Paper sizes, landscape (width x height, inches). The margins are the
+    // browser's own; fit() shrinks the grid so the week is on one page.
+    const PAPERS = {
+      A4: { css: '297mm 210mm', w: 11.69, h: 8.27 },
+      Short: { css: '11in 8.5in', w: 11, h: 8.5 },
+      Long: { css: '13in 8.5in', w: 13, h: 8.5 },
+    };
+    const paperSelect = document.getElementById('paper');
+    function applyPaper(remembering) {
+      const p = PAPERS[paperSelect.value] || PAPERS.A4;
+      document.getElementById('page-style').textContent = `@page { size: ${p.css}; }`;
+      if (remembering) remember(PAPER_KEY, paperSelect.value);
+    }
+    paperSelect.value = remembered(PAPER_KEY, Object.keys(PAPERS), 'A4');
+    applyPaper(false);
+    paperSelect.addEventListener('change', () => applyPaper(true));
+
+    let viewerName = '';
+    Promise.resolve(window.AppShell && AppShell.me).then((u) => { viewerName = (u && u.name) || ''; }).catch(() => {});
+    function stampFooter() {
+      const now = new Date().toLocaleString([], { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+      document.getElementById('print-footer').textContent = `Prepared by ${viewerName || 'unknown'} - ${now}`;
+    }
+    // Make the week one page: size the grid to the page, then shrink it to fit.
+    function fit() {
+      const area = document.getElementById('print-area');
+      if (!area || view !== 'week') return;
+      const p = PAPERS[paperSelect.value] || PAPERS.A4;
+      const availW = (p.w - 1) * 96;
+      const availH = (p.h - 1) * 96 - 60; // room for the title and the footer
+      let zoom = 1;
+      for (let i = 0; i < 6; i++) {
+        area.style.zoom = String(zoom);
+        area.style.width = `${availW / zoom}px`;
+        const h = area.scrollHeight * zoom;
+        if (h <= availH) break;
+        zoom = Math.max(0.1, zoom * (availH / h) * 0.98);
+      }
+    }
+    function unfit() {
+      const area = document.getElementById('print-area');
+      if (area) { area.style.zoom = ''; area.style.width = ''; }
+    }
+    window.addEventListener('beforeprint', () => { stampFooter(); fit(); });
+    window.addEventListener('afterprint', unfit);
+    document.getElementById('print-btn').addEventListener('click', () => window.print());
+
+    // --- People ---
+    // "not set", "at <station>" or "day off", on the chosen day.
+    function dayStatus(p) {
+      const first = firstJob(p.id, day);
+      if (!first) return 'not set';
+      if (first.status === 'REST_DAY') return 'day off';
+      if (first.status === 'ON_DUTY') return `at ${jobText(first)}`;
+      return first.status.toLowerCase().replace('_', ' ');
+    }
+    function weekDayOffs(p) {
+      const days = data.entries.filter((e) => e.staff_id === p.id && e.slot === 1 && e.status === 'REST_DAY' && e.site_code === data.site_code).map((e) => DAY_NAMES[weekdayIndex(e.business_date)]);
+      return days.length ? el('span', { className: 'tag', textContent: `Day off: ${days.join(', ')}` }) : null;
+    }
+    const personLine = (p, covers) => who(p, dayStatus(p), [covers ? el('span', { className: 'tag', textContent: 'covers' }) : null, weekDayOffs(p)]);
+
+    function peopleView() {
+      if (peopleStation !== 'all' && !data.stations.some((s) => s.id === peopleStation && s.active)) peopleStation = 'all';
+      const bar = el('div', { className: 'modes people-bar' });
+      const choose = (id, text) => {
+        const b = button(text, () => { peopleStation = id; render(); });
+        b.setAttribute('aria-pressed', String(peopleStation === id));
+        return b;
+      };
+      bar.append(choose('all', 'All'), ...data.stations.filter((s) => s.active).map((s) => choose(s.id, s.name)));
+      const out = [bar, el('p', { className: 'sheet-sub', textContent: `Status on ${longDay(day)}` })];
+      const home = homePeople();
+      if (!home.length) { out.push(el('p', { className: 'empty', textContent: 'No staff yet' })); return out; }
+      if (peopleStation === 'all') {
+        const order = data.stations.map((s) => s.id);
+        const rankOf = (id) => (order.indexOf(id) < 0 ? 999 : order.indexOf(id));
+        const groups = new Map();
+        for (const p of home) {
+          if (!groups.has(p.main_station_id)) groups.set(p.main_station_id, []);
+          groups.get(p.main_station_id).push(p);
+        }
+        const ids = [...groups.keys()].sort((a, b) => rankOf(a) - rankOf(b));
+        for (const id of ids) {
+          const list = groups.get(id);
+          out.push(el('div', { className: 'part' }, el('h2', { textContent: list[0].main_station_name }), el('ul', { className: 'people' }, ...list.map((p) => personLine(p, false)))));
+        }
+        return out;
+      }
+      const s = data.stations.find((x) => x.id === peopleStation);
+      const mains = home.filter((p) => p.main_station_id === s.id);
+      // Covers in cover_order, those not placed that day first, then placed
+      // elsewhere, then on a day off.
+      const rank = (p) => { const f = firstJob(p.id, day); return !f ? 0 : f.status === 'REST_DAY' ? 2 : 1; };
+      const covers = s.covers.map(personById).filter((p) => p && p.active && !p.visitor && p.main_station_id !== s.id)
+        .map((p, i) => ({ p, i })).sort((a, b) => rank(a.p) - rank(b.p) || a.i - b.i).map((x) => x.p);
+      out.push(el('div', { className: 'part' }, el('h2', { textContent: 'Main station' }),
+        mains.length ? el('ul', { className: 'people' }, ...mains.map((p) => personLine(p, false))) : el('p', { className: 'empty', textContent: 'nobody' })));
+      out.push(el('div', { className: 'part' }, el('h2', { textContent: 'Covers' }),
+        covers.length ? el('ul', { className: 'people' }, ...covers.map((p) => personLine(p, true))) : el('p', { className: 'empty', textContent: 'nobody' })));
+      return out;
     }
 
     // From Saturday (by the business date) until next week has entries.
@@ -612,6 +896,7 @@
       ];
     }
 
+    document.querySelectorAll('#views button').forEach((b) => b.addEventListener('click', () => setView(b.dataset.view)));
     document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && sheet) closeSheet(); });
     document.getElementById('prev-week').addEventListener('click', () => { if (!data) return; weekDate = addDays(data.dates[0], -7); day = null; say(''); load(); });
     document.getElementById('next-week').addEventListener('click', () => { if (!data) return; weekDate = addDays(data.dates[0], 7); day = null; say(''); load(); });

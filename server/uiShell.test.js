@@ -149,6 +149,23 @@ test('allocations-filter: no number box on Allocations, Commissary, the Landing,
   assert.ok(!/typed === '' \? null : Number\(typed\)/.test(read('sales.html')), 'sales.html sends the typed text');
 });
 
+// Step roster-views (ADR-129, ADR-130): the views bar, the paper choice, the footer.
+test('roster.html has the four view buttons, the three paper sizes and the "Prepared by" footer', () => {
+  const html = read('roster.html');
+  for (const [view, text] of [['day', 'Day'], ['3days', '3 days'], ['week', 'Week'], ['people', 'People']]) {
+    assert.ok(html.includes(`<button type="button" data-view="${view}">${text}</button>`), `roster.html: the ${text} button`);
+  }
+  for (const size of ['<option value="A4">A4</option>', '<option value="Short">Short (8.5 x 11 in)</option>', '<option value="Long">Long (8.5 x 13 in)</option>']) {
+    assert.ok(html.includes(size), `roster.html: ${size}`);
+  }
+  assert.ok(html.includes('Prepared by '), 'roster.html: the footer');
+  assert.ok(html.includes('@media print'), 'roster.html: a print style');
+  assert.ok(/size: \$\{p\.css\}/.test(html) && html.includes("css: '297mm 210mm'") && html.includes("css: '11in 8.5in'") && html.includes("css: '13in 8.5in'"), 'roster.html: landscape page sizes');
+  // The remembered view and paper are read and written inside try/catch.
+  assert.ok(html.includes("remembered(VIEW_KEY, ['day', '3days', 'week', 'people'], 'day')") && html.includes('remember(VIEW_KEY, next);'), 'roster.html: People is a remembered view too');
+  assert.ok(/try \{\s*const v = localStorage\.getItem\(key\)/.test(html) && /try \{ localStorage\.setItem\(key, value\)/.test(html), 'roster.html: storage in try/catch');
+});
+
 test('the server serves manifest.webmanifest as application/manifest+json', async () => {
   // The same middleware line as server/index.js, on its own port.
   const index = readFileSync(join(__dirname, 'index.js'), 'utf8');
