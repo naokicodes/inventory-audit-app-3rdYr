@@ -7,3 +7,10 @@ Rules:
 - If graphify-out/wiki/index.md exists, use it for broad navigation instead of raw source browsing.
 - Read graphify-out/GRAPH_REPORT.md only for broad architecture review or when query/path/explain do not surface enough context.
 - After modifying code, run `graphify update .` to keep the graph current (AST-only, no API cost).
+
+## Where to work: Code or Cowork
+
+If the answer is in the repo, the work happens here in Code. If it needs the restaurant, the staff, the Excel workbooks or a design choice across areas, it belongs in Naoki's Cowork (claude.ai Project) chat.
+
+- When a build or check hits such a question: stop, write `%USERPROFILE%\Desktop\Naoki\AuditApp-Assets\exports\to-cowork-<YYYY-MM-DD>.md` (the question, what you checked, the files involved) and tell Naoki to open a fresh Cowork chat with it. Never write private restaurant or staff details into this repo (it is public).
+- Old chats: `%USERPROFILE%\Desktop\Naoki\AuditApp-Assets\chat-archive\` holds Naoki's exported claude.ai chats, one Markdown file per chat (`index.md` lists them). Search them with grep for a named question only; never read the folder whole.
