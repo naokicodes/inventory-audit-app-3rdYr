@@ -5,7 +5,7 @@
 // file as the app. It prints which file and why, and refuses one that does
 // not exist rather than creating it.
 //
-//   npm run import:settings -- <folder of tab CSVs>           import Roles / Users / Sheets / SideItems / Stations / Shifts .csv
+//   npm run import:settings -- <folder of tab CSVs>           import Roles / Users / Sheets / SideItems / Stations / Shifts / Staff .csv
 //   npm run import:settings -- --export <empty folder>        write them from the database
 //
 // Step side-items (ADR-062) added the Sheets and SideItems tabs: the SIDE
@@ -19,6 +19,10 @@
 // existing station or row is the Staff page's - each difference is listed
 // ("change it on the Staff page"), never written, and nothing is removed.
 //
+// Step roster-staff (ADR-096, ADR-107, ADR-131) added the Staff tab: the
+// people on the roster. New people are added; an existing person is the Staff
+// page's, compared and listed the same way.
+//
 // Standalone and off the runtime path; not wired into the reseed yet. The
 // logic below is exported for server/db/importSettings.test.js; the CLI at the
 // bottom runs only when this file is executed directly.
@@ -26,8 +30,8 @@
 // Reads Naoki's off-repo people workbook, exported as one CSV per tab (the
 // file named after the tab, headers on the first row), and upserts the
 // IDENTITY tabs only - Roles and Users (with each user's site_memberships) -
-// into the tables users-roles and user-sites created. Catalog / par and
-// Staff are later slices; their files are listed as skipped.
+// into the tables users-roles and user-sites created. Catalog / par is a
+// later slice; any tab not read above is listed as skipped.
 // Step roles-page (ADR-082): the Roles page owns roles. An existing role's
 // flags and an existing person's base role are compared, never written; each
 // difference is listed under "Left as the app has them". New roles and new
@@ -52,15 +56,17 @@ const { resolveSiteCode } = require('../server/db/siteAccess.js');
 const { createSheetDefinition } = require('../server/engines/sheetDefinitions.js');
 const sideItems = require('../server/engines/sideItems.js');
 const stations = require('../server/engines/stations.js');
+const staffEngine = require('../server/engines/staff.js');
 const { withTransaction } = require('../server/db/activityLog.js');
 const { builtInLookAlike } = require('../server/db/permissions.js');
 
 const SUPER_ADMIN_ROLE = 'super-admin';
-const KNOWN_TABS = ['Roles', 'Users', 'Sheets', 'SideItems', 'Stations', 'Shifts'];
+const KNOWN_TABS = ['Roles', 'Users', 'Sheets', 'SideItems', 'Stations', 'Shifts', 'Staff'];
 const SHEET_HEADERS = ['site', 'sheet', 'active'];
 const SIDE_ITEM_HEADERS = ['site', 'sheet', 'item', 'main_unit', 'conversions', 'how_bought', 'cost'];
 const STATION_HEADERS = ['site_code', 'name', 'sort_order', 'kitchen', 'sheets', 'min_people'];
 const SHIFT_HEADERS = ['site_code', 'station', 'name', 'kind', 'min_people', 'sort_order'];
+const STAFF_HEADERS = ['name', 'main_station', 'sub_stations', 'access_stations', 'user_name', 'active', 'usual_break', 'also_works', 'covers_both'];
 // Import writes are logged like Settings writes, as the script.
 const IMPORT_CTX = { actor: 'import-settings', source: 'SYSTEM' };
 const ROLE_FLAGS = ['can_enter_counts', 'can_finalize', 'can_admin', 'read_only'];
@@ -173,6 +179,10 @@ function newReport() {
     staffPageDiffs: [],     // "<site> / <station> [/ <row>]: sheet says ..., app has ..." - never written (ADR-107)
     rosterDuplicates: [],   // "<tab>: <site> / <station> [/ <row>] (rows a, b)" - every such row held
     rosterUnresolved: [],   // unknown site / station / sheet, or bad values - row or link skipped
+    // Staff (step roster-staff); an existing person's differences go to staffPageDiffs
+    staffAdded: 0,
+    staffDuplicates: [],    // "Staff: <name> (rows a, b)" - every such row held
+    staffUnresolved: [],    // unknown station / row / login, or bad values - row or field skipped
   };
 }
 
@@ -765,6 +775,182 @@ function importShifts(db, rows, report) {
   });
 }
 
+// --- Staff (step roster-staff, ADR-096, ADR-107, ADR-131) ---
+
+const listCell = cell => String(cell || '').split(',').map(p => p.trim()).filter(Boolean);
+const stationLabel = s => `${s.site_code}:${s.name}`;
+
+// "RA:Grill" -> the station, or null (no colon, unknown site or station).
+function stationRef(db, text) {
+  const at = String(text || '').indexOf(':');
+  if (at <= 0) return null;
+  const site = text.slice(0, at).trim();
+  if (!siteOf(db, site)) return null;
+  return stationAt(db, site, text.slice(at + 1).trim());
+}
+
+// also_works: "RA:Commissary" or "RA:Grill:Closer 2PM-Close" -> { station, shift }
+// (shift null without a row), or null when the station or row is unknown.
+function alsoWorksRef(db, text) {
+  const station = stationRef(db, text);
+  if (station) return { station, shift: null };
+  const at = text.lastIndexOf(':');
+  if (at <= 0) return null;
+  const at2 = stationRef(db, text.slice(0, at));
+  if (!at2) return null;
+  const key = nameKey(text.slice(at + 1));
+  const shift = stations.listShifts(db, at2.id, { activeOnly: false }).find(r => nameKey(r.name) === key);
+  return shift ? { station: at2, shift } : null;
+}
+
+const alsoWorksLabel = (db, person) => {
+  if (person.also_station_id === null) return '';
+  const station = stations.getStation(db, person.also_station_id);
+  const shift = person.also_shift_id === null ? null : stations.getShift(db, person.also_shift_id);
+  return shift ? `${stationLabel(station)}:${shift.name}` : stationLabel(station);
+};
+
+// Staff.csv: name, main_station (site:name), sub_stations and access_stations
+// (comma-separated site:name), user_name, active (1 / 0, blank = 1),
+// usual_break, also_works (site:station or site:station:row) and covers_both
+// (the sub-stations this person can also do on top of their own). A new
+// person is added with everything the row says; an unknown station, row or
+// login is warned and that field skipped, and a new cover goes after the
+// station's existing covers in row order (ADR-131). An existing person is
+// compared and each difference listed, never written; nothing is removed
+// (ADR-107). A name on two rows is held (ADR-047).
+function importStaff(db, rows, report) {
+  const keyOf = r => nameKey(r.name) || null;
+  const held = heldKeys(rows, 'Staff', keyOf, r => r.name, report.staffDuplicates);
+  const allStaff = db.prepare('SELECT * FROM staff');
+  const userByKey = key => db.prepare('SELECT id, name FROM users').all().filter(u => nameKey(u.name) === key);
+  const sheetCovers = new Map(); // station id -> [staff ids of existing people, in row order]
+
+  rows.forEach((row, i) => {
+    const where = `Staff row ${rowNumber(row, i)}`;
+    const skip = msg => report.staffUnresolved.push(`${where}: ${msg} - skipped`);
+    if (keyOf(row) === null) return skip('needs a name');
+    if (held.has(keyOf(row))) return;
+    const warn = msg => report.staffUnresolved.push(`${where} "${row.name}": ${msg}`);
+
+    const resolveList = (cell, what) => listCell(cell).flatMap(text => {
+      const station = stationRef(db, text);
+      if (!station) { warn(`no station "${text}" - ${what} skipped`); return []; }
+      return [station];
+    });
+    const subs = resolveList(row.sub_stations, 'sub-station');
+    const access = resolveList(row.access_stations, 'standing access');
+    const both = resolveList(row.covers_both, 'covers_both').filter(st => {
+      if (subs.some(x => x.id === st.id)) return true;
+      warn(`covers_both "${stationLabel(st)}" is not one of the sub-stations - skipped`);
+      return false;
+    });
+    let also;
+    if (row.also_works) {
+      also = alsoWorksRef(db, row.also_works);
+      if (!also) warn(`no station or row "${row.also_works}" - also_works skipped`);
+    }
+    let login = null;
+    if (row.user_name) {
+      const found = userByKey(nameKey(row.user_name));
+      if (found.length === 1) login = found[0];
+      else warn(`no login "${row.user_name}" - user_name skipped`);
+    }
+    let active = row.active === '' || row.active === undefined ? 1 : parseBit(row.active);
+    if (active === null) { warn(`active must be 1, 0 or blank - active skipped`); active = undefined; }
+    const usualBreak = row.usual_break || null;
+
+    const existing = allStaff.all().find(p => nameKey(p.name) === keyOf(row));
+    if (!existing) {
+      if (!row.main_station) return skip(`"${row.name}": needs a main_station`);
+      const main = stationRef(db, row.main_station);
+      if (!main) return skip(`"${row.name}": no station "${row.main_station}"`);
+      let person;
+      try {
+        person = staffEngine.createStaff(db, { name: row.name, main_station_id: main.id, usual_break: usualBreak }, IMPORT_CTX);
+      } catch (err) {
+        if (!err.status) throw err;
+        return skip(`"${row.name}": ${err.message}`);
+      }
+      report.staffAdded++;
+      const subIds = subs.map(st => st.id);
+      const accessIds = access.filter(st => {
+        if (st.kitchen) { warn(`${stationLabel(st)} is a kitchen station - standing access skipped`); return false; }
+        return true;
+      }).map(st => st.id);
+      staffEngine.setStations(db, person.id, { subs: subIds, access: accessIds }, IMPORT_CTX);
+      for (const st of both) {
+        if (subIds.includes(st.id)) staffEngine.setCoverBoth(db, st.id, person.id, 1, IMPORT_CTX);
+      }
+      const attempt = (what, fn) => {
+        try { fn(); } catch (err) {
+          if (!err.status) throw err;
+          warn(`${err.message} - ${what} skipped`);
+        }
+      };
+      if (also) {
+        attempt('also_works', () => staffEngine.updateStaff(db, person.id,
+          { also_station_id: also.station.id, also_shift_id: also.shift ? also.shift.id : null }, IMPORT_CTX));
+      }
+      if (login) attempt('user_name', () => staffEngine.linkUser(db, person.id, login.id, IMPORT_CTX));
+      if (active === 0) staffEngine.updateStaff(db, person.id, { active: 0 }, IMPORT_CTX);
+      return;
+    }
+
+    // An existing person: the Staff page's (ADR-107). Compare, never write.
+    const diff = text => report.staffPageDiffs.push(`${existing.name}: ${text}`);
+    const mainNow = stations.getStation(db, existing.main_station_id);
+    if (row.main_station) {
+      const main = stationRef(db, row.main_station);
+      if (!main) warn(`no station "${row.main_station}" - main_station skipped`);
+      else if (main.id !== mainNow.id) diff(`sheet says main_station ${stationLabel(main)}, app has ${stationLabel(mainNow)}`);
+    }
+    const rowsNow = db.prepare('SELECT * FROM staff_stations WHERE staff_id = ?').all(existing.id);
+    const compareList = (listed, kind, what) => {
+      const now = rowsNow.filter(r => r.kind === kind);
+      for (const st of listed) {
+        if (!now.some(r => r.station_id === st.id)) diff(`sheet lists ${what} ${stationLabel(st)}, app does not have it`);
+      }
+      for (const r of now) {
+        if (!listed.some(st => st.id === r.station_id)) {
+          diff(`app has ${what} ${stationLabel(stations.getStation(db, r.station_id))}, sheet does not list it`);
+        }
+      }
+    };
+    compareList(subs, staffEngine.SUB, 'sub-station');
+    compareList(access, staffEngine.ACCESS, 'standing access');
+    for (const r of rowsNow.filter(x => x.kind === staffEngine.SUB && subs.some(st => st.id === x.station_id))) {
+      const sheetBoth = both.some(st => st.id === r.station_id) ? 1 : 0;
+      if (sheetBoth !== r.both) {
+        const label = stationLabel(stations.getStation(db, r.station_id));
+        diff(`sheet says covers_both ${sheetBoth ? 'lists' : 'leaves out'} ${label}, app has it ${r.both ? 'ticked' : 'unticked'}`);
+      }
+      if (!sheetCovers.has(r.station_id)) sheetCovers.set(r.station_id, []);
+      sheetCovers.get(r.station_id).push(existing.id);
+    }
+    if ((usualBreak || null) !== (existing.usual_break || null)) {
+      diff(`sheet says usual_break ${usualBreak || 'blank'}, app has ${existing.usual_break || 'blank'}`);
+    }
+    const alsoNow = alsoWorksLabel(db, existing);
+    const alsoSheet = also ? (also.shift ? `${stationLabel(also.station)}:${also.shift.name}` : stationLabel(also.station)) : '';
+    if ((also || !row.also_works) && alsoSheet !== alsoNow) {
+      diff(`sheet says also_works ${alsoSheet || 'blank'}, app has ${alsoNow || 'blank'}`);
+    }
+  });
+
+  // ADR-131: each station's covers, as the existing people's rows list them,
+  // against the app's cover order.
+  const names = new Map(allStaff.all().map(p => [p.id, p.name]));
+  for (const [stationId, sheetIds] of sheetCovers) {
+    const appIds = db.prepare("SELECT staff_id FROM staff_stations WHERE station_id = ? AND kind = 'SUB' ORDER BY cover_order IS NULL, cover_order, staff_id")
+      .all(stationId).map(r => r.staff_id).filter(id => sheetIds.includes(id));
+    if (appIds.join(',') !== sheetIds.join(',')) {
+      const label = stationLabel(stations.getStation(db, stationId));
+      report.staffPageDiffs.push(`${label} covers: sheet order ${sheetIds.map(id => names.get(id)).join(', ')}, app has ${appIds.map(id => names.get(id)).join(', ')}`);
+    }
+  }
+}
+
 // Imports every known tab found in dir, in one transaction. Returns the
 // report; never throws for workbook content (a database error still throws,
 // after rolling back).
@@ -777,6 +963,7 @@ function importSettings(db, dir) {
   const items = loadTab(dir, 'SideItems');
   const stationRows = loadTab(dir, 'Stations');
   const shiftRows = loadTab(dir, 'Shifts');
+  const staffRows = loadTab(dir, 'Staff');
 
   // withTransaction (not a bare BEGIN), so the station engine's own
   // transactions nest inside this one.
@@ -790,6 +977,8 @@ function importSettings(db, dir) {
     // Stations before Shifts, so a row can name a station the same workbook adds.
     if (stationRows) { importStations(db, stationRows, report); report.tabsRead.push('Stations'); }
     if (shiftRows) { importShifts(db, shiftRows, report); report.tabsRead.push('Shifts'); }
+    // Staff last: a row names stations, rows and logins the same workbook adds.
+    if (staffRows) { importStaff(db, staffRows, report); report.tabsRead.push('Staff'); }
   });
   return report;
 }
@@ -806,6 +995,7 @@ function formatReport(report) {
     `Side sheet items: ${report.linksAdded} added or switched on, ${report.linksSwitchedOff} switched off`,
     `Stations: ${report.stationsAdded} added, ${report.stationSheetsLinked} sheet links added`,
     `Shift rows: ${report.shiftsAdded} added`,
+    `Staff: ${report.staffAdded} added`,
   ];
   const section = (title, items) => {
     if (items.length === 0) return;
@@ -825,6 +1015,8 @@ function formatReport(report) {
   section('Left as the app has them - change it on the Staff page', report.staffPageDiffs);
   section('WARNING stations or rows on more than one row - all held, fix the sheet', report.rosterDuplicates);
   section('WARNING station rows or sheet links skipped', report.rosterUnresolved);
+  section('WARNING staff names on more than one row - all held, fix the sheet', report.staffDuplicates);
+  section('WARNING staff rows or fields skipped', report.staffUnresolved);
   return lines.join('\n');
 }
 
@@ -837,8 +1029,9 @@ function formatReport(report) {
 // workbook people and are left out. SideItems carries only the items each
 // sheet has switched on, cost included (the export runs on the owner's PC).
 // Stations and Shifts carry the stations and rows that are on, with every
-// sheet each station opens (step roster-stations).
-// Returns { roles, users, sheets, sideItems, stations, shifts, files } or { refused }.
+// sheet each station opens (step roster-stations). Staff carries every
+// person, on or off (step roster-staff).
+// Returns { roles, users, sheets, sideItems, stations, shifts, staff, files } or { refused }.
 function exportSettings(db, dir) {
   const files = KNOWN_TABS.map(t => path.join(dir, `${t}.csv`));
   const existing = files.filter(f => fs.existsSync(f));
@@ -898,10 +1091,58 @@ function exportSettings(db, dir) {
   }));
   fs.writeFileSync(files[4], toCsv(STATION_HEADERS, stationRows));
   fs.writeFileSync(files[5], toCsv(SHIFT_HEADERS, shiftRows));
+
+  const staffRows = staffInCoverOrder(db).map(p => {
+    const others = db.prepare(`SELECT ss.kind, ss.both, s.* FROM staff_stations ss JOIN stations s ON s.id = ss.station_id
+                                WHERE ss.staff_id = ? ORDER BY s.site_code, s.sort_order, s.id`).all(p.id);
+    const labels = (kind, keep = () => true) => others.filter(o => o.kind === kind && keep(o)).map(stationLabel).join(', ');
+    return {
+      name: p.name,
+      main_station: stationLabel(stations.getStation(db, p.main_station_id)),
+      sub_stations: labels(staffEngine.SUB),
+      access_stations: labels(staffEngine.ACCESS),
+      user_name: p.user_id === null ? '' : db.prepare('SELECT name FROM users WHERE id = ?').get(p.user_id).name,
+      active: p.active,
+      usual_break: p.usual_break || '',
+      also_works: alsoWorksLabel(db, p),
+      covers_both: labels(staffEngine.SUB, o => o.both === 1),
+    };
+  });
+  fs.writeFileSync(files[6], toCsv(STAFF_HEADERS, staffRows));
   return {
     roles: roles.length, users: userRows.length, sheets: sheets.length, sideItems: sideRows.length,
-    stations: stationRows.length, shifts: shiftRows.length, files,
+    stations: stationRows.length, shifts: shiftRows.length, staff: staffRows.length, files,
   };
+}
+
+// Every person, in an order that agrees with every station's cover order
+// where one exists (a re-import reads the covers in row order, ADR-131):
+// covers before the covers after them, otherwise by home site, main station
+// and name. Two stations that order the same people both ways cannot both
+// hold; those people follow in the plain order.
+function staffInCoverOrder(db) {
+  const people = db.prepare(`SELECT st.* FROM staff st JOIN stations m ON m.id = st.main_station_id
+                              ORDER BY m.site_code, m.sort_order, m.id, LOWER(st.name), st.id`).all();
+  const after =new Map(people.map(p => [p.id, new Set()]));
+  const waiting = new Map(people.map(p => [p.id, 0]));
+  const covers = db.prepare(`SELECT station_id, staff_id FROM staff_stations WHERE kind = 'SUB'
+                              ORDER BY station_id, cover_order IS NULL, cover_order, staff_id`).all();
+  covers.forEach((c, i) => {
+    const prev = covers[i - 1];
+    if (!prev || prev.station_id !== c.station_id || after.get(prev.staff_id).has(c.staff_id)) return;
+    after.get(prev.staff_id).add(c.staff_id);
+    waiting.set(c.staff_id, waiting.get(c.staff_id) + 1);
+  });
+  const out = [];
+  const done = new Set();
+  while (out.length < people.length) {
+    const ready = people.filter(p => !done.has(p.id) && waiting.get(p.id) === 0);
+    const next = ready.length ? ready[0] : people.find(p => !done.has(p.id)); // a loop: plain order
+    done.add(next.id);
+    out.push(next);
+    for (const id of after.get(next.id)) waiting.set(id, waiting.get(id) - 1);
+  }
+  return out;
 }
 
 // --- which database (ADR-081) ---
