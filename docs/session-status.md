@@ -5624,6 +5624,7 @@ every-site role).** These override any reading of the text above. Written 2026-1
 - The Roles page toggles for `see_costs` and `edit_side_items` go to cost-guard-ii, not #106.
 
 ## Step cost-guard-ii - the two cost switches on the Roles page; head chefs add conversions from Settings (A0)
+**CLOSED 2026-12-03, PR #115 (`38e9273`).**
 
 Decided 2026-11-30 (Naoki, A0 on PR #106; ADR-060, ADR-062). DEPENDS ON cost-guard (PR #106). No
 schema change.

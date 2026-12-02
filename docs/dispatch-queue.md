@@ -743,6 +743,7 @@ toggles, cubic P1 (head chef's conversion boxes) and P2 (on links, on sheets onl
 cost-guard-ii. See the spec's 2026-11-30 block.
 
 ### Step cost-guard-ii - the two cost switches on the Roles page; head chefs add conversions from Settings  [Naoki; runnable after roster-staff (order, ADR-132)]
+**CLOSED 2026-12-03, PR #115 (`38e9273`).**
 **2026-12-02:** checked against the code: a head chef's Save sends only the conversion (as written, Settings' admin-only item save refused it first); the "how many" box takes the keypad. See the spec's 2026-12-02 block.
 Touches: public/roles.html, public/settings.html, server/routes/sideItems.js, server/routes/sideItems.test.js, server/routes/roles.test.js
 ADR-060, ADR-062: Roles page toggles for see_costs and edit_side_items; conversions only through
