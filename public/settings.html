@@ -329,12 +329,18 @@
     // Settings writes are admin-only (ADR-042): for anyone else every box is
     // disabled and the add forms' money boxes are hidden. The pickers
     // (data-picker), the sheet tabs and the side-item headers still work.
+    // Step cost-guard-ii: so do a side item's conversion boxes and its Save
+    // (data-units-edit) when the side-items read says can_edit_units for the
+    // picked site.
+    let sideCanEditUnits = false;
     AppShell.me.then(user => {
       if (user && user.can_admin === 1) return;
       document.querySelectorAll('[data-cost]').forEach(input => { input.closest('label').style.display = 'none'; });
       const lock = () => document.querySelectorAll('.section-panel input, .section-panel select, .section-panel textarea, .section-panel button')
         .forEach(el => {
-          if (!el.disabled && !el.matches('[data-picker], .side-sheet-tabs button, .side-item-head')) el.disabled = true;
+          if (el.disabled || el.matches('[data-picker], .side-sheet-tabs button, .side-item-head')) return;
+          if (sideCanEditUnits && el.matches('[data-units-edit]')) return;
+          el.disabled = true;
         });
       lock();
       new MutationObserver(lock).observe(document.body, { childList: true, subtree: true });
@@ -1252,7 +1258,8 @@
       const body = await res.json();
       if (mine !== sideLoad) return;
       if (!res.ok) { sideTabs.innerHTML = ''; sideList.textContent = body.error || 'Could not load side items.'; return; }
-      sideSheets = body;
+      sideSheets = body.sheets;
+      sideCanEditUnits = body.can_edit_units === true;
       if (!currentSideSheet()) sideSheetId = sideSheets.length ? sideSheets[0].id : null;
       renderSideItems();
     }
@@ -1294,8 +1301,8 @@
             <button type="button" data-act="remove-unit" data-unit="${esc(u.unit)}" aria-label="Remove the ${esc(u.unit)} conversion">Remove</button></li>`).join('')}</ul>` : ''}
         <label>Add a conversion (or change one: type its unit again)
           <span class="side-conv-row">
-            <input data-f="conv_unit" placeholder="unit, e.g. sack" aria-label="Conversion unit">
-            <input data-f="conv_per" type="number" step="any" min="0" inputmode="decimal" placeholder="how many ${unit}" aria-label="How many ${unit}">
+            <input data-f="conv_unit" data-units-edit placeholder="unit, e.g. sack" aria-label="Conversion unit">
+            <input data-f="conv_per" data-units-edit type="text" inputmode="decimal" placeholder="how many ${unit}" aria-label="How many ${unit}">
           </span>
         </label>
         <label>How it's bought <select data-f="how_bought">${Object.entries(HOW_BOUGHT).map(([v, t]) =>
@@ -1303,12 +1310,14 @@
         ${'cost_per_unit' in i ? `<label>Cost per ${unit} <input data-f="cost" type="number" step="any" min="0" inputmode="decimal" value="${i.cost_per_unit ?? ''}"></label>` : ''}
         <label class="inline"><input type="checkbox" data-f="on" ${i.link_active ? 'checked' : ''}> On this sheet</label>
         <label class="inline"><input type="checkbox" data-f="item_on" ${i.item_active ? 'checked' : ''}> Item on (off: it leaves every sheet's counting page; its history stays)</label>
-        <div><button type="button" data-act="save">Save</button> <span class="status-message" role="status"></span></div>`;
+        <div><button type="button" data-act="save" data-units-edit>Save</button> <span class="status-message" role="status"></span></div>`;
       box.appendChild(form);
     }
 
     // Saves the item, then a new conversion, then on/off; stops at the first
-    // refusal and shows the server's message.
+    // refusal and shows the server's message. For someone who is not an admin
+    // only the conversion is sent (cost-guard-ii): the item and the link are
+    // admin-only, and their boxes are locked anyway.
     async function saveSideItem(box) {
       const form = box.querySelector('.side-item-form');
       const f = name => form.querySelector(`[data-f="${name}"]`);
@@ -1320,6 +1329,18 @@
         if (!res.ok) throw new Error(out.error || `Save failed (${res.status})`);
       };
       try {
+        const user = await AppShell.me;
+        if (!user || user.can_admin !== 1) {
+          await send('POST', `/api/side-items/${id}/units`, { unit: f('conv_unit').value, per_main: f('conv_per').value });
+          await loadSideItems();
+          const again = sideList.querySelector(`.side-item[data-id="${id}"]`);
+          if (!again) return;
+          toggleSideItem(again);
+          const done = again.querySelector('.side-item-form .status-message');
+          done.className = 'status-message success';
+          done.textContent = 'Saved';
+          return;
+        }
         const item = { name: f('name').value, main_unit: f('main_unit').value, how_bought: f('how_bought').value, active: f('item_on').checked };
         if (f('cost')) item.cost_per_unit = f('cost').value;
         await send('PUT', `/api/side-items/${id}`, item);

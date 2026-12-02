@@ -319,6 +319,24 @@ test('roles-guard: each refusal is a 400 with its message and writes nothing', a
   assert.strictEqual((await call('POST', '/api/roles', 'admin', { name: 'Admins' })).status, 200);
 });
 
+test('cost-guard-ii: GET /api/roles lists see_costs and edit_side_items; PUT capabilities turns each off and on', async () => {
+  const listed = (await call('GET', '/api/roles', 'admin')).body.roles.find(r => r.id === roleId['head-chef']);
+  assert.ok(listed.switches.includes('see_costs') && listed.switches.includes('edit_side_items'), JSON.stringify(listed.switches));
+  const copy = await call('POST', '/api/roles', 'admin', { name: 'head chef (cost test)', copy_from: roleId['head-chef'] });
+  assert.strictEqual(copy.status, 200, JSON.stringify(copy.body));
+  const id = copy.body.role.id;
+  for (const capability of ['see_costs', 'edit_side_items']) {
+    const off = await call('PUT', `/api/roles/${id}/capabilities`, 'admin', { capability, on: false });
+    assert.strictEqual(off.status, 200, JSON.stringify(off.body));
+    assert.ok(!off.body.role.switches.includes(capability), `${capability} off`);
+    assert.ok(!switchesOf(id).includes(capability));
+    const on = await call('PUT', `/api/roles/${id}/capabilities`, 'admin', { capability, on: true });
+    assert.strictEqual(on.status, 200, JSON.stringify(on.body));
+    assert.ok(on.body.role.switches.includes(capability), `${capability} on`);
+    assert.ok(switchesOf(id).includes(capability));
+  }
+});
+
 const server = app.listen(0, async () => {
   base = `http://127.0.0.1:${server.address().port}`;
   let passed = 0, failed = 0;
