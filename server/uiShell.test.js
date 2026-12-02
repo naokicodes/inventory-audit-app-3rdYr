@@ -26,8 +26,8 @@ function pngSize(file) {
 
 console.log('UI Shell Tests (ui-shell)\n');
 
-test('there are 15 pages', () => {
-  assert.strictEqual(pages.length, 15, pages.join(', '));
+test('there are 16 pages', () => {
+  assert.strictEqual(pages.length, 16, pages.join(', '));
 });
 
 test('every page has one empty <nav></nav> and loads shell.js (no old link list)', () => {
@@ -46,7 +46,7 @@ test('the login page asks for the logo only', () => {
 test('every href in shell.js is a file in public/; Kitchen Sales in Kitchen, Staff in Roster, Typed sales in Admin', () => {
   const js = read('shell.js');
   const hrefs = [...js.matchAll(/href: '([^']+)'/g)].map((m) => m[1]);
-  assert.strictEqual(hrefs.length, 13);
+  assert.strictEqual(hrefs.length, 14);
   for (const h of hrefs) assert.ok(existsSync(join(PUBLIC, h)) && statSync(join(PUBLIC, h)).isFile(), `missing ${h}`);
   const kitchen = js.slice(js.indexOf("name: 'Kitchen'"), js.indexOf("name: 'Commissary'"));
   assert.ok(kitchen.includes("{ label: 'Kitchen Sales', href: 'kitchen-sales.html' }"));
@@ -54,6 +54,8 @@ test('every href in shell.js is a file in public/; Kitchen Sales in Kitchen, Sta
   const roster = js.slice(js.indexOf("name: 'Roster'"), js.indexOf("name: 'Management'"));
   assert.ok(js.indexOf("name: 'Commissary'") < js.indexOf("name: 'Roster'"), 'Roster comes after Commissary');
   assert.ok(roster.includes("{ label: 'Staff', href: 'staff.html' }"));
+  // Step roster-week (ADR-132): Roster joins the Roster group after Staff.
+  assert.ok(roster.indexOf("{ label: 'Staff', href: 'staff.html' }") < roster.indexOf("{ label: 'Roster', href: 'roster.html' }"), 'Roster after Staff');
   const admin = js.slice(js.indexOf("name: 'Admin'"));
   assert.ok(admin.includes("{ label: 'Typed sales', href: 'sales.html' }"));
 });
