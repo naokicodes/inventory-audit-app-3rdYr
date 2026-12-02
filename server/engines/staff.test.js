@@ -150,8 +150,10 @@ test('sub-stations and access: full lists saved, logged; access on a kitchen sta
   assert.deepStrictEqual(log.map(l => l.action), ['CREATE', 'CREATE', 'CREATE', 'DELETE', 'DELETE']);
   const plan = s.planStations(db, a.id, { subs: [ids.bar], access: [] });
   assert.deepStrictEqual([plan.added.map(x => x.station.name), plan.removed.map(x => x.station.name)], [['Bar'], ['Grill']]);
-  stations.updateStation(db, ids.bar, { active: 0 }, ctx);
-  assert.match(refusal(() => s.setStations(db, a.id, { subs: [ids.grill, ids.bar] }, ctx)).message, /Bar is switched off/);
+  // Access kept on a station later marked kitchen is refused on the next save too.
+  s.setStations(db, a.id, { subs: [ids.grill], access: [ids.cashier] }, ctx);
+  stations.updateStation(db, ids.cashier, { kitchen: 1 }, ctx);
+  assert.match(refusal(() => s.setStations(db, a.id, { subs: [], access: [ids.cashier] }, ctx)).message, /Cashier is a kitchen station/);
   assert.strictEqual(refusal(() => s.setStations(db, a.id, { subs: [999] }, ctx)).status, 404);
   assert.strictEqual(refusal(() => s.setStations(db, a.id, { subs: 'Grill' }, ctx)).status, 400);
 });

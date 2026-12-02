@@ -873,13 +873,11 @@ function importStaff(db, rows, report) {
         return skip(`"${row.name}": ${err.message}`);
       }
       report.staffAdded++;
-      const usable = (list, what) => list.filter(st => {
-        if (!st.active) { warn(`${stationLabel(st)} is switched off - ${what} skipped`); return false; }
-        if (what === 'standing access' && st.kitchen) { warn(`${stationLabel(st)} is a kitchen station - standing access skipped`); return false; }
+      const subIds = subs.map(st => st.id);
+      const accessIds = access.filter(st => {
+        if (st.kitchen) { warn(`${stationLabel(st)} is a kitchen station - standing access skipped`); return false; }
         return true;
-      });
-      const subIds = usable(subs, 'sub-station').map(st => st.id);
-      const accessIds = usable(access, 'standing access').map(st => st.id);
+      }).map(st => st.id);
       staffEngine.setStations(db, person.id, { subs: subIds, access: accessIds }, IMPORT_CTX);
       for (const st of both) {
         if (subIds.includes(st.id)) staffEngine.setCoverBoth(db, st.id, person.id, 1, IMPORT_CTX);
@@ -938,11 +936,6 @@ function importStaff(db, rows, report) {
     if ((also || !row.also_works) && alsoSheet !== alsoNow) {
       diff(`sheet says also_works ${alsoSheet || 'blank'}, app has ${alsoNow || 'blank'}`);
     }
-    const loginNow = existing.user_id === null ? null : db.prepare('SELECT name FROM users WHERE id = ?').get(existing.user_id).name;
-    if ((login || !row.user_name) && (login ? login.id : null) !== existing.user_id) {
-      diff(`sheet says user_name ${login ? login.name : 'blank'}, app has ${loginNow || 'blank'}`);
-    }
-    if (active !== undefined && active !== existing.active) diff(`sheet says active ${active}, app has ${existing.active}`);
   });
 
   // ADR-131: each station's covers, as the existing people's rows list them,

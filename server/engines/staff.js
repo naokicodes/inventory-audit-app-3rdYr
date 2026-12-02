@@ -196,15 +196,15 @@ function planStations(db, staffId, { subs, access } = {}) {
 
 /**
  * Saves a person's full lists of sub-station and standing-access station ids.
- * A station added must be on; standing access is refused on a kitchen station
- * (kitchen sheets are pick-only, ADR-011). A new cover goes last in that
- * station's cover order. Returns { changed }.
+ * Standing access is refused on a kitchen station (kitchen sheets are
+ * pick-only, ADR-011). A new cover goes last in that station's cover order.
+ * Returns { changed }.
  */
 function setStations(db, staffId, lists = {}, ctx = {}) {
   const { added, removed } = planStations(db, staffId, lists);
-  for (const { station, kind } of added) {
-    if (!station.active) throw bad(`${station.name} is switched off. Pick a station that is on. Nothing was saved.`);
-    if (kind === ACCESS && station.kitchen) {
+  for (const id of idList(lists.access, 'Standing access')) {
+    const station = getStation(db, id);
+    if (station.kitchen) {
       throw bad(`${station.name} is a kitchen station: its sheets are picked each day, never standing access. Nothing was saved.`);
     }
   }

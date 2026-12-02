@@ -897,7 +897,6 @@ try {
       'Test Dana: sheet says covers_both leaves out RA:Grill, app has it ticked',
       'Test Dana: sheet says usual_break 2-3PM, app has 1-2PM',
       'Test Dana: sheet says also_works RA:Commissary, app has RA:Grill:Closer 2PM-Close',
-      'Test Dana: sheet says user_name blank, app has Ana Cruz',
       'RA:Grill covers: sheet order Test Eli, Test Dana, app has Test Dana, Test Eli',
     ]);
     assert.strictEqual(report.staffAdded, 0);
