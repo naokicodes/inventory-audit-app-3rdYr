@@ -572,6 +572,7 @@ Touches: server/db/schema.sql, server/engines/staff.js, server/engines/staff.tes
 PUBLIC -> click-through. Full spec: session-status.md -> "Step roster-staff".
 
 ### 3zn. Step roster-week - placements, rest days, copy last week  [blocked: roster-staff, cost-guard-ii (order)]
+**CLOSED 2026-12-03, PR #116 (`c22d340`).**
 **2026-11-16 (ADR-096):** hold lifted. Two placements a day, shift rows, breaks, Start the week (day offs only), "Add person", the paper-like week view. See the spec's decision block.
 **2026-11-30 (ADR-132):** shell.js and uiShell.test.js replace index.html; an architect check of the whole spec before it builds (it may split).
 **2026-12-02 (ADR-133):** checked and split: this step builds the data, the routes and the Day view; 3 days, Week, People and Print move to roster-views. Routes named (remove a job, the day note); the head chef's rights said exactly; "Add someone" moves a person placed elsewhere. See the spec's 2026-12-02 block.

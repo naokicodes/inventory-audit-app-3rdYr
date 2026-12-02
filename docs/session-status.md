@@ -4188,6 +4188,7 @@ Naoki).** These override any reading of the text above.
 - Touches unchanged (the eight files above, server/db/importSettings.test.js included).
 
 ## Step roster-week - the weekly roster: placements, rest days, copy last week (A6)
+**CLOSED 2026-12-03, PR #116 (`c22d340`).**
 **Hold lifted 2026-11-16 (ADR-096):** see the decision block at the end of this step.
 
 Decided ADR-013 and ADR-037. DEPENDS ON roster-staff and business-day.
