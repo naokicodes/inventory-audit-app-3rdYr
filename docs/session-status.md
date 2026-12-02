@@ -4483,6 +4483,11 @@ Touches: public/roster.html, server/uiShell.test.js. PUBLIC -> click-through bef
 - Tests add: the static check covers People among the remembered views.
 - Touches unchanged.
 
+**Follow-ups decided 2026-12-03 (Cowork; PR #117).** Inputs for roster-day-status or a later roster step. Not built yet.
+- **Print shrink:** fit-to-page shrinks to 70% at most; past that, a second page.
+- **Switched-off row:** reads "<station> · <row>", greyed, with a "switched off" tag.
+- **People tab, covers:** a cross-site cover (standing cover access here, home elsewhere, not placed this week) shows in a "Covers" section below home staff; read-only here, edited at their home restaurant (ADR-133).
+
 ## Step roster-day-status - leave, sick, absent, floater, covering; the day's totals and head count (A6)
 **Hold lifted 2026-11-16 (ADR-096):** see the decision block at the end of this step.
 
