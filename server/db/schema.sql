@@ -721,6 +721,52 @@ CREATE TABLE IF NOT EXISTS staff_rice_rates (
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
+-- Step roster-stations (ADR-012, ADR-037, ADR-096, ADR-107): the paper
+-- roster's rows per site. Data only, never seeded: the people workbook's
+-- Stations and Shifts tabs add them, the Staff page changes them. No FK on
+-- site_code (model B) and no UNIQUE on names: engines/stations.js validates
+-- the site with resolveSiteCode and refuses a duplicate name ignoring
+-- capitals. kitchen = 1 marks the head chef's rows. min_people is used when
+-- a station has no shift rows. Rows are switched off (active = 0), never
+-- deleted.
+CREATE TABLE IF NOT EXISTS stations (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  site_code TEXT NOT NULL,
+  name TEXT NOT NULL,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  kitchen INTEGER NOT NULL DEFAULT 0,
+  min_people INTEGER NOT NULL DEFAULT 1,
+  active INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- The sheets a station opens. A sheet may be at another site (Silingan's
+-- Commissary station opens COM-A's Commi sheet); its stock stays its own
+-- site's. Unlinking deletes the row (logged in activity_log).
+CREATE TABLE IF NOT EXISTS station_sheets (
+  station_id INTEGER NOT NULL,
+  sheet_definition_id INTEGER NOT NULL,
+  PRIMARY KEY (station_id, sheet_definition_id),
+  FOREIGN KEY (station_id) REFERENCES stations(id),
+  FOREIGN KEY (sheet_definition_id) REFERENCES sheet_definitions(id)
+);
+
+-- A station's shift rows, named as on paper with the times in the name
+-- ("Opener 9AM-8PM"); nothing reads a time out of a name (ADR-013). kind is
+-- OPENER, MID, CLOSER or NONE (module-validated, no CHECK). A name is unique
+-- per station ignoring capitals (module).
+CREATE TABLE IF NOT EXISTS station_shifts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  station_id INTEGER NOT NULL,
+  name TEXT NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'NONE',
+  min_people INTEGER NOT NULL DEFAULT 1,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  active INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  FOREIGN KEY (station_id) REFERENCES stations(id)
+);
+
 -- Seed a reasonable starting set of adjustment types (admin can add more
 -- via the UI later - this is just a sensible default, not a fixed list).
 INSERT OR IGNORE INTO adjustment_types (name, requires_transfer_locations, requires_conversion_target) VALUES

@@ -5,13 +5,19 @@
 // file as the app. It prints which file and why, and refuses one that does
 // not exist rather than creating it.
 //
-//   npm run import:settings -- <folder of tab CSVs>           import Roles / Users / Sheets / SideItems .csv
+//   npm run import:settings -- <folder of tab CSVs>           import Roles / Users / Sheets / SideItems / Stations / Shifts .csv
 //   npm run import:settings -- --export <empty folder>        write them from the database
 //
 // Step side-items (ADR-062) added the Sheets and SideItems tabs: the SIDE
 // sheets each site has and the side-item catalog they list. Same rules
 // (ADR-047): a duplicated row is held, names match by nameKey, one
 // transaction per run, a second run changes nothing.
+//
+// Step roster-stations (ADR-096, ADR-107) added the Stations and Shifts tabs:
+// each site's stations (with the sheets each opens, also at another site) and
+// each station's shift rows. They add new stations, rows and links only; an
+// existing station or row is the Staff page's - each difference is listed
+// ("change it on the Staff page"), never written, and nothing is removed.
 //
 // Standalone and off the runtime path; not wired into the reseed yet. The
 // logic below is exported for server/db/importSettings.test.js; the CLI at the
@@ -20,8 +26,8 @@
 // Reads Naoki's off-repo people workbook, exported as one CSV per tab (the
 // file named after the tab, headers on the first row), and upserts the
 // IDENTITY tabs only - Roles and Users (with each user's site_memberships) -
-// into the tables users-roles and user-sites created. Catalog / par / sides,
-// Stations and Staff are later slices; their files are listed as skipped.
+// into the tables users-roles and user-sites created. Catalog / par and
+// Staff are later slices; their files are listed as skipped.
 // Step roles-page (ADR-082): the Roles page owns roles. An existing role's
 // flags and an existing person's base role are compared, never written; each
 // difference is listed under "Left as the app has them". New roles and new
@@ -45,12 +51,16 @@ const { resolveDbPath } = require('../server/db/dbPath.js');
 const { resolveSiteCode } = require('../server/db/siteAccess.js');
 const { createSheetDefinition } = require('../server/engines/sheetDefinitions.js');
 const sideItems = require('../server/engines/sideItems.js');
+const stations = require('../server/engines/stations.js');
+const { withTransaction } = require('../server/db/activityLog.js');
 const { builtInLookAlike } = require('../server/db/permissions.js');
 
 const SUPER_ADMIN_ROLE = 'super-admin';
-const KNOWN_TABS = ['Roles', 'Users', 'Sheets', 'SideItems'];
+const KNOWN_TABS = ['Roles', 'Users', 'Sheets', 'SideItems', 'Stations', 'Shifts'];
 const SHEET_HEADERS = ['site', 'sheet', 'active'];
 const SIDE_ITEM_HEADERS = ['site', 'sheet', 'item', 'main_unit', 'conversions', 'how_bought', 'cost'];
+const STATION_HEADERS = ['site_code', 'name', 'sort_order', 'kitchen', 'sheets', 'min_people'];
+const SHIFT_HEADERS = ['site_code', 'station', 'name', 'kind', 'min_people', 'sort_order'];
 // Import writes are logged like Settings writes, as the script.
 const IMPORT_CTX = { actor: 'import-settings', source: 'SYSTEM' };
 const ROLE_FLAGS = ['can_enter_counts', 'can_finalize', 'can_admin', 'read_only'];
@@ -158,6 +168,11 @@ function newReport() {
     unitClashes: [],        // "<item>: main unit is <x>, row says <y> (row n)"
     sideUnresolved: [],     // unknown site / sheet, or bad values - row skipped
     fieldConflicts: [],     // "conflicting values: <item> <field>" - stored value kept (ADR-078)
+    // Stations / Shifts (step roster-stations)
+    stationsAdded: 0, stationSheetsLinked: 0, shiftsAdded: 0,
+    staffPageDiffs: [],     // "<site> / <station> [/ <row>]: sheet says ..., app has ..." - never written (ADR-107)
+    rosterDuplicates: [],   // "<tab>: <site> / <station> [/ <row>] (rows a, b)" - every such row held
+    rosterUnresolved: [],   // unknown site / station / sheet, or bad values - row or link skipped
   };
 }
 
@@ -446,7 +461,7 @@ function sheetAt(db, siteCode, name) {
 
 // ADR-047 for the side tabs: a key (keyOf; null = row has no key) on more
 // than one row is held - every such row skipped - and reported once.
-function heldKeys(rows, tab, keyOf, label, report) {
+function heldKeys(rows, tab, keyOf, label, list) {
   const lines = new Map();
   rows.forEach((row, i) => {
     const key = keyOf(row);
@@ -458,7 +473,7 @@ function heldKeys(rows, tab, keyOf, label, report) {
   for (const [key, ls] of lines) {
     if (ls.length < 2) continue;
     held.add(key);
-    report.sideDuplicates.push(`${tab}: ${label(rows[ls[0].i])} (rows ${ls.map(l => l.line).join(', ')})`);
+    list.push(`${tab}: ${label(rows[ls[0].i])} (rows ${ls.map(l => l.line).join(', ')})`);
   }
   return held;
 }
@@ -467,7 +482,7 @@ function heldKeys(rows, tab, keyOf, label, report) {
 // SIDE one on or off. A blank active means on.
 function importSheets(db, rows, report) {
   const keyOf = r => (r.site && nameKey(r.sheet) ? `${r.site}\u0000${nameKey(r.sheet)}` : null);
-  const held = heldKeys(rows, 'Sheets', keyOf, r => `${r.site} / ${r.sheet}`, report);
+  const held = heldKeys(rows, 'Sheets', keyOf, r => `${r.site} / ${r.sheet}`, report.sideDuplicates);
   const switchSheet = db.prepare('UPDATE sheet_definitions SET active = ? WHERE id = ?');
   rows.forEach((row, i) => {
     const skip = msg => report.sideUnresolved.push(`Sheets row ${rowNumber(row, i)}: ${msg} - skipped`);
@@ -511,7 +526,7 @@ function parseConversions(cell, mainUnit) {
 function importSideItems(db, rows, report) {
   const keyOf = r => (r.site && nameKey(r.sheet) && nameKey(r.item)
     ? [r.site, nameKey(r.sheet), nameKey(r.item)].join('\u0000') : null);
-  const held = heldKeys(rows, 'SideItems', keyOf, r => `${r.site} / ${r.sheet} / ${r.item}`, report);
+  const held = heldKeys(rows, 'SideItems', keyOf, r => `${r.site} / ${r.sheet} / ${r.item}`, report.sideDuplicates);
   const named = new Map(); // sheet id -> item keys any row names on it
   const good = [];
   rows.forEach((row, i) => {
@@ -614,6 +629,142 @@ function importSideItems(db, rows, report) {
   }
 }
 
+// --- Stations / Shifts (step roster-stations, ADR-096, ADR-107) ---
+
+// 'Y' -> 1, blank -> 0, anything else -> null.
+function parseYes(value) {
+  const t = String(value ?? '').trim().toLowerCase();
+  return t === '' ? 0 : t === 'y' ? 1 : null;
+}
+
+// Blank -> '' (no opinion), a whole number -> it, anything else -> null.
+// `negative` allows a minus sign (an order may be below 0; a minimum may not).
+function wholeOrBlank(value, { negative = false } = {}) {
+  const t = String(value ?? '').trim();
+  if (t === '') return '';
+  return (negative ? /^-?\d+$/ : /^\d+$/).test(t) ? Number(t) : null;
+}
+
+// The site's station whose name has this key, or null.
+function stationAt(db, siteCode, name) {
+  const key = nameKey(name);
+  return db.prepare('SELECT * FROM stations WHERE site_code = ?').all(siteCode)
+    .find(s => nameKey(s.name) === key) || null;
+}
+
+// "Landing, COM-A:Commi" -> [{ site, sheet, text }]: a sheet at the station's
+// site, or site:sheet when the part before the colon is a known site.
+function parseStationSheets(db, cell, siteCode) {
+  return String(cell || '').split(',').map(p => p.trim()).filter(Boolean).map(text => {
+    const at = text.indexOf(':');
+    const prefix = at > 0 ? text.slice(0, at).trim() : '';
+    if (prefix && siteOf(db, prefix)) return { site: prefix, sheet: text.slice(at + 1).trim(), text };
+    return { site: siteCode, sheet: text, text };
+  });
+}
+
+// How a linked sheet is written in the sheets cell of a station at siteCode.
+const sheetLabel = (sheet, siteCode) => (sheet.site_code === siteCode ? sheet.category : `${sheet.site_code}:${sheet.category}`);
+
+// Stations.csv: site_code, name, sort_order, kitchen (Y or blank), sheets,
+// min_people. A new station is added with its sheets linked; an unknown sheet
+// is warned and its link skipped, not the station. An existing station is
+// compared and each difference listed, never written (ADR-107).
+function importStations(db, rows, report) {
+  const keyOf = r => (r.site_code && nameKey(r.name) ? `${r.site_code}\u0000${nameKey(r.name)}` : null);
+  const held = heldKeys(rows, 'Stations', keyOf, r => `${r.site_code} / ${r.name}`, report.rosterDuplicates);
+  rows.forEach((row, i) => {
+    const where = `Stations row ${rowNumber(row, i)}`;
+    const skip = msg => report.rosterUnresolved.push(`${where}: ${msg} - skipped`);
+    if (keyOf(row) === null) return skip('needs a site_code and a name');
+    if (held.has(keyOf(row))) return;
+    if (!siteOf(db, row.site_code)) return skip(`site "${row.site_code}" not found`);
+    const kitchen = parseYes(row.kitchen);
+    if (kitchen === null) return skip(`"${row.name}": kitchen must be Y or blank`);
+    const order = wholeOrBlank(row.sort_order, { negative: true });
+    if (order === null) return skip(`"${row.name}": sort_order must be a whole number`);
+    const min = wholeOrBlank(row.min_people);
+    if (min === null) return skip(`"${row.name}": min_people must be a whole number, 0 or more`);
+    const links = parseStationSheets(db, row.sheets, row.site_code).map(l => ({ ...l, found: sheetAt(db, l.site, l.sheet) }));
+    for (const l of links) {
+      if (!l.found) report.rosterUnresolved.push(`${where} "${row.name}": no sheet "${l.text}" - link skipped`);
+    }
+
+    const existing = stationAt(db, row.site_code, row.name);
+    if (!existing) {
+      let station;
+      try {
+        station = stations.createStation(db, { site_code: row.site_code, name: row.name, sort_order: order, kitchen, min_people: min }, IMPORT_CTX);
+      } catch (err) {
+        if (!err.status) throw err;
+        return skip(`"${row.name}": ${err.message}`);
+      }
+      report.stationsAdded++;
+      for (const l of links) {
+        if (l.found && stations.linkSheet(db, station.id, l.found.id, IMPORT_CTX).changed) report.stationSheetsLinked++;
+      }
+      return;
+    }
+    const diff = text => report.staffPageDiffs.push(`${existing.site_code} / ${existing.name}: ${text}`);
+    const yes = v => (v ? 'Y' : 'blank');
+    if (kitchen !== existing.kitchen) diff(`sheet says kitchen ${yes(kitchen)}, app has ${yes(existing.kitchen)}`);
+    if (order !== '' && order !== existing.sort_order) diff(`sheet says sort_order ${order}, app has ${existing.sort_order}`);
+    if (min !== '' && min !== existing.min_people) diff(`sheet says min_people ${min}, app has ${existing.min_people}`);
+    const linked = stations.sheetsForStation(db, existing.id);
+    const listed = links.filter(l => l.found).map(l => l.found);
+    for (const sheet of listed) {
+      if (!linked.some(s => s.id === sheet.id)) diff(`sheet lists ${sheetLabel(sheet, existing.site_code)}, app does not link it`);
+    }
+    for (const sheet of linked) {
+      if (!listed.some(s => s.id === sheet.id)) diff(`app links ${sheetLabel(sheet, existing.site_code)}, sheet does not list it`);
+    }
+  });
+}
+
+// Shifts.csv: site_code, station, name, kind (opener / mid / closer / blank
+// = none), min_people, sort_order. A new row is added; an unknown station is
+// warned and the row skipped. An existing row is compared, never written.
+function importShifts(db, rows, report) {
+  const keyOf = r => (r.site_code && nameKey(r.station) && nameKey(r.name)
+    ? [r.site_code, nameKey(r.station), nameKey(r.name)].join('\u0000') : null);
+  const held = heldKeys(rows, 'Shifts', keyOf, r => `${r.site_code} / ${r.station} / ${r.name}`, report.rosterDuplicates);
+  rows.forEach((row, i) => {
+    const where = `Shifts row ${rowNumber(row, i)}`;
+    const skip = msg => report.rosterUnresolved.push(`${where}: ${msg} - skipped`);
+    if (keyOf(row) === null) return skip('needs a site_code, a station and a name');
+    if (held.has(keyOf(row))) return;
+    if (!siteOf(db, row.site_code)) return skip(`site "${row.site_code}" not found`);
+    const station = stationAt(db, row.site_code, row.station);
+    if (!station) return skip(`no station "${row.station}" at ${row.site_code}`);
+    const kind = String(row.kind ?? '').trim() === '' ? 'NONE' : String(row.kind).trim().toUpperCase();
+    if (!stations.KINDS.includes(kind)) {
+      return skip(`"${row.name}": kind must be opener, mid, closer or blank`);
+    }
+    const min = wholeOrBlank(row.min_people);
+    if (min === null) return skip(`"${row.name}": min_people must be a whole number, 0 or more`);
+    const order = wholeOrBlank(row.sort_order, { negative: true });
+    if (order === null) return skip(`"${row.name}": sort_order must be a whole number`);
+
+    const key = nameKey(row.name);
+    const existing = stations.listShifts(db, station.id, { activeOnly: false }).find(s => nameKey(s.name) === key);
+    if (!existing) {
+      try {
+        stations.createShift(db, station.id, { name: row.name, kind, min_people: min, sort_order: order }, IMPORT_CTX);
+      } catch (err) {
+        if (!err.status) throw err;
+        return skip(`"${row.name}": ${err.message}`);
+      }
+      report.shiftsAdded++;
+      return;
+    }
+    const diff = text => report.staffPageDiffs.push(`${station.site_code} / ${station.name} / ${existing.name}: ${text}`);
+    const kindText = k => (k === 'NONE' ? 'blank' : k.toLowerCase());
+    if (kind !== existing.kind) diff(`sheet says kind ${kindText(kind)}, app has ${kindText(existing.kind)}`);
+    if (min !== '' && min !== existing.min_people) diff(`sheet says min_people ${min}, app has ${existing.min_people}`);
+    if (order !== '' && order !== existing.sort_order) diff(`sheet says sort_order ${order}, app has ${existing.sort_order}`);
+  });
+}
+
 // Imports every known tab found in dir, in one transaction. Returns the
 // report; never throws for workbook content (a database error still throws,
 // after rolling back).
@@ -624,20 +775,22 @@ function importSettings(db, dir) {
   const users = loadTab(dir, 'Users');
   const sheets = loadTab(dir, 'Sheets');
   const items = loadTab(dir, 'SideItems');
+  const stationRows = loadTab(dir, 'Stations');
+  const shiftRows = loadTab(dir, 'Shifts');
 
-  db.exec('BEGIN');
-  try {
+  // withTransaction (not a bare BEGIN), so the station engine's own
+  // transactions nest inside this one.
+  withTransaction(db, () => {
     // Roles first, so a user row can name a role the same workbook adds.
     if (roles) { importRoles(db, roles, report); report.tabsRead.push('Roles'); }
     if (users) { importUsers(db, users, report); report.tabsRead.push('Users'); }
     // Sheets before SideItems, so an item row can name a sheet the same workbook adds.
     if (sheets) { importSheets(db, sheets, report); report.tabsRead.push('Sheets'); }
     if (items) { importSideItems(db, items, report); report.tabsRead.push('SideItems'); }
-    db.exec('COMMIT');
-  } catch (err) {
-    db.exec('ROLLBACK');
-    throw err;
-  }
+    // Stations before Shifts, so a row can name a station the same workbook adds.
+    if (stationRows) { importStations(db, stationRows, report); report.tabsRead.push('Stations'); }
+    if (shiftRows) { importShifts(db, shiftRows, report); report.tabsRead.push('Shifts'); }
+  });
   return report;
 }
 
@@ -651,6 +804,8 @@ function formatReport(report) {
     `Side sheets: ${report.sheetsAdded} added, ${report.sheetsSwitched} switched on or off`,
     `Side items: ${report.itemsAdded} added, ${report.itemsUpdated} updated`,
     `Side sheet items: ${report.linksAdded} added or switched on, ${report.linksSwitchedOff} switched off`,
+    `Stations: ${report.stationsAdded} added, ${report.stationSheetsLinked} sheet links added`,
+    `Shift rows: ${report.shiftsAdded} added`,
   ];
   const section = (title, items) => {
     if (items.length === 0) return;
@@ -667,17 +822,23 @@ function formatReport(report) {
   section('WARNING side items with a different main unit - row skipped', report.unitClashes);
   section('WARNING side rows skipped', report.sideUnresolved);
   section('WARNING side item rows disagree - stored value kept (left blank on a new item), fix the sheet', report.fieldConflicts);
+  section('Left as the app has them - change it on the Staff page', report.staffPageDiffs);
+  section('WARNING stations or rows on more than one row - all held, fix the sheet', report.rosterDuplicates);
+  section('WARNING station rows or sheet links skipped', report.rosterUnresolved);
   return lines.join('\n');
 }
 
 // --- export (round trip: export -> edit -> import) ---
 
-// Writes Roles.csv, Users.csv, Sheets.csv and SideItems.csv in the template
+// Writes Roles.csv, Users.csv, Sheets.csv, SideItems.csv, Stations.csv and
+// Shifts.csv in the template
 // shape into dir. Refuses to overwrite an existing file, so an export never
 // clobbers an edited workbook. Fake "Test ..." accounts (ADR-039) are not
 // workbook people and are left out. SideItems carries only the items each
 // sheet has switched on, cost included (the export runs on the owner's PC).
-// Returns { roles, users, sheets, sideItems, files } or { refused }.
+// Stations and Shifts carry the stations and rows that are on, with every
+// sheet each station opens (step roster-stations).
+// Returns { roles, users, sheets, sideItems, stations, shifts, files } or { refused }.
 function exportSettings(db, dir) {
   const files = KNOWN_TABS.map(t => path.join(dir, `${t}.csv`));
   const existing = files.filter(f => fs.existsSync(f));
@@ -718,7 +879,29 @@ function exportSettings(db, dir) {
   }));
   fs.writeFileSync(files[2], toCsv(SHEET_HEADERS, sheets));
   fs.writeFileSync(files[3], toCsv(SIDE_ITEM_HEADERS, sideRows));
-  return { roles: roles.length, users: userRows.length, sheets: sheets.length, sideItems: sideRows.length, files };
+
+  const stationRows = db.prepare('SELECT * FROM stations WHERE active = 1 ORDER BY site_code, sort_order, id').all().map(s => ({
+    site_code: s.site_code,
+    name: s.name,
+    sort_order: s.sort_order,
+    kitchen: s.kitchen ? 'Y' : '',
+    sheets: stations.sheetsForStation(db, s.id).map(d => sheetLabel(d, s.site_code)).join(', '),
+    min_people: s.min_people,
+  }));
+  const shiftRows = db.prepare(`
+    SELECT s.site_code, s.name AS station, r.name, r.kind, r.min_people, r.sort_order
+      FROM station_shifts r JOIN stations s ON s.id = r.station_id
+     WHERE r.active = 1 AND s.active = 1
+     ORDER BY s.site_code, s.sort_order, s.id, r.sort_order, r.id`).all().map(r => ({
+    ...r,
+    kind: r.kind === 'NONE' ? '' : r.kind.toLowerCase(),
+  }));
+  fs.writeFileSync(files[4], toCsv(STATION_HEADERS, stationRows));
+  fs.writeFileSync(files[5], toCsv(SHIFT_HEADERS, shiftRows));
+  return {
+    roles: roles.length, users: userRows.length, sheets: sheets.length, sideItems: sideRows.length,
+    stations: stationRows.length, shifts: shiftRows.length, files,
+  };
 }
 
 // --- which database (ADR-081) ---
@@ -755,7 +938,7 @@ module.exports = {
   importTarget,
   parseCsv, loadTab, skippedTabs,
   importSettings, formatReport, exportSettings,
-  ROLE_HEADERS, USER_HEADERS, SHEET_HEADERS, SIDE_ITEM_HEADERS,
+  ROLE_HEADERS, USER_HEADERS, SHEET_HEADERS, SIDE_ITEM_HEADERS, STATION_HEADERS, SHIFT_HEADERS,
 };
 
 // --- CLI ---
@@ -795,7 +978,7 @@ function main(argv) {
       console.error(result.refused);
       process.exit(1);
     }
-    console.log(`Exported ${result.roles} role(s), ${result.users} user(s), ${result.sheets} side sheet(s) and ${result.sideItems} side item row(s):`);
+    console.log(`Exported ${result.roles} role(s), ${result.users} user(s), ${result.sheets} side sheet(s), ${result.sideItems} side item row(s), ${result.stations} station(s) and ${result.shifts} shift row(s):`);
     for (const f of result.files) console.log(`  ${f}`);
   } else {
     console.log(`Importing settings tabs from ${dir}\n`);
