@@ -809,6 +809,54 @@ CREATE TABLE IF NOT EXISTS staff_stations (
   FOREIGN KEY (station_id) REFERENCES stations(id)
 );
 
+-- Step roster-week (ADR-013, ADR-037, ADR-096, ADR-107, ADR-133): a person's
+-- day on the roster. slot 1 is the day (any status); slot 2, 3 and so on are
+-- more jobs that day, each ON_DUTY at another row or station, only while slot
+-- 1 is ON_DUTY. status is ON_DUTY, REST_DAY, LEAVE, SICK_LEAVE, ABSENT or
+-- FLOATER (module-validated, no CHECK; roster-week sets the first two).
+-- site_code is where the person is that day: an ON_DUTY job's station's site
+-- (another restaurant's station = working there that day), else the home
+-- site. station_shift_id must be a row of station_id, and is required when
+-- that station has active rows (module). filled = 1 means made by Fill and
+-- not changed since; a hand change sets 0. Rows are deleted when a job is
+-- removed (logged in activity_log, before / after).
+CREATE TABLE IF NOT EXISTS roster_entries (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  business_date TEXT NOT NULL,
+  staff_id INTEGER NOT NULL,
+  slot INTEGER NOT NULL DEFAULT 1,
+  site_code TEXT NOT NULL,
+  station_id INTEGER,
+  station_shift_id INTEGER,
+  status TEXT NOT NULL,
+  reason TEXT,
+  covering_staff_id INTEGER,
+  break_text TEXT,
+  note TEXT,
+  filled INTEGER NOT NULL DEFAULT 0,
+  updated_by_user_id INTEGER,
+  updated_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (business_date, staff_id, slot),
+  FOREIGN KEY (staff_id) REFERENCES staff(id),
+  FOREIGN KEY (station_id) REFERENCES stations(id),
+  FOREIGN KEY (station_shift_id) REFERENCES station_shifts(id),
+  FOREIGN KEY (covering_staff_id) REFERENCES staff(id),
+  FOREIGN KEY (updated_by_user_id) REFERENCES users(id)
+);
+
+-- Step roster-week (ADR-107): a note for a site's day ("Uniform: BLACK").
+-- roster_all edits it; a blank note removes the row (logged).
+CREATE TABLE IF NOT EXISTS roster_day_notes (
+  site_code TEXT NOT NULL,
+  business_date TEXT NOT NULL,
+  note TEXT NOT NULL,
+  updated_by_user_id INTEGER,
+  updated_at TEXT,
+  PRIMARY KEY (site_code, business_date),
+  FOREIGN KEY (updated_by_user_id) REFERENCES users(id)
+);
+
 -- Seed a reasonable starting set of adjustment types (admin can add more
 -- via the UI later - this is just a sensible default, not a fixed list).
 INSERT OR IGNORE INTO adjustment_types (name, requires_transfer_locations, requires_conversion_target) VALUES
@@ -835,3 +883,5 @@ CREATE INDEX IF NOT EXISTS idx_recount_orders_lookup ON recount_orders (restaura
 CREATE INDEX IF NOT EXISTS idx_commissary_shipments_lookup ON commissary_shipments (commissary_meat_id, business_date);
 CREATE INDEX IF NOT EXISTS idx_commissary_yield_log_lookup ON commissary_yield_log (commissary_meat_id, business_date);
 CREATE INDEX IF NOT EXISTS idx_commissary_adjustments_lookup ON commissary_adjustments (commissary_meat_id, business_date);
+-- Step roster-week: a site's week of the roster.
+CREATE INDEX IF NOT EXISTS idx_roster_entries_site_date ON roster_entries (site_code, business_date);
