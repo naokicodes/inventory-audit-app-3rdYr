@@ -85,8 +85,9 @@
       statusEl.textContent = text;
       statusEl.className = 'status-message' + (kind ? ' ' + kind : '');
     }
+    // '' (not null) when there is none: node.append(null) would write "null".
     function refusalFor(key) {
-      return refusal && refusal.key === key ? el('p', { className: 'refusal', textContent: refusal.text }) : null;
+      return refusal && refusal.key === key ? el('p', { className: 'refusal', textContent: refusal.text }) : '';
     }
     const siteCode = () => {
       const r = restaurants.find((x) => String(x.id) === siteSelect.value);
