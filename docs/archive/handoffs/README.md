@@ -43,6 +43,7 @@ listing what changed after it.
 | `ARCHITECTURE-HANDOFF-2026-11-23b` | `9d0d9b6` | 846 | 11-23 evening: A0 #96; A9 round 2 - suppliers, purchaser-run, po-lines and receive specced (ADR-119 to ADR-123); beta-3.2 on the PC; PR #97's review fixes recovered after a power cut. |
 | `ARCHITECTURE-HANDOFF-2026-11-30` | `a983a79` | 929 | 11-30: A0 #100 to #105; save-safety built in two PRs and merged; the four colors (ADR-128); the roster for the supervisors, its staff-friendly pages and Fill's dry run (ADR-129 to ADR-131). The 11-26 chat (ADR-124 to ADR-127) left no handoff. |
 | `ARCHITECTURE-HANDOFF-2026-11-30b` | `f2760de` | 958 | 11-30 evening: cost-guard, preview-pid and site-picker merged; beta-4 tagged (14 smoke lines); shipments-error for beta-4.1; allocations-filter and cost-guard-ii specced; Marble left - every lane is Naoki's. |
+| `ARCHITECTURE-HANDOFF-2026-11-30c` | `f2760de` | 958 | 11-30 night: issue #112 answered as built (PR #111); ADR-132 - the supervisor's staff test runs roster-stations to roster-fill, then beta-5; a Roster menu group; the roster steps checked against the code before they build. |
 
 Not here: the 2026-09-15 handoff and the dispatcher handoff (never committed),
 and `architect-notes-PRIVATE.md` (stays private). Decisions 1-94 from the 10-22 to
