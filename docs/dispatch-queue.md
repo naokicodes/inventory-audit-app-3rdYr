@@ -580,6 +580,7 @@ Touches: server/db/schema.sql, server/engines/roster.js, server/engines/roster.t
 PUBLIC -> click-through. Full spec: session-status.md -> "Step roster-week".
 
 ### Step roster-views - the 3 days and Week views, the People tab and Print  [blocked: roster-week]
+**CLOSED 2026-12-03, PR #117 (`7e6af3f`).**
 Touches: public/roster.html, server/uiShell.test.js
 ADR-133 (roster-week built in two), ADR-129, ADR-130: Day | 3 days | Week | People on the Roster
 page; the paper grid; Print on A4, Short or Long with the "Prepared by" footer. No schema, no new

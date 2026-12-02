@@ -4429,6 +4429,7 @@ text above.
 - Touches unchanged (the ADR-132 list: nine files).
 
 ## Step roster-views - the 3 days and Week views, the People tab and Print (A6)
+**CLOSED 2026-12-03, PR #117 (`7e6af3f`).**
 
 Decided 2026-12-02 (ADR-133: roster-week built in two), with ADR-129 and ADR-130. DEPENDS ON
 roster-week. Shares public/roster.html with roster-week, roster-day-status and roster-fill: after
