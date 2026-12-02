@@ -15,9 +15,10 @@
     .week-bar { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin: 0 0 0.6rem; max-width: 26rem; }
     .week-bar button { min-height: 48px; min-width: 48px; font-size: 1.2rem; }
     .week-label { font-weight: 600; font-size: 1.1rem; text-align: center; flex: 1; }
-    /* Day tabs: one non-wrapping row that scrolls sideways itself (ADR-077). */
-    .days { display: flex; gap: 0.35rem; overflow-x: auto; margin: 0 0 1rem; padding-bottom: 0.2rem; }
-    .days button { flex: 0 0 auto; min-height: 48px; min-width: 3.4rem; padding: 0.3rem 0.5rem; background: var(--paper); border: 1px solid var(--line2); line-height: 1.15; }
+    /* Day tabs: one non-wrapping row; the seven share the width so all fit at
+       390px, and it still scrolls sideways itself if they cannot (ADR-077). */
+    .days { display: flex; gap: 0.25rem; overflow-x: auto; margin: 0 0 1rem; padding-bottom: 0.2rem; max-width: 32rem; }
+    .days button { flex: 1 1 0; min-width: 2.5rem; min-height: 48px; padding: 0.3rem 0.1rem; background: var(--paper); border: 1px solid var(--line2); line-height: 1.15; }
     .days button[aria-selected="true"] { background: var(--ink); color: var(--card); border-color: var(--ink); }
     .days .dnum { display: block; font-size: 1.05rem; font-weight: 600; }
     .days .dname { display: block; font-size: 0.8rem; }
