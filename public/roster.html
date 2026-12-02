@@ -470,10 +470,8 @@
       out.push(modes);
       if (d.status === 'ON_DUTY') {
         const choices = stationsFor(p);
-        const current = jobs.find((x) => x.slot === sheet.slot);
+        // Only the server's choices: a switched-off station cannot be chosen (roster-week spec).
         const opts = [[null, 'Pick a station'], ...choices.map((s) => [s.id, s.site_code === data.site_code ? s.name : `${s.name} (${s.site_code})`])];
-        // A switched-off station or row stays readable until changed.
-        if (current && d.station_id === current.station_id && !choices.some((s) => s.id === d.station_id)) opts.push([current.station_id, `${current.station_name} (off)`]);
         out.push(field('Station', select(opts, d.station_id, (v) => { d.station_id = v; d.station_shift_id = null; sheet.refusal = null; renderSheet(); })));
         const station = stationChoice(d.station_id);
         if (station && station.rows.length) {

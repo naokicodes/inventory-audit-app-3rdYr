@@ -171,6 +171,19 @@ test('next_week_has_entries turns true once next week has an entry at the site',
   assert.strictEqual((await call('GET', `/api/roster/week?site=RA&date=${MON}`, 'sup')).body.next_week_has_entries, true);
 });
 
+test('a switched-off station is not offered: gone from station_choices, its entry stays; the page lists only those choices', async () => {
+  const pastry = stations.createStation(db, { site_code: 'RA', name: 'Pastry' }, setup).id;
+  const cara = staff.createStaff(db, { name: 'Cara', main_station_id: pastry }, setup).id;
+  const res = await call('PUT', '/api/roster/entry', 'sup', { staff_id: cara, date: MON, status: 'ON_DUTY', station_id: pastry });
+  assert.strictEqual(res.status, 200, JSON.stringify(res.body));
+  stations.updateStation(db, pastry, { active: 0 }, setup);
+  const week = (await call('GET', `/api/roster/week?site=RA&date=${MON}`, 'sup')).body;
+  assert.ok(!week.station_choices.some(s => s.id === pastry), 'Pastry is not a choice once switched off');
+  assert.strictEqual(week.entries.find(e => e.staff_id === cara).station_id, pastry, 'the entry on it stays');
+  const page = fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'roster.html'), 'utf8');
+  assert.ok(!page.includes('(off)'), 'the person sheet adds no "(off)" station to the list');
+});
+
 const server = app.listen(0, async () => {
   base = `http://127.0.0.1:${server.address().port}`;
   let passed = 0, failed = 0;
