@@ -48,6 +48,11 @@ such as `server/db/dev.db`: point DB_PATH at it, run `npm run reseed`, then `npm
 then start the app on it. Real people reach the restaurant PC only through the people workbook
 (import-identity).
 
+**Test Admin's password (ADR-134):** in the same shell that starts the server, set ADMIN_PASSWORD
+to a throwaway word you make up (`$env:ADMIN_PASSWORD = "<word>"` in PowerShell), and give the word
+to the click-checker with the accounts; Test Admin logs in with it. The shell's value wins over
+`.env`. Never write the word in the repo, a PR, an issue or a comment.
+
 | Account | Role | Sites | Shows |
 |---|---|---|---|
 | Test Admin | admin | (bypass) | Settings, every site |
@@ -57,6 +62,7 @@ then start the app on it. Real people reach the restaurant PC only through the p
 | Test Commi | checker | COM-A | the commissary (never blind) |
 | Test Floater | checker | RA, FC | two sites |
 | Test No Sites | checker | none | the site refusal |
+| Test Supervisor RA | supervisor | RA | the Staff and Roster pages' buttons (manage_staff, roster_all at RA only) |
 
 ## Beta smoke list
 

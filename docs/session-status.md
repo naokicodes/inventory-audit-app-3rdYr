@@ -132,9 +132,38 @@ the runner reads the last count line in each file.
 **Decision records - from 2026-10-20 (ADR-001).** New and harvested decisions live in
 `docs/decisions/` (one file each, with the why); retired handoffs live in
 `docs/archive/handoffs/` (history, not current). Recorded so far: ADR-001
-to ADR-132; the index, and a map from handoff item numbers to records, is in
+to ADR-134; the index, and a map from handoff item numbers to records, is in
 `docs/decisions/README.md`. If an entry here and an ADR
 disagree, that is a bug: ask Naoki and fix both the same day.
+
+### 2026-12-02 architect (A0: #111 and #113 merged; roster-staff, roster-week and cost-guard-ii checked against the code) - decided (recorded: ADR-133, ADR-134)
+
+- **Where things stand:** PR #111 (allocations-filter) merged 11-30 (`f2fb15b`, closed
+  `c8fc890`); PR #113 (roster-stations) merged 12-02 (`2ba1928`, closed `5880da4`; 989 tests). No
+  open PRs. The 11-30c handoff is archived (drop-in 2026-12-02-01).
+- **Who sees and who sets what (ADR-133):** the staff list and the roster need a login and show the
+  restaurants the person can use (management and admins: all); everyone sees, only the editing
+  switches edit. A person's own details are set at their home restaurant; a cover or standing access
+  at a station, and its cover order and "can do both", at the station's restaurant - so the main
+  supervisor lends people across restaurants. "Link a login" offers unlinked logins of that
+  restaurant (not management). The Staff page gets People and Stations tabs. "Add someone" moves a
+  person placed elsewhere, as Absent's cover does.
+- **roster-week in two (ADR-133):** roster-week (the data, the routes, the Day view), then
+  roster-views (3 days, Week, People, Print). Order: roster-staff -> cost-guard-ii -> roster-week
+  -> roster-views -> roster-day-status -> roster-fill.
+- **The pre-build checks:** roster-staff gains its routes, the read rule, the cross-restaurant rule,
+  the switched-off-station warning and Claude checks as Test Supervisor RA; roster-week gains its
+  routes (remove a job, the day note), the head chef's rights said exactly and "Needs you" before
+  anyone is placed; cost-guard-ii's head-chef Save sends only the conversion (as written, Settings'
+  admin-only item save refused it first) and its box takes the keypad. Each spec's 2026-12-02 block.
+- **Click-checks as Test Admin (ADR-134):** the session that starts a server for a click-through
+  sets a throwaway ADMIN_PASSWORD in that shell and gives the word to the click-checker; never in
+  the repo. The restaurant PC has its own; the laptop's `.env` gets one Naoki chooses.
+- **Still open:** the scullery's minimums (before the staff test's data); a shared tablet's login;
+  beta-3.2's tablet check; backup-restore's and restaurant-pc-ii's Windows checks on the laptop;
+  rice per tray and the sack; the receipt photos; the tally's three lines; Forequarter's switch date
+  and the commissary's October line; the people import at the PC; PR #96's practice reply (A17);
+  the laptop's ADMIN_PASSWORD and COOKIE_SECRET (Naoki).
 
 ### 2026-11-30 architect, night (beta-4.1; A0 #111 and issue #112; the roster chain checked before it builds) - decided (recorded: ADR-132)
 
@@ -4082,6 +4111,67 @@ above.
   server says can_manage (manage_staff at the site) so the page shows its buttons; the staff-friendly
   pass. A cover's order stays up and down buttons, never a typed number.
 
+**Decisions 2026-12-02 (ADR-133; the pre-build check against the code after roster-stations;
+Naoki).** These override any reading of the text above.
+- **Routes** (server/routes/staff.js, beside the stations routes; scoped paths only, never a bare
+  router.use):
+  - GET /api/staff?site= -> { staff, covers, can_manage, station_choices, login_choices }. Logged
+    out: 401 ("Log in to see this"). A site the person cannot use (ADR-091; management and admins
+    pass): 403. staff = the people whose home site is that site, each with main station, usual
+    break, also works, sub-stations and access (each with its site), login name and active, and a
+    warning when the main station is switched off (roster-stations' Inactive edge state). covers =
+    for each station of the site, its covers in cover_order with "both" and each cover's home site.
+    station_choices (the active stations, with their active rows, of every site where the person
+    has manage_staff) and login_choices (below) are sent only with can_manage =
+    can(user, 'manage_staff', site).
+  - POST /api/staff { name, main_station_id, usual_break? }: manage_staff at the main station's
+    site. The Roster page's "Add person" (roster-week) uses it too.
+  - PUT /api/staff/:id { name?, main_station_id?, usual_break?, also_station_id?, also_shift_id?,
+    active? }: manage_staff at the home site; a main station at another site also needs it there.
+  - PUT /api/staff/:id/stations { subs: [station ids], access: [station ids] }: setStations with the
+    full lists. Each station added or removed needs manage_staff at THAT station's site (ADR-133);
+    the person's home site is neither enough nor needed for it. One station not allowed refuses the
+    whole save, naming it.
+  - PUT /api/staff/:id/login { user_id } and DELETE /api/staff/:id/login: manage_staff at the home
+    site.
+  - PUT /api/stations/:id/covers/:staffId { move: 'up' | 'down' } or { both: true | false }:
+    manage_staff at the station's site.
+- **"Link a login" (ADR-133):** login_choices = the active logins with no staff link that can use
+  the site (ADR-091's rule), management (read_only) left out. Linking any other is refused (400,
+  naming the login).
+- **The page (ADR-133):** two tabs at the top, People (opens first) and Stations (roster-stations'
+  section as built). People: the site's people grouped by main station in station order, each line
+  with name, usual break, sub-stations, access and the login's name, a warning when the main station
+  is switched off; "Add a person" is the tab's one accent action. Tapping a person opens their form
+  (name, main station, usual break, also works, sub-stations, standing access, link a login, on or
+  off). Under each station: its covers in order with up and down buttons and a "Can do both" tick;
+  a cover from another site shows its restaurant. Buttons only where the server allows: can_manage
+  for the site, station_choices for another site's stations (an existing sub-station elsewhere
+  shows without a remove button). Switching a person off asks in the page, never a browser pop-up
+  (ADR-093).
+- **Edge states** (replacing the line above): Failure - one transaction per action; a refusal shows
+  the server's message where it happened and saves nothing. Empty - "No staff yet - import the
+  workbook or add a person"; a station with no covers shows none. Stale - reload after each action.
+  Blocked - logged out "Log in to see this"; another site's list 403 with its message; without
+  manage_staff the list without buttons and 403 on writes; a station at a site without manage_staff
+  is not offered, and a save naming it is refused by name. Inactive - a switched-off person is never
+  offered in pickers or copied into a new week, and their login stays an account; a person whose
+  main station is switched off shows a warning; a switched-off station is not in station_choices.
+  Two devices - a duplicate name gets the duplicate error; for cover order the last save wins.
+- **Tests add:** GET /api/staff - 401 logged out, 403 at another site for a checker, management
+  reads every site, can_manage true and false, the choices only with can_manage; login_choices
+  leaves out linked, inactive, management and other-site logins, and linking one of those is
+  refused; a sub-station or access at another site's station is refused without manage_staff there
+  and allowed with it (adding and removing), with no switch needed at the person's home site; cover
+  order and "both" need manage_staff at the station's site; the switched-off-station warning.
+- **Claude checks** (390px, then desktop): as Test Supervisor RA (the supervisor role at RA: it has
+  manage_staff) - add two people at RA, give one a sub-station, standing access on a non-kitchen
+  station, a usual break and a login; reorder a station's covers and tick "Can do both"; switch a
+  person off and see the warning when a station is switched off; FC's stations are not offered. As
+  Test Head Chef RA - the list without buttons. Logged out - "Log in to see this". **You check:**
+  the People tab at phone width (big buttons, one accent action, refusals in red).
+- Touches unchanged (the eight files above, server/db/importSettings.test.js included).
+
 ## Step roster-week - the weekly roster: placements, rest days, copy last week (A6)
 **Hold lifted 2026-11-16 (ADR-096):** see the decision block at the end of this step.
 
@@ -4254,6 +4344,121 @@ and 11-17 blocks included.
 - Before it builds, the architect checks the whole spec against the code: its three 2026-11-30
   blocks make it the largest roster step, and it may split (for example the views, then the print).
 
+**Decisions 2026-12-02 (ADR-133; the pre-build check; Naoki).** These override any reading of the
+text above.
+- **The split:** this step builds the data, the routes and the Day view. The 3 days and Week views,
+  the People tab and Print (the ADR-129 block's Views, People tab and Print; the ADR-130 block's
+  Week view and People tab) move to the new step roster-views. Here the page opens on the Day view
+  with no view buttons yet.
+- **Routes** (server/routes/roster.js; scoped paths only):
+  - GET /api/roster/week?site=&date= (any date in the week) -> { monday, business_date,
+    can_edit_all, can_edit_kitchen, stations (in order, with their active rows and minimums),
+    people, entries (every slot, each with closed_yesterday and "changed by": the name of
+    updated_by_user_id and updated_at), day_notes, short (per day, each row or station with fewer
+    people on duty than its minimum) }. Logged out: 401; a site the person cannot use: 403
+    (ADR-133; management and admins pass).
+  - PUT /api/roster/entry { staff_id, date, slot (default 1), status, station_id, station_shift_id,
+    break_text, note }.
+  - DELETE /api/roster/entry { staff_id, date, slot }: removes that job; slot 1 removes the day's
+    entry with its other jobs (back to "not set").
+  - POST /api/roster/start-week { site, monday }: roster_all at that site.
+  - PUT /api/roster/day-note { site, date, note }: roster_all at that site; a blank note removes it.
+- **Who edits, said exactly (ADR-107):** roster_all at the person's home site edits all their
+  entries. roster_kitchen edits an entry when every station it touches, before and after, is a
+  kitchen station at a site where the editor has roster_kitchen; and it sets or removes the day off
+  of a person whose main station is a kitchen station, with roster_kitchen at their home site. A
+  roster_kitchen change that would remove a non-kitchen job (a day off over a bar job) is refused,
+  naming the job.
+- Setting slot 1 to anything but ON_DUTY removes the day's other jobs in the same transaction
+  (activity_log DELETE rows). Picking someone on duty under "Day off: +" names what they leave
+  before Save ("<name> leaves <station>").
+- **"Needs you"** shows the short rows only here (the amber changes come with roster-day-status). A
+  row is short when fewer people are on duty there that day than its minimum; a station without
+  rows uses its own minimum; a minimum of 0 is never short; a person with two jobs counts at each.
+  A day with nobody on duty shows "Nobody is placed yet" instead (with Start the week while the week
+  has no day offs). The short count lives in roster.js, for roster-fill to reuse.
+- **"Add someone" (ADR-133):** from a short row, that station's covers first in cover_order, then
+  everyone else active of the site, each with today's status (free, at <station>, day off). Free:
+  placed on that row. Placed elsewhere: their first job moves, the sheet saying "<name> moves from
+  <station>" before Save. On a day off: "Works on their day off?", then placed. "Add another job"
+  stays on the person sheet.
+- **"Set up next week"** (from Saturday by the business date until next week has entries) opens
+  next week on Start the week; roster-fill adds its other steps. The Day view's totals come with
+  roster-day-status.
+- **The person sheet here:** On duty (station, then row, the break prefilled from usual_break, a
+  note), Day off, "Add another job", "Remove this job" on a second or later job, and Save; the other
+  buttons come with roster-day-status. "Changed by <name>, <time>" comes from the entry.
+- **Reads (ADR-133):** a login; the restaurants the person can use; management and admins every
+  restaurant. Without edit rights the Day view shows everything, with no buttons.
+- **Edge states** (replacing the line above): Failure - one transaction per change; a refusal shows
+  the server's message and saves nothing. Partial - a half-built week is fine; empty cells show
+  "not set". Empty - a week with no day offs offers Start the week; a day with nobody on duty shows
+  "Nobody is placed yet". Stale - the day reloads after each save and shows "Changed by". Blocked -
+  logged out "Log in to see this"; another restaurant 403; without edit rights no buttons and 403
+  on writes; a head chef's change touching a non-kitchen job is refused by name. Inactive - an
+  inactive station or row cannot be chosen, and entries on it stay, greyed; an inactive person stays
+  in past weeks only. Two devices - last save wins; both changes are in activity_log.
+- **Tests add:** the reads' 401 and 403; DELETE of slot 1 removes the other jobs and of slot 2 only
+  itself; the day note saved, replaced and removed by a blank; the short count (below the minimum,
+  a minimum of 0, a person with two jobs); a roster_kitchen day off refused over a bar job; the
+  head chef's rights at another site's kitchen refused.
+- **Claude checks** (390px): setup as Test Supervisor RA on the Staff page - a kitchen station with
+  two rows, a bar station, four people at RA. Then: Start the week, set a day off, place someone on
+  a row with a break, add another job and remove it, write the day note, "Add someone" on a short
+  row (a free cover, then someone placed elsewhere: "moves from"); "Nobody is placed yet" on an
+  empty day. As Test Admin - place an RA person at an FC station; RA's day shows them "at FC" and
+  FC's day lists them as a visitor. As Test Head Chef RA - a kitchen person's day off saves; a bar
+  person has no buttons. Logged out - "Log in to see this". **You check:** the Day view at phone
+  width.
+- Touches unchanged (the ADR-132 list: nine files).
+
+## Step roster-views - the 3 days and Week views, the People tab and Print (A6)
+
+Decided 2026-12-02 (ADR-133: roster-week built in two), with ADR-129 and ADR-130. DEPENDS ON
+roster-week. Shares public/roster.html with roster-week, roster-day-status and roster-fill: after
+roster-week, before roster-day-status. No schema change and no new route.
+
+What the supervisor sees: "Day | 3 days | Week | People" at the top of the Roster page. Week is his
+paper sheet; from a computer he prints it on A4, Short or Long.
+
+- **Views (ADR-129):** "Day | 3 days | Week" at every width. Day is roster-week's view (a phone opens
+  on it); 3 days shows three day columns from the chosen day; Week is the paper grid. On a narrow
+  screen 3 days and Week scroll sideways inside their own box (ui-conventions' wide tables, the
+  table-scroll class). The last view is remembered on the device (localStorage, in try/catch).
+- **The Week grid** (roster-week's 11-16 block, ADR-130): the stations and their rows in order down
+  the side (row names as on paper), Monday to Sunday across; each cell the people with short break
+  times ("1-2"); a person working at another restaurant shown in their own slot with it; the day
+  notes above the days; the Day off block under the grid. Small type is fine. The Leave and Floater
+  blocks and the totals rows come with roster-day-status.
+- **People (ADR-129, ADR-130):** beside the views, a button per active station of the site, "All"
+  first. A station lists the people with it as their main station, then its covers in cover_order,
+  sorted not placed that day first, then placed elsewhere, then on a day off; each with this week's
+  day offs and today's status. "All" groups everyone by main station in station order. It reads GET
+  /api/roster/week and GET /api/staff. The month counts come with roster-day-status.
+- **Print (ADR-129, ADR-130),** on Week: a paper choice A4, Short (8.5 x 11 in) or Long (8.5 x 13
+  in), remembered on that computer (localStorage, in try/catch). The print style sets that page
+  size, landscape, colors printed, no blank boxes or signature lines, the margins left free, and
+  fits the week on one page; a footer "Prepared by <name> - <date and time>" (the viewer at print
+  time). Checked from a computer's browser; a phone's print is not checked yet.
+- **Colors:** ADR-128.
+
+Edge states: Failure - a failed read shows the server's message and keeps the view buttons.
+Partial - a half-built week shows "not set" cells and prints as it is. Empty - a week with no
+entries shows its grid with "not set"; People with no staff shows "No staff yet". Stale - a view
+reloads the week when chosen. Blocked - as roster-week (logged out, another restaurant); without
+edit rights the views are the same, read only. Inactive - an inactive station shows in the grid
+only where entries use it, greyed, and gets no People button. Two devices - none (reads only).
+
+Tests: uiShell.test.js - roster.html has the four buttons (Day, 3 days, Week, People), the three
+paper sizes and the "Prepared by" footer (static checks, as for sales.html).
+
+Claude checks (390px, then 1280px): as Test Supervisor RA, with roster-week's setup - Day, 3 days
+and Week at 390px (Week scrolls sideways in its box); People: a station's button lists its main
+people first, then its covers in order; at 1280px the print preview fits one page on A4, Short and
+Long, with the footer. **You check:** the Week grid on a computer, and one printout on paper.
+
+Touches: public/roster.html, server/uiShell.test.js. PUBLIC -> click-through before merge.
+
 ## Step roster-day-status - leave, sick, absent, floater, covering; the day's totals and head count (A6)
 **Hold lifted 2026-11-16 (ADR-096):** see the decision block at the end of this step.
 
@@ -4337,6 +4542,12 @@ text above.
 - Tests add: Absent with a cover writes both entries in one transaction and moves the cover's
   placement; a refused save writes neither; a swap trades both people's entries on both days with
   four activity_log rows; the counts are absent from the read for a viewer without roster_all.
+
+**Decisions 2026-12-02 (ADR-133).** These add to the blocks above.
+- DEPENDS ON roster-views (shared public/roster.html): the totals go in the Day view and as the Week
+  grid's last rows, the Leave and Floater blocks under the grid, the month counts in the People tab.
+- Reads follow roster-week's 2026-12-02 block (a login; the restaurants the person can use).
+- The architect checks this spec against the code before it builds (ADR-132).
 
 ## Step roster-fill - Fill places the week (A6)
 
@@ -5444,6 +5655,21 @@ Touches: public/roles.html, public/settings.html, server/routes/sideItems.js,
 server/routes/sideItems.test.js, server/routes/roles.test.js. PUBLIC -> click-through: Claude
 checks as Test Head Chef RA (conversion box open, Save shows "Saved"; name and cost locked) and Test
 Counter RA (all locked); as Test Admin the two new toggles change and stay after a reload.
+
+**Decisions 2026-12-02 (the pre-build check against the code; Naoki).** These override any reading
+of the text above.
+- **The head chef's Save:** Settings' side-item Save (saveSideItem, not saveRow - the text above is
+  wrong there) sends the item's PUT (admin-only), then the conversion, then the link's PUT, and stops
+  at the first refusal: as written, a head chef's Save is refused before her conversion is saved.
+  For a person without admin, Save sends only the conversion (POST /api/side-items/:id/units) and
+  shows "Saved" or the server's message in the form's status line.
+- **The "how many" box** becomes #105's keypad text box (type="text", inputmode="decimal") and sends
+  what was typed; setUnit already refuses anything but a number above 0, so "1,5" is refused, never
+  saved as 15.
+- The Test Admin checks log in with the session's throwaway admin word (ADR-134).
+- Tests add: as a head chef, POST units 200 while PUT /api/side-items/:id stays 403; "1,5" as
+  per_main refused with nothing saved.
+- Touches unchanged.
 
 ## Step side-items - the side-item catalog and its import (A8)
 **CLOSED 2026-11-14, PR #74 (`c3b1777`).**

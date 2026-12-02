@@ -181,6 +181,11 @@ is. Read the step's own section in `session-status.md` before starting.
 > roster-fill; then the smoke list, tag beta-5 and the PC. The architect checks each roster step's
 > Touches against the code before it builds (roster-stations checked 11-30; roster-staff's and
 > roster-week's Touches fixed).
+> **2026-12-02:** allocations-filter (PR #111) and roster-stations (PR #113) closed. roster-week
+> is built in two (ADR-133): roster-week, then the new roster-views. Order: roster-staff ->
+> cost-guard-ii -> roster-week -> roster-views -> roster-day-status -> roster-fill. roster-staff,
+> cost-guard-ii and roster-week were checked against the code on 12-02 (their 2026-12-02 blocks);
+> roster-day-status and roster-fill get the same check before they build.
 
 #### Fable fixes (2026-11-17)
 
@@ -558,20 +563,29 @@ Stations per site (data, never seeded), a kitchen flag, links to sheets (also at
 Stations import tab and the Staff page's Stations section. PUBLIC -> click-through. Full spec:
 session-status.md -> "Step roster-stations".
 
-### 3zm. Step roster-staff - main station, sub-stations, standing access, login link  [blocked: roster-stations]
+### 3zm. Step roster-staff - main station, sub-stations, standing access, login link  [Naoki; runnable]
 **2026-11-16 (ADR-096):** hold lifted. Usual break and "also works". See the spec's decision block.
 **2026-11-30 (ADR-132):** + the importer's tests; the Staff section follows roster-stations' page rules. See the spec's 2026-11-30 block.
+**2026-12-02 (ADR-133):** routes and the read rule named; a cover or access at a station is set at that station's site; "link a login" offers the site's unlinked logins; People and Stations tabs; Claude checks as Test Supervisor RA. See the spec's 2026-12-02 block.
 Touches: server/db/schema.sql, server/engines/staff.js, server/engines/staff.test.js, server/routes/staff.js, server/routes/staff.test.js, scripts/import-settings.js, server/db/importSettings.test.js, public/staff.html
 PUBLIC -> click-through. Full spec: session-status.md -> "Step roster-staff".
 
-### 3zn. Step roster-week - placements, rest days, copy last week  [blocked: roster-staff, business-day]
+### 3zn. Step roster-week - placements, rest days, copy last week  [blocked: roster-staff, cost-guard-ii (order)]
 **2026-11-16 (ADR-096):** hold lifted. Two placements a day, shift rows, breaks, Start the week (day offs only), "Add person", the paper-like week view. See the spec's decision block.
 **2026-11-30 (ADR-132):** shell.js and uiShell.test.js replace index.html; an architect check of the whole spec before it builds (it may split).
+**2026-12-02 (ADR-133):** checked and split: this step builds the data, the routes and the Day view; 3 days, Week, People and Print move to roster-views. Routes named (remove a job, the day note); the head chef's rights said exactly; "Add someone" moves a person placed elsewhere. See the spec's 2026-12-02 block.
 Touches: server/db/schema.sql, server/engines/roster.js, server/engines/roster.test.js, server/routes/roster.js, server/routes/roster.test.js, server/index.js, public/roster.html, public/shell.js, server/uiShell.test.js
 PUBLIC -> click-through. Full spec: session-status.md -> "Step roster-week".
 
-### 3zo. Step roster-day-status - leave, sick, absent, floater, covering; totals and head count  [blocked: roster-week]
+### Step roster-views - the 3 days and Week views, the People tab and Print  [blocked: roster-week]
+Touches: public/roster.html, server/uiShell.test.js
+ADR-133 (roster-week built in two), ADR-129, ADR-130: Day | 3 days | Week | People on the Roster
+page; the paper grid; Print on A4, Short or Long with the "Prepared by" footer. No schema, no new
+route. PUBLIC -> click-through. Full spec: session-status.md -> "Step roster-views".
+
+### 3zo. Step roster-day-status - leave, sick, absent, floater, covering; totals and head count  [blocked: roster-views]
 **2026-11-16 (ADR-096):** hold lifted. Leave as from-to dates; a person counts once. See the spec's decision block.
+**2026-12-02 (ADR-133):** after roster-views (shared roster.html): its totals and month counts go in the views roster-views builds. The architect checks it against the code before it builds.
 Touches: server/engines/roster.js, server/engines/roster.test.js, server/routes/roster.js, server/routes/roster.test.js, public/roster.html
 Provides the staff-meal head-count prefill (A10 uses it). PUBLIC -> click-through. Full spec:
 session-status.md -> "Step roster-day-status".
@@ -727,7 +741,8 @@ sideItems.js with their tests.
 toggles, cubic P1 (head chef's conversion boxes) and P2 (on links, on sheets only) go to
 cost-guard-ii. See the spec's 2026-11-30 block.
 
-### Step cost-guard-ii - the two cost switches on the Roles page; head chefs add conversions from Settings  [Naoki; runnable after #106 merges]
+### Step cost-guard-ii - the two cost switches on the Roles page; head chefs add conversions from Settings  [Naoki; runnable after roster-staff (order, ADR-132)]
+**2026-12-02:** checked against the code: a head chef's Save sends only the conversion (as written, Settings' admin-only item save refused it first); the "how many" box takes the keypad. See the spec's 2026-12-02 block.
 Touches: public/roles.html, public/settings.html, server/routes/sideItems.js, server/routes/sideItems.test.js, server/routes/roles.test.js
 ADR-060, ADR-062: Roles page toggles for see_costs and edit_side_items; conversions only through
 on links on on sheets; GET /api/side-items says can_edit_units and Settings opens just those boxes.

@@ -1,6 +1,6 @@
 # Roster
 
-Status: IRL Confirmed (Silingan, the Nov 16-22 sheet and the 11-17 message; FC, the Nov 2-8 sheet), Written (Likod) - FLOW Drafted (Fill, 2026-11-16; the supervisors' needs, 2026-11-30) - APP Specced (ADR-096, ADR-129, roster-fill)
+Status: IRL Confirmed (Silingan, the Nov 16-22 sheet and the 11-17 message; FC, the Nov 2-8 sheet), Written (Likod) - FLOW Drafted (Fill, 2026-11-16; the supervisors' needs, 2026-11-30) - APP Building (stations built, PR #113; specced: ADR-096, ADR-129, ADR-133, roster-fill)
 
 ## IRL - how it works today
 
@@ -180,6 +180,14 @@ Redrafted 2026-11-16 (ADR-096); it replaces the 11-01 draft.
   then beta-5 at the PC with his login and the Stations, Shifts and Staff tabs from the private
   draft; a Roster group in the menu holds Staff and Roster; the Staff page gets the staff-friendly
   pass.
+- Built 2026-12-02: roster-stations (PR #113) - stations, their shift rows and the sheets they
+  open, on the Staff page.
+- Decided 2026-12-02 (ADR-133): the staff list and the roster need a login and show the restaurants
+  a person can use (everyone sees, only the editing switches edit); covers and standing access at a
+  station are set at the station's restaurant (the main supervisor lends people across
+  restaurants); "link a login" offers the restaurant's unlinked logins; the Staff page has People
+  and Stations tabs; "Add someone" moves a person placed elsewhere; roster-week is built in two,
+  roster-week (the Day view) then roster-views (3 days, Week, People, Print).
 
 ## Open questions
 
