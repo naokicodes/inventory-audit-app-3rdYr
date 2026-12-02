@@ -162,6 +162,7 @@ test('roster.html has the four view buttons, the three paper sizes and the "Prep
   assert.ok(html.includes('@media print'), 'roster.html: a print style');
   assert.ok(/size: \$\{p\.css\}/.test(html) && html.includes("css: '297mm 210mm'") && html.includes("css: '11in 8.5in'") && html.includes("css: '13in 8.5in'"), 'roster.html: landscape page sizes');
   // The remembered view and paper are read and written inside try/catch.
+  assert.ok(html.includes("remembered(VIEW_KEY, ['day', '3days', 'week', 'people'], 'day')") && html.includes('remember(VIEW_KEY, next);'), 'roster.html: People is a remembered view too');
   assert.ok(/try \{\s*const v = localStorage\.getItem\(key\)/.test(html) && /try \{ localStorage\.setItem\(key, value\)/.test(html), 'roster.html: storage in try/catch');
 });
 

@@ -162,8 +162,8 @@
     let weekDate = null;  // any date in the week shown (null = today's)
     let day = null;       // the date shown
     let sheet = null;     // what the open sheet shows (see openSheet)
-    // Step roster-views: 'day' | '3days' | 'week' | 'people'. The last of the
-    // first three is remembered on the device (storage can be unavailable).
+    // Step roster-views: 'day' | '3days' | 'week' | 'people'. The last view
+    // is remembered on the device (storage can be unavailable).
     const VIEW_KEY = 'roster.view';
     const PAPER_KEY = 'roster.paper';
     function remembered(key, allowed, fallback) {
@@ -176,7 +176,7 @@
     function remember(key, value) {
       try { localStorage.setItem(key, value); } catch (e) { /* not remembered */ }
     }
-    let view = remembered(VIEW_KEY, ['day', '3days', 'week'], 'day');
+    let view = remembered(VIEW_KEY, ['day', '3days', 'week', 'people'], 'day');
     let peopleStation = 'all';  // the People tab: 'all' or a station id
 
     function el(tag, props, ...children) {
@@ -337,7 +337,7 @@
     // The views bar: choosing a view reloads the week (stale-proof).
     function setView(next) {
       view = next;
-      if (next !== 'people') remember(VIEW_KEY, next);
+      remember(VIEW_KEY, next);
       say('');
       load();
     }
