@@ -3869,6 +3869,7 @@ to "head chef") are refused on create and on rename.
 - PR #83 changes to match; then the phone check (ADR-039).
 
 ## Step roster-stations - stations as roster rows, and which sheets each opens (A6)
+**CLOSED 2026-12-02, PR #113 (`2ba1928`).**
 **Hold lifted 2026-11-16 (ADR-096):** see the decision block at the end of this step.
 
 Decided ADR-012 and ADR-037. DEPENDS ON sheets-tier1 (3u: sheet_definitions), import-identity (3j:

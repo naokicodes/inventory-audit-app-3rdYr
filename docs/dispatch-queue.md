@@ -550,6 +550,7 @@ The first cut of the Discord-style screen. PUBLIC -> click-through. Full spec: s
 **2026-11-15 (#84, ADR-095):** the four switch lines stay; Remove works on an inactive role's assignment; Add role copies checker by default. PR #83 changes to match. See the spec.
 
 ### 3zl. Step roster-stations - stations as roster rows and the sheets they open  [Naoki; runnable after PR #111 merges (shared file)]
+**CLOSED 2026-12-02, PR #113 (`2ba1928`).**
 **2026-11-16 (ADR-096):** hold lifted. Shift rows (name, kind, minimum) per station, a Shifts import tab. See the spec's decision block.
 **2026-11-30 (ADR-132):** Touches follow the shared menu and the importer's tests; a Roster menu group; the site helper, can_manage and keypad boxes on the Staff page; the staff-friendly pass. See the spec's 2026-11-30 block.
 Touches: server/db/schema.sql, server/engines/stations.js, server/engines/stations.test.js, server/routes/staff.js, server/routes/staff.test.js, server/index.js, scripts/import-settings.js, server/db/importSettings.test.js, public/staff.html, public/shell.js, server/uiShell.test.js
