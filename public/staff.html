@@ -32,6 +32,7 @@
     .form input.name { flex: 1 1 11rem; min-width: 0; }
     .form input.min { width: 4.5rem; }
     button.main { background: var(--accent); color: var(--card); border-color: var(--accent); }
+    .shift .refusal { flex-basis: 100%; }
     .refusal { color: var(--danger); background: var(--danger-tint); border-radius: 6px; padding: 0.2rem 0.5rem; margin: 0.4rem 0 0; }
     .empty { color: var(--ink2); }
     #add-station { margin: 0 0 1rem; }
@@ -87,7 +88,7 @@
     }
     // '' (not null) when there is none: node.append(null) would write "null".
     function refusalFor(key) {
-      return refusal && refusal.key === key ? el('p', { className: 'refusal', textContent: refusal.text }) : '';
+      return refusal && refusal.key === key ? el('p', { className: 'refusal', role: 'alert', textContent: refusal.text }) : '';
     }
     const siteCode = () => {
       const r = restaurants.find((x) => String(x.id) === siteSelect.value);
@@ -124,21 +125,29 @@
       await load();
     }
 
+    // Only the newest load draws: a slow answer for a restaurant the person
+    // has since switched away from is dropped.
+    let loadCount = 0;
     async function load() {
       const site = siteCode();
       if (!site) return;
+      const mine = ++loadCount;
+      const current = () => mine === loadCount;
       let res;
       try {
         res = await fetch(`/api/stations?site=${encodeURIComponent(site)}`);
       } catch (err) {
-        say(await AppShell.loadFailedText(err), 'error');
+        if (current()) say(await AppShell.loadFailedText(err), 'error');
         return;
       }
       if (!res.ok) {
-        say(await AppShell.loadFailedText(res), 'error');
+        const text = await AppShell.loadFailedText(res);
+        if (current()) say(text, 'error');
         return;
       }
-      data = await res.json();
+      const body = await res.json();
+      if (!current()) return;
+      data = body;
       render();
     }
 
@@ -199,7 +208,8 @@
             button(shift.active ? 'Turn off' : 'Turn on', () => act('PUT', url, { active: !shift.active }, shift.active ? 'Turned off.' : 'Turned on.', key))));
         }
       }
-      return el('div', {}, li, refusalFor(key));
+      li.append(refusalFor(key));
+      return li;
     }
 
     function renderStation(station, manage, isFirst, isLast) {

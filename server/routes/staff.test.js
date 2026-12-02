@@ -130,6 +130,8 @@ test('rows: add, rename, kind, minimum, move, switch off; a row of another stati
     [['Closer 2PM-Close', 'CLOSER', 0, 0], ['Opener 9AM-8PM', 'OPENER', 2, 1]]);
   assert.strictEqual((await call('PUT', `/api/stations/${bar}/shifts/${id}`, 'supervisor', { name: 'X' })).status, 404);
   assert.strictEqual((await call('PUT', '/api/stations/9999', 'supervisor', { name: 'X' })).status, 404);
+  assert.strictEqual((await call('PUT', '/api/stations/9999', null, { name: 'X' })).status, 401, 'logged out: 401 before 404');
+  assert.strictEqual((await call('DELETE', `/api/stations/${grill}/sheets/9999`, 'supervisor')).status, 404, 'an unknown sheet');
 });
 
 test('"1,5", 1.5 and -1 as a minimum: 400 naming the station or row, nothing saved', async () => {

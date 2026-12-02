@@ -36,8 +36,10 @@ function answer(res, fn) {
   }
 }
 
-// The station named by :id, or a 404 answered (null).
+// The station named by :id, or null after answering 401 (logged out, checked
+// first so every write answers the same) or 404.
 function stationOr404(req, res) {
+  if (!req.user) { res.status(401).json({ error: 'Log in first' }); return null; }
   const station = stations.getStation(db, Number(req.params.id));
   if (!station) res.status(404).json({ error: 'No such station' });
   return station || null;

@@ -36,7 +36,7 @@ const ctx = { actor: 'Test Admin', source: 'MANUAL' };
 const sheet = (db, site, category) =>
   db.prepare('SELECT id FROM sheet_definitions WHERE site_code = ? AND category = ?').get(site, category).id;
 const refusal = fn => { try { fn(); } catch (err) { return { status: err.status, message: err.message }; } return null; };
-const logs = (db, type) => db.prepare('SELECT * FROM activity_log WHERE entity_type = ?').all(type);
+const logs = (db, type) => db.prepare('SELECT * FROM activity_log WHERE entity_type = ? ORDER BY id').all(type);
 const count = (db, table) => db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get().n;
 
 test('create and list per site, in order; a new station goes last', () => {
@@ -89,6 +89,7 @@ test('link a sheet at another site (Commissary -> COM-A Commi); stationsForSheet
   assert.strictEqual(refusal(() => s.linkSheet(db, commissary.id, 9999, ctx)).status, 404);
   assert.deepStrictEqual(s.unlinkSheet(db, bar.id, commi, ctx), { changed: true });
   assert.deepStrictEqual(s.unlinkSheet(db, bar.id, commi, ctx), { changed: false });
+  assert.strictEqual(refusal(() => s.unlinkSheet(db, bar.id, 9999, ctx)).status, 404, 'an unknown sheet');
   assert.deepStrictEqual(s.stationsForSheet(db, commi).map(x => x.name), ['Commissary']);
 });
 

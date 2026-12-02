@@ -200,6 +200,7 @@ function linkSheet(db, stationId, sheetDefinitionId, ctx = {}) {
 /** Unlinks a sheet from a station (the Staff page only; the import never unlinks). Returns { changed }. */
 function unlinkSheet(db, stationId, sheetDefinitionId, ctx = {}) {
   if (!getStation(db, stationId)) throw fail(404, 'No such station');
+  if (!db.prepare('SELECT id FROM sheet_definitions WHERE id = ?').get(sheetDefinitionId)) throw fail(404, 'No such sheet');
   const linked = db.prepare('SELECT 1 FROM station_sheets WHERE station_id = ? AND sheet_definition_id = ?').get(stationId, sheetDefinitionId);
   if (!linked) return { changed: false };
   return withTransaction(db, () => {
