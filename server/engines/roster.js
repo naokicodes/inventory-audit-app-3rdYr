@@ -3,6 +3,9 @@
 // its row, or a day off), more jobs on the same day, Start the week (last
 // week's day offs), a note for the day, and the short rows ("Needs you").
 // Weeks run Monday to Sunday (businessDay.js' mondayOf).
+// Step roster-day-status (ADR-096, ADR-107, ADR-129, ADR-130): absent (with
+// its cover in one Save), leave and sick leave over dates, floater, covering
+// someone, swap days, the day's totals (headCount) and the month counts.
 //
 // A person's day is slot 1; slot 2, 3 and so on are more jobs that day, each
 // ON_DUTY at another row or station, only while slot 1 is ON_DUTY. Setting
@@ -28,15 +31,21 @@
 const { withTransaction, logActivity } = require('../db/activityLog.js');
 const { resolveSiteCode } = require('../db/siteAccess.js');
 const { can } = require('../db/permissions.js');
-const { mondayOf } = require('../businessDay.js');
+const { mondayOf, businessDate } = require('../businessDay.js');
 const { isIsoDate } = require('../validate.js');
 const { getStation, getShift, listShifts } = require('./stations.js');
 const { getStaff } = require('./staff.js');
 
-// All six from day one, so roster-day-status needs no migration. This step
-// sets the first two.
+// All six from day one (roster-week); roster-day-status sets the other four.
+// Every status but ON_DUTY is the whole day (slot 1) with no station, at the
+// person's home site.
 const STATUSES = ['ON_DUTY', 'REST_DAY', 'LEAVE', 'SICK_LEAVE', 'ABSENT', 'FLOATER'];
-const SET_HERE = ['ON_DUTY', 'REST_DAY'];
+const LEAVES = ['LEAVE', 'SICK_LEAVE'];
+// The words a refusal uses for a whole-day status.
+const WHOLE_DAY = { REST_DAY: 'A day off', LEAVE: 'Leave', SICK_LEAVE: 'Sick leave', ABSENT: 'Absent', FLOATER: 'A floater' };
+const LOWER_WORD = { REST_DAY: 'on a day off', LEAVE: 'on leave', SICK_LEAVE: 'on sick leave', ABSENT: 'absent', FLOATER: 'a floater' };
+// One leave at a time covers at most this many days.
+const MAX_LEAVE_DAYS = 62;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -182,33 +191,109 @@ function sameJob(a, b) {
   return a.station_shift_id === b.station_shift_id;
 }
 
+// The person for `value`, or a 400 / 404.
+function personOf(db, value, label = 'Person') {
+  const id = parseId(value, label);
+  if (id === null) throw bad(`Pick a ${label.toLowerCase()}`);
+  const person = getStaff(db, id);
+  if (!person) throw fail(404, 'No such person');
+  return person;
+}
+
+const jobName = (db, job) => (job.station_shift_id ? getShift(db, job.station_shift_id).name : getStation(db, job.station_id).name);
+
+/**
+ * Writes one slot of a person's day: updates `current` or inserts a new row,
+ * with its activity_log row. A hand change sets filled = 0. Inside a
+ * transaction. `next` has site_code, station_id, station_shift_id, status,
+ * reason, covering_staff_id, break_text, note. Returns the row written.
+ */
+function putRow(db, ctx, current, { date, staffId, slot }, next) {
+  const userId = ctx.user ? ctx.user.id : null;
+  const values = [next.site_code, next.station_id ?? null, next.station_shift_id ?? null, next.status, next.reason ?? null,
+    next.covering_staff_id ?? null, next.break_text ?? null, next.note ?? null, userId];
+  let id;
+  if (current) {
+    db.prepare(`UPDATE roster_entries SET site_code = ?, station_id = ?, station_shift_id = ?, status = ?, reason = ?,
+                  covering_staff_id = ?, break_text = ?, note = ?, filled = 0, updated_by_user_id = ?, updated_at = datetime('now')
+                WHERE id = ?`).run(...values, current.id);
+    id = current.id;
+  } else {
+    id = Number(db.prepare(`INSERT INTO roster_entries (business_date, staff_id, slot, site_code, station_id, station_shift_id, status,
+                              reason, covering_staff_id, break_text, note, filled, updated_by_user_id, updated_at)
+                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, datetime('now'))`)
+      .run(date, staffId, slot, ...values).lastInsertRowid);
+  }
+  const after = db.prepare('SELECT * FROM roster_entries WHERE id = ?').get(id);
+  log(db, ctx, id, current ? 'UPDATE' : 'CREATE', current, after);
+  return after;
+}
+
+function removeRows(db, ctx, rows) {
+  for (const r of rows) {
+    db.prepare('DELETE FROM roster_entries WHERE id = ?').run(r.id);
+    log(db, ctx, r.id, 'DELETE', r, null);
+  }
+}
+
+// A whole-day entry (every status but ON_DUTY) at the person's home site.
+const wholeDay = (db, person, status, reason, note) => ({ status, station_id: null, station_shift_id: null,
+  site_code: homeSiteOf(db, person), reason, covering_staff_id: null, break_text: null, note });
+
+/**
+ * The covered person's "also works" job (ADR-107, C-16 item 4), as an ON_DUTY
+ * placement covering them, or null: none set, its station or row switched
+ * off, or already one of `jobs`.
+ */
+function alsoJob(db, covered, jobs) {
+  if (!covered.also_station_id) return null;
+  const station = getStation(db, covered.also_station_id);
+  if (!station || !station.active) return null;
+  const shift = covered.also_shift_id ? getShift(db, covered.also_shift_id) : null;
+  if (covered.also_shift_id && (!shift || !shift.active)) return null;
+  const job = { status: 'ON_DUTY', station_id: station.id, station_shift_id: shift ? shift.id : null, site_code: station.site_code,
+    reason: null, covering_staff_id: covered.id, break_text: null, note: null };
+  return jobs.some(j => sameJob(j, job)) ? null : job;
+}
+
 /**
  * Sets one job of a person's day. fields: { staff_id, date, slot (default 1),
- * status, station_id, station_shift_id, break_text, note }. A hand change sets
- * filled = 0. Returns { entry, removed: [the other jobs removed] }.
+ * status, station_id, station_shift_id, break_text, note, reason,
+ * covering_staff_id }. ON_DUTY is a job at a station; any other status is the
+ * whole day (slot 1, no station). Leave needs a reason. Covering someone is
+ * ON_DUTY with covering_staff_id: another person, whose own entry is not
+ * changed (`warning` says so when they are on duty that day); the cover also
+ * gets that person's "also works" job as another placement (ADR-107).
+ * Returns { entry, removed: [the other jobs removed], added, warning }.
  */
 function setEntry(db, fields = {}, ctx = {}) {
-  const staffId = parseId(fields.staff_id, 'Person');
-  if (staffId === null) throw bad('Pick a person');
-  const person = getStaff(db, staffId);
-  if (!person) throw fail(404, 'No such person');
+  const person = personOf(db, fields.staff_id);
+  const staffId = person.id;
   const date = checkDate(fields.date);
   const slot = parseSlot(fields.slot);
   const status = String(fields.status ?? '').trim().toUpperCase();
-  if (!STATUSES.includes(status)) throw bad('Pick On duty or Day off');
-  if (!SET_HERE.includes(status)) throw bad('Only On duty or Day off can be set here');
+  if (!STATUSES.includes(status)) throw bad('Pick On duty, Day off, Absent, Sick leave, Leave or Floater');
   if (!person.active) throw bad(`${person.name} is switched off.`);
+  const reason = textOrNull(fields.reason);
+  if (status === 'LEAVE' && !reason) throw bad('Leave needs a reason');
+  const coveringId = parseId(fields.covering_staff_id, 'Covering');
+  let covered = null;
+  if (coveringId !== null) {
+    if (status !== 'ON_DUTY') throw bad('Covering is only for someone on duty');
+    if (coveringId === staffId) throw bad('Covering is for another person');
+    covered = getStaff(db, coveringId);
+    if (!covered) throw fail(404, 'No such person to cover');
+  }
 
   let next;
   if (status === 'ON_DUTY') {
     const { station, shiftId } = checkPlacement(db, fields);
-    next = { status, station_id: station.id, station_shift_id: shiftId, site_code: station.site_code,
-      break_text: textOrNull(fields.break_text), note: textOrNull(fields.note) };
+    next = { status, station_id: station.id, station_shift_id: shiftId, site_code: station.site_code, reason: null,
+      covering_staff_id: coveringId, break_text: textOrNull(fields.break_text), note: textOrNull(fields.note) };
   } else {
-    if (!isBlank(fields.station_id) || !isBlank(fields.station_shift_id)) throw bad('A day off has no station');
-    if (slot !== 1) throw bad('A day off is the whole day');
-    next = { status, station_id: null, station_shift_id: null, site_code: homeSiteOf(db, person),
-      break_text: null, note: textOrNull(fields.note) };
+    if (!isBlank(fields.station_id) || !isBlank(fields.station_shift_id)) throw bad(`${WHOLE_DAY[status]} has no station`);
+    if (slot !== 1) throw bad(`${WHOLE_DAY[status]} is the whole day`);
+    next = wholeDay(db, person, status, reason, textOrNull(fields.note));
   }
 
   const rows = dayRows(db, staffId, date);
@@ -222,37 +307,157 @@ function setEntry(db, fields = {}, ctx = {}) {
   // Slot 1 off duty removes the day's other jobs; they stay otherwise.
   const removed = slot === 1 && status !== 'ON_DUTY' ? rows.filter(r => r.slot !== 1) : [];
   const kept = rows.filter(r => r.slot !== slot && !removed.includes(r));
-  const clash = kept.find(r => sameJob(r, next));
-  if (clash) {
-    const name = next.station_shift_id ? getShift(db, next.station_shift_id).name : getStation(db, next.station_id).name;
-    throw bad(`${person.name} already works ${name} that day`);
-  }
+  if (kept.some(r => sameJob(r, next))) throw bad(`${person.name} already works ${jobName(db, next)} that day`);
+  const extra = covered ? alsoJob(db, covered, [...kept, next]) : null;
 
-  checkRights(db, ctx.user, person, [...(current ? [current] : []), ...removed], [next]);
+  checkRights(db, ctx.user, person, [...(current ? [current] : []), ...removed], [next, ...(extra ? [extra] : [])]);
+
+  const coveredFirst = covered ? dayRows(db, covered.id, date).find(r => r.slot === 1) : null;
+  const warning = coveredFirst && coveredFirst.status === 'ON_DUTY' ? `${covered.name} is on duty that day` : null;
 
   return withTransaction(db, () => {
-    for (const r of removed) {
-      db.prepare('DELETE FROM roster_entries WHERE id = ?').run(r.id);
-      log(db, ctx, r.id, 'DELETE', r, null);
+    removeRows(db, ctx, removed);
+    const after = putRow(db, ctx, current, { date, staffId, slot }, next);
+    let added = null;
+    if (extra) {
+      const top = Math.max(slot, ...kept.map(r => r.slot));
+      added = entryView(db, putRow(db, ctx, null, { date, staffId, slot: top + 1 }, extra));
     }
-    const userId = ctx.user ? ctx.user.id : null;
-    let id;
-    if (current) {
-      db.prepare(`UPDATE roster_entries SET site_code = ?, station_id = ?, station_shift_id = ?, status = ?, reason = NULL,
-                    covering_staff_id = NULL, break_text = ?, note = ?, filled = 0, updated_by_user_id = ?, updated_at = datetime('now')
-                  WHERE id = ?`)
-        .run(next.site_code, next.station_id, next.station_shift_id, next.status, next.break_text, next.note, userId, current.id);
-      id = current.id;
-    } else {
-      id = Number(db.prepare(`INSERT INTO roster_entries (business_date, staff_id, slot, site_code, station_id, station_shift_id, status,
-                                reason, covering_staff_id, break_text, note, filled, updated_by_user_id, updated_at)
-                              VALUES (?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?, 0, ?, datetime('now'))`)
-        .run(date, staffId, slot, next.site_code, next.station_id, next.station_shift_id, next.status, next.break_text, next.note, userId)
-        .lastInsertRowid);
+    return { entry: entryView(db, after), removed: removed.map(r => entryView(db, r)), added, warning };
+  });
+}
+
+/**
+ * Leave or sick leave from one day to another (ADR-096): one entry a day,
+ * replacing whatever the day had (every slot), in one transaction with its
+ * activity_log rows. fields: { staff_id, from, to (default from), type
+ * (LEAVE | SICK_LEAVE), reason (required for LEAVE) }.
+ * Returns { from, to, days, replaced: placements replaced }.
+ */
+function setLeave(db, fields = {}, ctx = {}) {
+  const person = personOf(db, fields.staff_id);
+  const from = checkDate(fields.from, 'from');
+  const to = isBlank(fields.to) ? from : checkDate(fields.to, 'to');
+  if (to < from) throw bad('The last day is before the first');
+  const type = String(fields.type ?? 'LEAVE').trim().toUpperCase();
+  if (!LEAVES.includes(type)) throw bad('Pick Leave or Sick leave');
+  if (!person.active) throw bad(`${person.name} is switched off.`);
+  const reason = textOrNull(fields.reason);
+  if (type === 'LEAVE' && !reason) throw bad('Leave needs a reason');
+  const dates = [];
+  for (let d = from; d <= to; d = addDays(d, 1)) {
+    if (dates.length === MAX_LEAVE_DAYS) throw bad(`Leave is at most ${MAX_LEAVE_DAYS} days at a time`);
+    dates.push(d);
+  }
+  const before = dates.flatMap(d => dayRows(db, person.id, d));
+  const next = wholeDay(db, person, type, reason, null);
+  checkRights(db, ctx.user, person, before, [next]);
+  return withTransaction(db, () => {
+    for (const date of dates) {
+      const rows = before.filter(r => r.business_date === date);
+      removeRows(db, ctx, rows.filter(r => r.slot !== 1));
+      putRow(db, ctx, rows.find(r => r.slot === 1) || null, { date, staffId: person.id, slot: 1 }, next);
     }
-    const after = db.prepare('SELECT * FROM roster_entries WHERE id = ?').get(id);
-    log(db, ctx, id, current ? 'UPDATE' : 'CREATE', current, after);
-    return { entry: entryView(db, after), removed: removed.map(r => entryView(db, r)) };
+    return { from, to, days: dates.length, replaced: before.filter(r => r.status === 'ON_DUTY').length };
+  });
+}
+
+/**
+ * Absent, with its cover in the same Save (ADR-130). fields: { staff_id,
+ * date, reason, cover_staff_id (blank: nobody) }. The absent person's day
+ * becomes ABSENT (their other jobs go). The cover takes the absent person's
+ * first job, ON_DUTY with covering_staff_id: the cover's own first job moves
+ * there (or their day off goes), their other jobs stay, and they also get the
+ * absent person's "also works" job (ADR-107). One transaction: a refusal
+ * writes neither. Returns { entry, cover, moved_from, added }.
+ */
+function setAbsent(db, fields = {}, ctx = {}) {
+  const person = personOf(db, fields.staff_id);
+  const date = checkDate(fields.date);
+  if (!person.active) throw bad(`${person.name} is switched off.`);
+  const coverId = parseId(fields.cover_staff_id, 'Cover');
+  const rows = dayRows(db, person.id, date);
+  const first = rows.find(r => r.slot === 1) || null;
+  const next = wholeDay(db, person, 'ABSENT', textOrNull(fields.reason), null);
+
+  let cover = null;
+  let plan = null;
+  if (coverId !== null) {
+    if (coverId === person.id) throw bad('Pick someone else to cover');
+    cover = getStaff(db, coverId);
+    if (!cover) throw fail(404, 'No such person to cover');
+    if (!cover.active) throw bad(`${cover.name} is switched off.`);
+    if (!first || first.status !== 'ON_DUTY') throw bad(`${person.name} is not on duty that day: there is no job to cover`);
+    const station = getStation(db, first.station_id);
+    const shift = first.station_shift_id ? getShift(db, first.station_shift_id) : null;
+    if (!station.active || (shift && !shift.active)) throw bad(`${jobName(db, first)} is switched off. Set the cover on their own sheet.`);
+    const coverRows = dayRows(db, cover.id, date);
+    const coverFirst = coverRows.find(r => r.slot === 1) || null;
+    if (coverFirst && !['ON_DUTY', 'REST_DAY'].includes(coverFirst.status)) {
+      throw bad(`${cover.name} is ${LOWER_WORD[coverFirst.status]} that day`);
+    }
+    const job = { status: 'ON_DUTY', station_id: first.station_id, station_shift_id: first.station_shift_id, site_code: first.site_code,
+      reason: null, covering_staff_id: person.id, break_text: first.break_text, note: null };
+    // The cover's other jobs stay, except one that is now the same job.
+    const coverRemoved = coverRows.filter(r => r.slot !== 1 && sameJob(r, job));
+    const coverKept = coverRows.filter(r => r.slot !== 1 && !coverRemoved.includes(r));
+    const extra = alsoJob(db, person, [job, ...coverKept]);
+    plan = { coverFirst, coverRemoved, coverKept, job, extra };
+    checkRights(db, ctx.user, cover, [...(coverFirst ? [coverFirst] : []), ...coverRemoved], [job, ...(extra ? [extra] : [])]);
+  }
+  checkRights(db, ctx.user, person, rows, [next]);
+
+  return withTransaction(db, () => {
+    removeRows(db, ctx, rows.filter(r => r.slot !== 1));
+    const entry = entryView(db, putRow(db, ctx, first, { date, staffId: person.id, slot: 1 }, next));
+    if (!plan) return { entry, cover: null, moved_from: null, added: null };
+    removeRows(db, ctx, plan.coverRemoved);
+    const after = putRow(db, ctx, plan.coverFirst, { date, staffId: cover.id, slot: 1 }, plan.job);
+    let added = null;
+    if (plan.extra) {
+      const top = Math.max(1, ...plan.coverKept.map(r => r.slot));
+      added = entryView(db, putRow(db, ctx, null, { date, staffId: cover.id, slot: top + 1 }, plan.extra));
+    }
+    const movedFrom = plan.coverFirst && plan.coverFirst.status === 'ON_DUTY' ? entryView(db, plan.coverFirst) : null;
+    return { entry, cover: entryView(db, after), moved_from: movedFrom, added };
+  });
+}
+
+/**
+ * Swap days (ADR-130): two people trade their entries (every slot: station,
+ * row, status, break) on `date` and on `other_date` (default the same day).
+ * On a day-off swap each takes the other's day off. One transaction, one
+ * activity_log row for each entry changed. fields: { staff_id, date,
+ * other_staff_id, other_date }. Returns { swapped }.
+ */
+function swapDays(db, fields = {}, ctx = {}) {
+  const a = personOf(db, fields.staff_id);
+  const b = personOf(db, fields.other_staff_id, 'Other person');
+  if (a.id === b.id) throw bad('Pick someone else to swap with');
+  const date = checkDate(fields.date);
+  const otherDate = isBlank(fields.other_date) ? date : checkDate(fields.other_date, 'other_date');
+  for (const p of [a, b]) if (!p.active) throw bad(`${p.name} is switched off.`);
+  const days = date === otherDate ? [date] : [date, otherDate];
+  const aRows = days.flatMap(d => dayRows(db, a.id, d));
+  const bRows = days.flatMap(d => dayRows(db, b.id, d));
+  if (!aRows.length && !bRows.length) throw bad(`Neither ${a.name} nor ${b.name} is set on those days`);
+  checkRights(db, ctx.user, a, aRows, bRows);
+  checkRights(db, ctx.user, b, bRows, aRows);
+  const userId = ctx.user ? ctx.user.id : null;
+  const move = db.prepare(`UPDATE roster_entries SET staff_id = ?, slot = ?, site_code = ?, covering_staff_id = ?, filled = 0,
+                             updated_by_user_id = ?, updated_at = datetime('now') WHERE id = ?`);
+  // An entry keeps its station's site; a whole-day entry takes its new person's home site.
+  const moveTo = (row, to) => {
+    move.run(to.id, row.slot, row.station_id ? row.site_code : homeSiteOf(db, to),
+      row.covering_staff_id === to.id ? null : row.covering_staff_id, userId, row.id);
+    log(db, ctx, row.id, 'UPDATE', row, db.prepare('SELECT * FROM roster_entries WHERE id = ?').get(row.id));
+  };
+  return withTransaction(db, () => {
+    // Park a's rows on high slots so the two sets never meet on (date, person, slot).
+    for (const r of aRows) db.prepare('UPDATE roster_entries SET slot = ? WHERE id = ?').run(r.slot + 1000, r.id);
+    for (const r of bRows) moveTo(r, a);
+    for (const r of aRows) moveTo(r, b);
+    return { swapped: aRows.length + bRows.length };
   });
 }
 
@@ -384,6 +589,60 @@ function shortRows(db, siteCode, date) {
 }
 
 /**
+ * The day's totals at a site (ADR-096, ADR-107): people, not entries - each
+ * person counts once, by their first job's site (slot 1), so a visitor
+ * placed here counts here and a home person working elsewhere does not.
+ *   present - ON_DUTY + FLOATER (the staff-meal prefill, ADR-027);
+ *   day_off - REST_DAY; leave - LEAVE + SICK_LEAVE (sick_leave is its part);
+ *   absent, floater; head_count - present + day_off + leave.
+ * roster_set is false when the site has no entry that day ("Roster not set
+ * for this day"; all totals 0). A switched-off person counts on past days
+ * only. OJT are never on the roster (ADR-037).
+ */
+function headCount(db, siteCode, date, today = businessDate(new Date())) {
+  const site = checkSite(db, siteCode);
+  const day = checkDate(date);
+  const rows = db.prepare(`SELECT e.status, st.active FROM roster_entries e JOIN staff st ON st.id = e.staff_id
+                            WHERE e.business_date = ? AND e.slot = 1 AND e.site_code = ?`).all(day, site)
+    .filter(r => r.active || day < today);
+  const n = status => rows.filter(r => r.status === status).length;
+  const out = {
+    present: n('ON_DUTY') + n('FLOATER'),
+    day_off: n('REST_DAY'),
+    leave: n('LEAVE') + n('SICK_LEAVE'),
+    sick_leave: n('SICK_LEAVE'),
+    absent: n('ABSENT'),
+    floater: n('FLOATER'),
+  };
+  out.head_count = out.present + out.day_off + out.leave;
+  out.roster_set = Boolean(db.prepare('SELECT 1 FROM roster_entries WHERE business_date = ? AND site_code = ?').get(day, site));
+  return out;
+}
+
+/**
+ * Each home person's Absent, Leave and Sick days in the month holding `date`
+ * (ADR-129, ADR-130): { month: 'YYYY-MM', by_staff: { id: { absent, leave,
+ * sick_leave } } }, only people with any. The route shows them to roster
+ * makers and management only.
+ */
+function monthCounts(db, siteCode, date) {
+  const site = checkSite(db, siteCode);
+  const month = checkDate(date).slice(0, 7);
+  const rows = db.prepare(`
+    SELECT e.staff_id, e.status, COUNT(*) AS n FROM roster_entries e
+      JOIN staff st ON st.id = e.staff_id JOIN stations m ON m.id = st.main_station_id
+     WHERE m.site_code = ? AND e.slot = 1 AND e.status IN ('ABSENT', 'LEAVE', 'SICK_LEAVE')
+       AND e.business_date BETWEEN ? AND ?
+     GROUP BY e.staff_id, e.status`).all(site, `${month}-01`, `${month}-31`);
+  const by_staff = {};
+  for (const r of rows) {
+    const counts = by_staff[r.staff_id] || (by_staff[r.staff_id] = { absent: 0, leave: 0, sick_leave: 0 });
+    counts[r.status.toLowerCase()] = r.n;
+  }
+  return { month, by_staff };
+}
+
+/**
  * A site's week (ADR-133). `date` is any date in it.
  *   stations - the site's stations in order (switched-off ones only when an
  *              entry this week is on them), each with its active rows, its
@@ -391,8 +650,13 @@ function shortRows(db, siteCode, date) {
  *   people   - the site's active people, its switched-off people with an
  *              entry this week, and visitors placed at the site this week;
  *              grouped by main station (home people first), then by name;
+ *              then (roster-day-status, the 2026-12-03 follow-up) the
+ *              site's covers from other restaurants not placed here this
+ *              week, cover_only with covers_here (station ids), and none of
+ *              their entries;
  *   entries  - every slot of those people this week, wherever it is;
- *   day_notes - { date: note }; short - { date: shortRows }.
+ *   day_notes - { date: note }; short - { date: shortRows };
+ *   totals   - { date: headCount }.
  */
 function getWeek(db, siteCode, date) {
   const site = checkSite(db, siteCode);
@@ -428,21 +692,46 @@ function getWeek(db, siteCode, date) {
     SELECT * FROM roster_entries WHERE business_date BETWEEN ? AND ? AND staff_id IN (${ids.map(() => '?').join(',')})
      ORDER BY business_date, staff_id, slot`).all(from, to, ...ids).map(r => entryView(db, r));
 
+  // A standing cover at one of this site's stations whose home is elsewhere
+  // and who is not already listed: shown on People, read only here.
+  const listed = new Set(ids);
+  const coverOnly = db.prepare(`
+    SELECT st.id, st.name, st.active, st.usual_break, st.main_station_id, m.name AS main_station_name,
+           m.kitchen AS main_kitchen, m.site_code AS home_site, s.id AS cover_station_id
+      FROM staff_stations ss JOIN stations s ON s.id = ss.station_id
+      JOIN staff st ON st.id = ss.staff_id JOIN stations m ON m.id = st.main_station_id
+     WHERE ss.kind = 'SUB' AND s.site_code = ? AND s.active = 1 AND st.active = 1 AND m.site_code <> ?
+     ORDER BY m.site_code, LOWER(st.name), st.id, s.sort_order, s.id`).all(site, site)
+    .filter(p => !listed.has(p.id));
+  const covering = new Map();
+  for (const { cover_station_id, ...p } of coverOnly) {
+    if (!covering.has(p.id)) covering.set(p.id, { ...p, covers_here: [] });
+    covering.get(p.id).covers_here.push(cover_station_id);
+  }
+
   const day_notes = {};
   for (const n of db.prepare('SELECT business_date, note FROM roster_day_notes WHERE site_code = ? AND business_date BETWEEN ? AND ?')
     .all(site, from, to)) day_notes[n.business_date] = n.note;
   const short = {};
-  for (const d of dates) short[d] = shortRows(db, site, d);
+  const totals = {};
+  for (const d of dates) {
+    short[d] = shortRows(db, site, d);
+    totals[d] = headCount(db, site, d);
+  }
 
   return {
     site_code: site,
     monday,
     dates,
     stations,
-    people: people.map(p => ({ ...p, visitor: p.home_site !== site, subs: subsOf.all(p.id).map(r => r.station_id) })),
+    people: [
+      ...people.map(p => ({ ...p, visitor: p.home_site !== site, subs: subsOf.all(p.id).map(r => r.station_id) })),
+      ...[...covering.values()].map(p => ({ ...p, visitor: true, cover_only: true, subs: subsOf.all(p.id).map(r => r.station_id) })),
+    ],
     entries,
     day_notes,
     short,
+    totals,
   };
 }
 
@@ -457,7 +746,7 @@ module.exports = {
   STATUSES,
   addDays, weekDates,
   checkRights,
-  setEntry, deleteEntry,
+  setEntry, deleteEntry, setLeave, setAbsent, swapDays,
   startWeek, setDayNote,
-  shortRows, getWeek, nextWeekHasEntries,
+  shortRows, headCount, monthCounts, getWeek, nextWeekHasEntries,
 };

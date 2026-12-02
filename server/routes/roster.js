@@ -6,6 +6,8 @@
 // Writes: a person's entry is checked by the engine (roster_all at their home
 // site, or roster_kitchen on kitchen jobs - roster.js' checkRights); Start
 // the week and the day note need roster_all at that site.
+// Step roster-day-status: the head count read; leave, absent (with its
+// cover) and swap days, each checked by the engine like an entry.
 
 const express = require('express');
 const db = require('../db/connection.js');
@@ -19,7 +21,8 @@ const router = express.Router();
 
 const ctx = req => ({ user: req.user, actor: req.user.name, source: 'MANUAL' });
 const pick = (body, keys) => Object.fromEntries(keys.filter(k => k in (body || {})).map(k => [k, body[k]]));
-const ENTRY_FIELDS = ['staff_id', 'date', 'slot', 'status', 'station_id', 'station_shift_id', 'break_text', 'note'];
+const ENTRY_FIELDS = ['staff_id', 'date', 'slot', 'status', 'station_id', 'station_shift_id', 'break_text', 'note',
+  'reason', 'covering_staff_id'];
 const NOT_YOURS = "This restaurant isn't one of yours.";
 
 // Runs one engine call and answers; an engine refusal is its status and message.
@@ -53,19 +56,32 @@ function stationChoices(user, site) {
   });
 }
 
-// GET /api/roster/week?site=&date= (any date in the week; default today's
-// business date). The engine's week plus who may change what.
-router.get('/roster/week', (req, res) => {
-  if (!req.user) return res.status(401).json({ error: 'Log in to see this' });
+// The read's site, or answers 401 / 400 / 403 and returns null (ADR-133:
+// a login and a site the person can use).
+function readSite(req, res) {
+  if (!req.user) { res.status(401).json({ error: 'Log in to see this' }); return null; }
   const site = req.query.site === undefined ? '' : String(req.query.site).trim();
-  if (!site) return res.status(400).json({ error: 'site is required' });
-  if (!canUseSite(db, req.user, site)) return res.status(403).json({ error: NOT_YOURS });
+  if (!site) { res.status(400).json({ error: 'site is required' }); return null; }
+  if (!canUseSite(db, req.user, site)) { res.status(403).json({ error: NOT_YOURS }); return null; }
+  return site;
+}
+
+// GET /api/roster/week?site=&date= (any date in the week; default today's
+// business date). The engine's week plus who may change what. Each home
+// person's month counts (the month holding `date`) only for a viewer with
+// roster_all at the site, or management (read_only); for anyone else the
+// field is left out (ADR-130).
+router.get('/roster/week', (req, res) => {
+  const site = readSite(req, res);
+  if (!site) return;
   const today = businessDate(new Date());
   const date = req.query.date ? String(req.query.date) : today;
   answer(res, () => {
     const week = roster.getWeek(db, site, date);
     const canAll = can(db, req.user, 'roster_all', site);
     const canKitchen = can(db, req.user, 'roster_kitchen', site);
+    const counts = canAll || req.user.read_only === 1 ? roster.monthCounts(db, site, date) : null;
+    const none = { absent: 0, leave: 0, sick_leave: 0 };
     return {
       ...week,
       business_date: today,
@@ -73,17 +89,29 @@ router.get('/roster/week', (req, res) => {
       can_edit_kitchen: canKitchen,
       can_manage_staff: can(db, req.user, 'manage_staff', site),
       next_week_has_entries: roster.nextWeekHasEntries(db, site, date),
+      ...(counts ? { counts_month: counts.month } : {}),
       // Per person: 'all' (roster_all at their home site), 'kitchen'
       // (roster_kitchen here or at their home site: kitchen jobs and kitchen
       // people's day offs), or null. The server checks every change again.
+      // A cover from another restaurant is read only here (edited at home).
       people: week.people.map(p => ({
         ...p,
-        can_edit: can(db, req.user, 'roster_all', p.home_site) ? 'all'
+        can_edit: p.cover_only ? null : can(db, req.user, 'roster_all', p.home_site) ? 'all'
           : (canKitchen || can(db, req.user, 'roster_kitchen', p.home_site) ? 'kitchen' : null),
+        ...(counts && !p.visitor ? { month_counts: counts.by_staff[p.id] || none } : {}),
       })),
       station_choices: canAll || canKitchen ? stationChoices(req.user, site) : [],
     };
   });
+});
+
+// GET /api/roster/head-count?site=&date= (default today's business date):
+// the day's totals; present is the staff-meal prefill (ADR-027).
+router.get('/roster/head-count', (req, res) => {
+  const site = readSite(req, res);
+  if (!site) return;
+  const date = req.query.date ? String(req.query.date) : businessDate(new Date());
+  answer(res, () => ({ site_code: site, date, ...roster.headCount(db, site, date) }));
 });
 
 // Body { staff_id, date, slot (default 1), status, station_id,
@@ -97,6 +125,27 @@ router.put('/roster/entry', (req, res) => {
 router.delete('/roster/entry', (req, res) => {
   if (!req.user) return res.status(401).json({ error: 'Log in first' });
   answer(res, () => roster.deleteEntry(db, pick(req.body, ['staff_id', 'date', 'slot']), ctx(req)));
+});
+
+// Body { staff_id, from, to, type (LEAVE | SICK_LEAVE), reason }: one entry a
+// day, replacing what the days had. The engine checks the rights.
+router.post('/roster/leave', (req, res) => {
+  if (!req.user) return res.status(401).json({ error: 'Log in first' });
+  answer(res, () => roster.setLeave(db, pick(req.body, ['staff_id', 'from', 'to', 'type', 'reason']), ctx(req)));
+});
+
+// Body { staff_id, date, reason, cover_staff_id (blank: nobody) }: absent and
+// the cover's entry in one transaction.
+router.post('/roster/absent', (req, res) => {
+  if (!req.user) return res.status(401).json({ error: 'Log in first' });
+  answer(res, () => roster.setAbsent(db, pick(req.body, ['staff_id', 'date', 'reason', 'cover_staff_id']), ctx(req)));
+});
+
+// Body { staff_id, date, other_staff_id, other_date }: the two trade their
+// entries on both days.
+router.post('/roster/swap', (req, res) => {
+  if (!req.user) return res.status(401).json({ error: 'Log in first' });
+  answer(res, () => roster.swapDays(db, pick(req.body, ['staff_id', 'date', 'other_staff_id', 'other_date']), ctx(req)));
 });
 
 // Answers 401 / 403 and returns false unless the person has roster_all at site.

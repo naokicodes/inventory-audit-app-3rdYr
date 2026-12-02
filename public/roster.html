@@ -94,6 +94,30 @@
     .grid-head { margin: 0 0 0.4rem; color: var(--ink2); }
     .print-only { display: none; }
     .people-bar { margin: 0 0 0.8rem; }
+
+    /* Step roster-day-status (ADR-096, ADR-107, ADR-130): the day's changes in
+       amber, the totals, absent / leave / floater, covers. */
+    .change { padding: 0.45rem 0.75rem; margin: 0 0 0.5rem; border-radius: 10px; color: var(--warn-ink); background: var(--warn-tint); font-weight: 600; }
+    .who.absent { color: var(--warn-ink); background: var(--warn-tint); border-color: var(--warn-tint); }
+    .who.absent .who-sub { color: var(--warn-ink); }
+    .totals { display: grid; grid-template-columns: max-content max-content; gap: 0.2rem 1.2rem; margin: 0; }
+    .totals dt { color: var(--ink2); }
+    .totals dd { margin: 0; font-weight: 600; text-align: right; }
+    .totals .sub { font-size: 0.9rem; }
+    .totals .head { border-top: 1px solid var(--line2); padding-top: 0.2rem; }
+    .grid tr.leave-row th, .grid tr.leave-row td { background: var(--paper); }
+    .grid tr.total-row th, .grid tr.total-row td { background: var(--paper); text-align: center; font-weight: 600; }
+    .grid tr.total-row th { text-align: left; }
+    .grid tr.total-row.sub th, .grid tr.total-row.sub td { font-weight: 400; }
+    .grid .cover-for { color: var(--warn-ink); }
+    .grid th.label .tag { margin-left: 0.3rem; font-weight: 400; }
+    .field input[type="date"] { max-width: 12rem; }
+    .two { display: flex; flex-wrap: wrap; gap: 0 0.8rem; }
+    @media print {
+      /* Past the 70% floor the week runs onto a second page, whole rows only. */
+      .grid tr { break-inside: avoid; }
+      .grid thead { display: table-header-group; }
+    }
     @media print {
       nav, .site-pick, .week-bar, .days, .views, .print-bar, #status, #sheet-holder, h1, .grid-head { display: none !important; }
       body { background: #fff; padding: 0; margin: 0; }
@@ -117,7 +141,12 @@
        stations with their rows and people, the day offs. Tap a person to
        change their day. Buttons only where the server allows; it checks every
        change. Step roster-views (ADR-129, ADR-130, ADR-133) adds the views bar:
-       3 days and Week (read only grids), People, and Print on Week. -->
+       3 days and Week (read only grids), People, and Print on Week. Step
+       roster-day-status (ADR-096, ADR-107, ADR-129, ADR-130) adds Absent
+       (with its cover), Sick, Leave, Floater, Covering and Swap to the person
+       sheet; the day's changes in amber; Leave, Floater and the totals under
+       the day and the grids; the month counts and other restaurants' covers
+       on People. -->
   <h1>Roster</h1>
   <label class="site-pick">Restaurant <select id="site"></select></label>
   <div class="modes views" id="views" role="group" aria-label="View">
@@ -240,6 +269,12 @@
       if (first.status === 'ON_DUTY') return `at ${jobText(first)}`;
       return first.status.toLowerCase().replace('_', ' ');
     }
+    // Step roster-day-status: the words for each status, and who covers whom.
+    const STATUS_WORDS = { ON_DUTY: 'On duty', REST_DAY: 'Day off', ABSENT: 'Absent', SICK_LEAVE: 'Sick', LEAVE: 'Leave', FLOATER: 'Floater' };
+    const coverOf = (staffId, d) => data.entries.find((e) => e.business_date === d && e.status === 'ON_DUTY' && e.covering_staff_id === staffId && e.slot === 1) || null;
+    const nameOf = (id) => { const p = personById(id); return p ? p.name : 'someone'; };
+    const statusOn = (p, d) => (firstJob(p.id, d) || {}).status || null;
+
     // May the viewer open this person's sheet? The server checks every change.
     function canOpen(p, d) {
       if (p.can_edit === 'all') return true;
@@ -320,7 +355,7 @@
       }
       dayEl.textContent = '';
       if (view === 'day') {
-        dayEl.append(...[setUpNextWeek(), dayNote(), needsYou(), ...stationCards(), dayOffs(), addPerson()].filter(Boolean));
+        dayEl.append(...[setUpNextWeek(), dayNote(), needsYou(), ...stationCards(), dayOffs(), leaveBlock(), floaterBlock(), totalsBlock(), addPerson()].filter(Boolean));
       } else if (view === '3days') {
         // Three day columns from the chosen day; Saturday and Sunday show the
         // last three days of this week (the week is what is loaded).
@@ -368,12 +403,23 @@
       const body = el('tbody', {});
       for (const s of data.stations) gridStation(body, s, dates, cols, nobody);
       table.append(body);
-      // The Day off block under the grid.
+      // The Day off, Leave and Floater blocks under the grid, then the
+      // paper's totals (roster-day-status): Present, Day offs, Leave, Head
+      // count; Absent and Floater when any.
       const foot = el('tfoot', {});
-      foot.append(el('tr', { className: 'dayoff-row' }, el('th', { className: 'label station', textContent: 'Day off' }), ...dates.map((d) => {
-        const names = homePeople().filter((p) => (firstJob(p.id, d) || {}).status === 'REST_DAY').map((p) => p.name);
+      const namesRow = (label, cls, statuses, suffix) => el('tr', { className: cls }, el('th', { className: 'label station', textContent: label }), ...dates.map((d) => {
+        const names = homePeople().filter((p) => statuses.includes(statusOn(p, d))).map((p) => p.name + (suffix ? suffix(statusOn(p, d)) : ''));
         return el('td', names.length ? { textContent: names.join(', ') } : { className: 'none', textContent: '-' });
-      })));
+      }));
+      foot.append(namesRow('Day off', 'dayoff-row', ['REST_DAY']));
+      foot.append(namesRow('Leave', 'leave-row', ['LEAVE', 'SICK_LEAVE'], (s) => (s === 'SICK_LEAVE' ? ' (sick)' : '')));
+      if (dates.some((d) => homePeople().some((p) => statusOn(p, d) === 'FLOATER'))) foot.append(namesRow('Floater', 'leave-row', ['FLOATER']));
+      const totalRow = (label, key, sub) => el('tr', { className: 'total-row' + (sub ? ' sub' : '') }, el('th', { className: 'label', textContent: label }),
+        ...dates.map((d) => el('td', { textContent: String((data.totals[d] || {})[key] || 0) })));
+      foot.append(totalRow('Present', 'present'), totalRow('Day offs', 'day_off'), totalRow('Leave', 'leave'), totalRow('Head count', 'head_count'));
+      for (const [label, key] of [['Absent', 'absent'], ['Floater', 'floater']]) {
+        if (dates.some((d) => (data.totals[d] || {})[key])) foot.append(totalRow(label, key, true));
+      }
       table.append(foot);
       out.append(el('div', { className: 'table-scroll', id: 'print-area' }, table));
       return out;
@@ -397,8 +443,11 @@
       }
       const mainHere = homePeople().filter((p) => p.main_station_id === s.id);
       lines.forEach((line, i) => {
-        const label = s.rows.length ? line.label || 'no row' : (line.label ? (i === 0 ? `${s.name} · ${line.label}` : line.label) : (i === 0 ? s.name : 'no row'));
-        const th = el('th', { className: 'label' + (s.rows.length ? '' : ' station') + (line.grey || !s.active ? ' greyed' : ''), textContent: label });
+        // A switched-off row reads "<station> · <row>", greyed, with a tag (2026-12-03 follow-up).
+        const label = line.grey ? `${s.name} · ${line.label}`
+          : s.rows.length ? line.label || 'no row' : (line.label ? (i === 0 ? `${s.name} · ${line.label}` : line.label) : (i === 0 ? s.name : 'no row'));
+        const th = el('th', { className: 'label' + (s.rows.length ? '' : ' station') + (line.grey || !s.active ? ' greyed' : '') }, label,
+          line.grey ? el('span', { className: 'tag', textContent: 'switched off' }) : null);
         const tr = el('tr', {}, th);
         for (const d of dates) {
           const td = el('td', {});
@@ -407,7 +456,8 @@
             const bits = [shortBreak(e.break_text), e.note].filter(Boolean).join(' ');
             const mark = p.visitor ? ` (${p.home_site})` : '';
             td.append(el('div', { className: 'pcell' + (line.grey || e.shift_active === 0 || !e.station_active ? ' greyed' : '') },
-              el('b', { textContent: p.name + mark }), bits ? el('span', { className: 'brk', textContent: ' ' + bits }) : null));
+              el('b', { textContent: p.name + mark }), bits ? el('span', { className: 'brk', textContent: ' ' + bits }) : null,
+              e.covering_staff_id ? el('span', { className: 'cover-for', textContent: ` for ${nameOf(e.covering_staff_id)}` }) : null));
           }
           // The station's own people (first line only): at another restaurant, or not set.
           if (i === 0) {
@@ -452,7 +502,10 @@
       const now = new Date().toLocaleString([], { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
       document.getElementById('print-footer').textContent = `Prepared by ${viewerName || 'unknown'} - ${now}`;
     }
-    // Make the week one page: size the grid to the page, then shrink it to fit.
+    // Make the week one page: size the grid to the page, then shrink it to
+    // fit - to 70% at most (the 2026-12-03 follow-up); past that the week
+    // runs onto a second page, whole rows only.
+    const MIN_ZOOM = 0.7;
     function fit() {
       const area = document.getElementById('print-area');
       if (!area || view !== 'week') return;
@@ -464,8 +517,8 @@
         area.style.zoom = String(zoom);
         area.style.width = `${availW / zoom}px`;
         const h = area.scrollHeight * zoom;
-        if (h <= availH) break;
-        zoom = Math.max(0.1, zoom * (availH / h) * 0.98);
+        if (h <= availH || zoom === MIN_ZOOM) break;
+        zoom = Math.max(MIN_ZOOM, zoom * (availH / h) * 0.98);
       }
     }
     function unfit() {
@@ -489,7 +542,19 @@
       const days = data.entries.filter((e) => e.staff_id === p.id && e.slot === 1 && e.status === 'REST_DAY' && e.site_code === data.site_code).map((e) => DAY_NAMES[weekdayIndex(e.business_date)]);
       return days.length ? el('span', { className: 'tag', textContent: `Day off: ${days.join(', ')}` }) : null;
     }
-    const personLine = (p, covers) => who(p, dayStatus(p), [covers ? el('span', { className: 'tag', textContent: 'covers' }) : null, weekDayOffs(p)]);
+    // The month's Absent, Leave and Sick days (roster-day-status): the server
+    // sends them only to roster makers and management.
+    function monthCounts(p) {
+      const c = p.month_counts;
+      if (!c || !data.counts_month) return null;
+      const month = MONTHS[Number(data.counts_month.slice(5, 7)) - 1];
+      return el('span', { className: 'tag' + (c.absent ? ' warn' : ''), textContent: `${month}: Absent ${c.absent} · Leave ${c.leave} · Sick ${c.sick_leave}` });
+    }
+    // A cover from another restaurant: read only here, "from <home> · covers <stations>".
+    const stationName = (id) => { const s = data.stations.find((x) => x.id === id); return s ? s.name : ''; };
+    const coverOnlyLine = (p) => who(p, `from ${p.home_site} · covers ${p.covers_here.map(stationName).filter(Boolean).join(', ')}`, [el('span', { className: 'tag', textContent: 'edited at ' + p.home_site })], 'away');
+    const personLine = (p, covers) => (p.cover_only ? coverOnlyLine(p)
+      : who(p, dayStatus(p), [covers ? el('span', { className: 'tag', textContent: 'covers' }) : null, weekDayOffs(p), monthCounts(p)]));
 
     function peopleView() {
       if (peopleStation !== 'all' && !data.stations.some((s) => s.id === peopleStation && s.active)) peopleStation = 'all';
@@ -516,14 +581,17 @@
           const list = groups.get(id);
           out.push(el('div', { className: 'part' }, el('h2', { textContent: list[0].main_station_name }), el('ul', { className: 'people' }, ...list.map((p) => personLine(p, false)))));
         }
+        // Covers from other restaurants, below home staff (2026-12-03 follow-up).
+        const away = data.people.filter((p) => p.cover_only);
+        if (away.length) out.push(el('div', { className: 'part' }, el('h2', { textContent: 'Covers' }), el('ul', { className: 'people' }, ...away.map(coverOnlyLine))));
         return out;
       }
       const s = data.stations.find((x) => x.id === peopleStation);
       const mains = home.filter((p) => p.main_station_id === s.id);
       // Covers in cover_order, those not placed that day first, then placed
-      // elsewhere, then on a day off.
-      const rank = (p) => { const f = firstJob(p.id, day); return !f ? 0 : f.status === 'REST_DAY' ? 2 : 1; };
-      const covers = s.covers.map(personById).filter((p) => p && p.active && !p.visitor && p.main_station_id !== s.id)
+      // elsewhere, then on a day off or away; covers from other restaurants last.
+      const rank = (p) => { if (p.cover_only) return 4; const f = firstJob(p.id, day); return !f ? 0 : f.status === 'FLOATER' ? 0 : f.status === 'ON_DUTY' ? 1 : f.status === 'REST_DAY' ? 2 : 3; };
+      const covers = s.covers.map(personById).filter((p) => p && p.active && (!p.visitor || p.cover_only) && p.main_station_id !== s.id)
         .map((p, i) => ({ p, i })).sort((a, b) => rank(a.p) - rank(b.p) || a.i - b.i).map((x) => x.p);
       out.push(el('div', { className: 'part' }, el('h2', { textContent: 'Main station' }),
         mains.length ? el('ul', { className: 'people' }, ...mains.map((p) => personLine(p, false))) : el('p', { className: 'empty', textContent: 'nobody' })));
@@ -553,6 +621,24 @@
     }
 
     const weekHasDayOffs = () => data.entries.some((e) => e.status === 'REST_DAY' && e.site_code === data.site_code);
+    // The day's changes, in amber (ADR-130): absent with the cover named,
+    // sick, leave, and each cover.
+    function dayChanges() {
+      const lines = [];
+      const here = data.entries.filter((e) => e.business_date === day && e.slot === 1 && e.site_code === data.site_code);
+      for (const e of here) {
+        const name = nameOf(e.staff_id);
+        if (e.status === 'ABSENT') {
+          const c = coverOf(e.staff_id, day);
+          lines.push(`${name} absent · ${c ? `covered by ${nameOf(c.staff_id)}` : 'no cover'}${e.reason ? ` (${e.reason})` : ''}`);
+        } else if (e.status === 'SICK_LEAVE') lines.push(`${name} sick${e.reason ? ` (${e.reason})` : ''}`);
+        else if (e.status === 'LEAVE') lines.push(`${name} on leave (${e.reason})`);
+        else if (e.status === 'ON_DUTY' && e.covering_staff_id && statusOn({ id: e.covering_staff_id }, day) !== 'ABSENT') {
+          lines.push(`${name} covers ${nameOf(e.covering_staff_id)} · ${jobText(e)}`);
+        }
+      }
+      return lines.map((text) => el('div', { className: 'change', textContent: text }));
+    }
     function needsYou() {
       const part = el('div', { className: 'part' }, el('h2', { textContent: 'Needs you' }));
       const onDuty = data.entries.some((e) => e.business_date === day && e.status === 'ON_DUTY' && e.site_code === data.site_code);
@@ -562,10 +648,13 @@
           part.append(button('Start the week', () => send('POST', '/api/roster/start-week', { site: data.site_code, monday: data.dates[0] },
             (json) => (json.copied ? `Day offs copied from last week: ${json.copied}.` : 'Last week had no day offs to copy.')), 'main'));
         }
+        part.append(...dayChanges());
         return part;
       }
       const short = data.short[day] || [];
-      if (short.length === 0) return null;
+      const changes = dayChanges();
+      if (short.length === 0 && changes.length === 0) return null;
+      part.append(...changes);
       for (const s of short) {
         const label = s.row_name ? `${s.station_name} · ${s.row_name}` : s.station_name;
         part.append(el('div', { className: 'short' },
@@ -593,6 +682,7 @@
       const bits = [e.break_text, e.note].filter(Boolean).join(' · ');
       const tags = [
         p.visitor ? el('span', { className: 'tag', textContent: `from ${p.home_site}` }) : null,
+        e.covering_staff_id ? el('span', { className: 'tag warn', textContent: `covers ${nameOf(e.covering_staff_id)}` }) : null,
         e.closed_yesterday ? el('span', { className: 'tag warn', textContent: 'Closed yesterday' }) : null,
       ];
       const off = !e.station_active || e.shift_active === 0;
@@ -620,16 +710,21 @@
           groups.get(key).push(e);
         }
         for (const [name, list] of groups) {
-          if (name) card.append(el('div', { className: 'row-name inactive', textContent: name }));
+          // A switched-off row: "<station> · <row>", greyed, tagged (2026-12-03 follow-up).
+          if (name) card.append(el('div', { className: 'row-name inactive' }, `${s.name} · ${name} `, el('span', { className: 'tag', textContent: 'switched off' })));
           card.append(el('ul', { className: 'people' }, ...list.map(entryLine)));
         }
-        // This station's own people with nothing here today: not set, or at
-        // another restaurant.
+        // This station's own people with nothing here today: not set, at
+        // another restaurant, or absent (in amber, their cover named).
         const rest = el('ul', { className: 'people' });
         for (const p of homePeople().filter((x) => x.main_station_id === s.id)) {
           const first = firstJob(p.id, day);
           if (!first) rest.append(who(p, 'not set', null, 'notset'));
           else if (first.status === 'ON_DUTY' && first.site_code !== data.site_code) rest.append(who(p, `at ${first.site_code} · ${jobText(first).replace(` (${first.site_code})`, '')}`, null, 'away'));
+          else if (first.status === 'ABSENT') {
+            const c = coverOf(p.id, day);
+            rest.append(who(p, `absent · ${c ? `covered by ${nameOf(c.staff_id)}` : 'no cover'}`, null, 'absent'));
+          }
         }
         if (rest.children.length) card.append(rest);
         if (!s.rows.length && !atStation.length && !rest.children.length) card.append(el('p', { className: 'empty', textContent: 'nobody' }));
@@ -639,12 +734,7 @@
 
     function dayOffs() {
       const off = homePeople().filter((p) => (firstJob(p.id, day) || {}).status === 'REST_DAY');
-      const line = el('div', { className: 'dayoff' });
-      for (const p of off) {
-        const chip = el(canOpen(p, day) ? 'button' : 'span', { className: 'chip', textContent: p.name });
-        if (canOpen(p, day)) { chip.type = 'button'; chip.addEventListener('click', () => openSheet({ kind: 'person', staffId: p.id })); }
-        line.append(chip);
-      }
+      const line = el('div', { className: 'dayoff' }, ...off.map((p) => personChip(p, p.name)));
       if (!off.length) line.append(el('span', { className: 'empty', textContent: 'nobody' }));
       if (data.can_edit_all || data.can_edit_kitchen) {
         const add = button('+', () => openSheet({ kind: 'dayoff' }), 'add');
@@ -652,6 +742,47 @@
         line.append(add);
       }
       return el('div', { className: 'part' }, el('h2', { textContent: 'Day off' }), line);
+    }
+
+    // A chip per person: opens their sheet when the viewer may.
+    function personChip(p, text) {
+      const chip = el(canOpen(p, day) ? 'button' : 'span', { className: 'chip', textContent: text });
+      if (canOpen(p, day)) { chip.type = 'button'; chip.addEventListener('click', () => openSheet({ kind: 'person', staffId: p.id })); }
+      return chip;
+    }
+    // Leave and sick leave that day, with "+" (roster_all) for a leave over dates.
+    function leaveBlock() {
+      const off = homePeople().filter((p) => ['LEAVE', 'SICK_LEAVE'].includes(statusOn(p, day)));
+      const line = el('div', { className: 'dayoff' }, ...off.map((p) => personChip(p, `${p.name} · ${STATUS_WORDS[statusOn(p, day)]}`)));
+      if (!off.length) line.append(el('span', { className: 'empty', textContent: 'nobody' }));
+      if (data.can_edit_all) {
+        const add = button('+', () => openSheet({ kind: 'leave' }), 'add');
+        add.setAttribute('aria-label', 'Add a leave');
+        line.append(add);
+      }
+      return el('div', { className: 'part' }, el('h2', { textContent: 'Leave' }), line);
+    }
+    function floaterBlock() {
+      const floaters = homePeople().filter((p) => statusOn(p, day) === 'FLOATER');
+      if (!floaters.length) return null;
+      return el('div', { className: 'part' }, el('h2', { textContent: 'Floater' }), el('div', { className: 'dayoff' }, ...floaters.map((p) => personChip(p, p.name))));
+    }
+    // The paper's four totals; Absent and Floater under them when any.
+    function totalsBlock() {
+      const t = data.totals[day];
+      const part = el('div', { className: 'part' }, el('h2', { textContent: 'Totals' }));
+      if (!t) return null;
+      if (!t.roster_set) part.append(el('p', { className: 'empty', textContent: 'Roster not set for this day' }));
+      const list = el('dl', { className: 'totals' });
+      const row = (label, n, cls) => list.append(el('dt', { className: cls || '', textContent: label }), el('dd', { className: cls || '', textContent: String(n) }));
+      row('Present', t.present);
+      row('Day offs', t.day_off);
+      row('Leave', t.leave);
+      row('Head count', t.head_count, 'head');
+      if (t.absent) row('Absent', t.absent, 'sub');
+      if (t.floater) row('Floater', t.floater, 'sub');
+      part.append(list);
+      return part;
     }
 
     function addPerson() {
@@ -686,12 +817,48 @@
       const p = personById(sheet.staffId);
       const e = jobsOf(p.id, day).find((x) => x.slot === slot);
       const base = e && e.status === 'ON_DUTY'
-        ? { status: 'ON_DUTY', station_id: e.station_id, station_shift_id: e.station_shift_id, break_text: e.break_text || '', note: e.note || '' }
+        ? { status: e.covering_staff_id ? 'COVERING' : 'ON_DUTY', station_id: e.station_id, station_shift_id: e.station_shift_id, break_text: e.break_text || '', note: e.note || '' }
         : { status: e ? e.status : 'ON_DUTY', station_id: slot === 1 && stationChoice(p.main_station_id) ? p.main_station_id : null, station_shift_id: null, break_text: p.usual_break || '', note: e ? e.note || '' : '' };
+      // Step roster-day-status: the reason, the leave's dates, the cover, the swap.
+      Object.assign(base, { reason: (e && e.reason) || '', from: day, to: day, cover_staff_id: null,
+        covering_staff_id: (e && e.covering_staff_id) || null, other_staff_id: null, other_date: day });
       sheet.slot = slot;
       sheet.draft = { ...base, ...(preset || {}) };
       sheet.refusal = null;
     }
+
+    // People of the site the sheet may pick, except `p`, with their day.
+    const othersThan = (p) => homePeople().filter((x) => x.id !== p.id);
+    // "Who covers them?" (ADR-130): those not placed that day first, then
+    // placed, then on a day off; never someone away (absent, sick, leave).
+    function coverChoices(p) {
+      const rank = (x) => { const s = statusOn(x, day); return !s || s === 'FLOATER' ? 0 : s === 'ON_DUTY' ? 1 : s === 'REST_DAY' ? 2 : 9; };
+      return othersThan(p).filter((x) => rank(x) < 9).map((x, i) => ({ x, i })).sort((a, b) => rank(a.x) - rank(b.x) || a.i - b.i).map((o) => o.x);
+    }
+    // What happens to the cover, said before Save.
+    function coverNotice(c) {
+      const first = firstJob(c.id, day);
+      if (!first) return null;
+      if (first.status === 'ON_DUTY') return `${c.name} moves from ${jobText(first)}`;
+      if (first.status === 'REST_DAY') return `${c.name} works on their day off`;
+      return null;
+    }
+    function dateInput(value, onChange) {
+      const i = el('input', { type: 'date', value: value || '' });
+      i.addEventListener('change', () => onChange(i.value));
+      return i;
+    }
+    // Leave or Sick over dates: from, to, reason (Leave's required).
+    function leaveFields(d) {
+      return [
+        el('div', { className: 'two' },
+          field('From', dateInput(d.from, (v) => { d.from = v; if (!d.to || d.to < v) { d.to = v; renderSheet(); } })),
+          field('To', dateInput(d.to, (v) => { d.to = v; }))),
+        field(d.status === 'LEAVE' ? 'Reason (needed)' : 'Reason (if any)', textInput(d.reason, (v) => { d.reason = v; })),
+      ];
+    }
+    const leaveBody = (staffId, d) => ({ staff_id: staffId, from: d.from, to: d.to || d.from, type: d.status, reason: d.reason });
+    const leaveDone = (name, d) => (json) => `${name}: ${STATUS_WORDS[d.status].toLowerCase()}, ${json.days} day${json.days === 1 ? '' : 's'}.`;
 
     function renderSheet() {
       sheetHolder.textContent = '';
@@ -701,7 +868,7 @@
       const box = el('div', { className: 'sheet' });
       box.setAttribute('role', 'dialog');
       box.setAttribute('aria-modal', 'true');
-      const body = { person: personSheet, add: addSomeoneSheet, dayoff: dayOffSheet, note: noteSheet, 'new-person': newPersonSheet }[sheet.kind]();
+      const body = { person: personSheet, add: addSomeoneSheet, dayoff: dayOffSheet, leave: leaveSheet, note: noteSheet, 'new-person': newPersonSheet }[sheet.kind]();
       box.append(...body.filter(Boolean));
       if (sheet.refusal) box.append(el('p', { className: 'refusal', role: 'alert', textContent: sheet.refusal }));
       sheetHolder.append(backdrop, box);
@@ -736,23 +903,46 @@
         const row = el('div', { className: 'jobs' });
         for (const slot of slots) {
           const e = jobs.find((x) => x.slot === slot);
-          const b = button(e ? (e.status === 'ON_DUTY' ? jobText(e) : 'Day off') : 'New job', () => { startDraft(slot); renderSheet(); });
+          const b = button(e ? (e.status === 'ON_DUTY' ? jobText(e) : STATUS_WORDS[e.status]) : 'New job', () => { startDraft(slot); renderSheet(); });
           b.setAttribute('aria-pressed', slot === sheet.slot ? 'true' : 'false');
           row.append(b);
         }
         out.push(row);
       }
       if (sheet.notice) out.push(el('p', { className: 'notice', textContent: sheet.notice }));
-      // On duty / Day off (Day off is the whole day: the first job only).
+      // The big buttons (ADR-130). Day off is the whole day (the first job
+      // only); Absent, Sick, Leave, Floater and Swap need roster_all at the
+      // person's home site (ADR-107: roster_kitchen sets day offs only);
+      // Covering is On duty for someone.
       const canDayOff = sheet.slot === 1 && (p.can_edit === 'all' || p.main_kitchen);
+      const all = sheet.slot === 1 && p.can_edit === 'all';
       const modes = el('div', { className: 'modes' });
-      for (const [status, text] of [['ON_DUTY', 'On duty'], ...(canDayOff ? [['REST_DAY', 'Day off']] : [])]) {
-        const b = button(text, () => { d.status = status; sheet.refusal = null; renderSheet(); });
+      const choicesList = [['ON_DUTY', 'On duty'], ...(canDayOff ? [['REST_DAY', 'Day off']] : []),
+        ...(all ? [['ABSENT', 'Absent'], ['SICK_LEAVE', 'Sick'], ['LEAVE', 'Leave'], ['FLOATER', 'Floater']] : []),
+        ...(sheet.slot === 1 ? [['COVERING', 'Covering someone']] : []), ...(all ? [['SWAP', 'Swap days with...']] : [])];
+      for (const [status, text] of choicesList) {
+        const b = button(text, () => {
+          d.status = status; sheet.refusal = null;
+          if (status === 'COVERING' && !d.covering_staff_id) d.station_id = null;
+          renderSheet();
+        });
         b.setAttribute('aria-pressed', d.status === status ? 'true' : 'false');
         modes.append(b);
       }
       out.push(modes);
-      if (d.status === 'ON_DUTY') {
+      if (d.status === 'COVERING') {
+        // People of the site not on duty that day (the spec), and whoever this entry already covers.
+        const opts = [[null, 'Who do they cover?'], ...othersThan(p).filter((x) => statusOn(x, day) !== 'ON_DUTY' || x.id === d.covering_staff_id)
+          .map((x) => [x.id, `${x.name} · ${statusText(x, day)}`])];
+        out.push(field('Covering', select(opts, d.covering_staff_id, (v) => {
+          d.covering_staff_id = v;
+          const c = v && personById(v);
+          // Their station by default, when the viewer may place people there.
+          if (c && !d.station_id && stationChoice(c.main_station_id)) { d.station_id = c.main_station_id; d.station_shift_id = null; }
+          sheet.refusal = null; renderSheet();
+        })));
+      }
+      if (d.status === 'ON_DUTY' || d.status === 'COVERING') {
         const choices = stationsFor(p);
         // Only the server's choices: a switched-off station cannot be chosen (roster-week spec).
         const opts = [[null, 'Pick a station'], ...choices.map((s) => [s.id, s.site_code === data.site_code ? s.name : `${s.name} (${s.site_code})`])];
@@ -765,9 +955,37 @@
         out.push(field('Break', textInput(d.break_text, (v) => { d.break_text = v; }, '1-2PM')));
         out.push(field('Note', textInput(d.note, (v) => { d.note = v; }, '9-12NN')));
       }
+      if (d.status === 'ABSENT') {
+        out.push(field('Reason (if any)', textInput(d.reason, (v) => { d.reason = v; })));
+        if (first && first.status === 'ON_DUTY') {
+          const opts = [[null, 'Nobody'], ...coverChoices(p).map((x) => [x.id, `${x.name} · ${statusText(x, day)}`])];
+          out.push(field('Who covers them?', select(opts, d.cover_staff_id, (v) => { d.cover_staff_id = v; sheet.refusal = null; renderSheet(); })));
+          const c = d.cover_staff_id && personById(d.cover_staff_id);
+          const said = c && coverNotice(c);
+          if (said) out.push(el('p', { className: 'notice', textContent: said }));
+        }
+      }
+      if (d.status === 'SICK_LEAVE' || d.status === 'LEAVE') out.push(...leaveFields(d));
+      if (d.status === 'FLOATER') out.push(field('Reason (if any)', textInput(d.reason, (v) => { d.reason = v; })));
+      if (d.status === 'SWAP') {
+        const opts = [[null, 'Pick a person'], ...othersThan(p).filter((x) => x.can_edit === 'all').map((x) => [x.id, x.name])];
+        out.push(field('Swap with', select(opts, d.other_staff_id, (v) => { d.other_staff_id = v; sheet.refusal = null; renderSheet(); })));
+        const dayOpts = data.dates.map((x) => [x, longDay(x)]);
+        const daySel = el('select');
+        for (const [v, text] of dayOpts) daySel.append(el('option', { value: v, textContent: text }));
+        daySel.value = d.other_date;
+        daySel.addEventListener('change', () => { d.other_date = daySel.value; renderSheet(); });
+        out.push(field('Their day', daySel));
+        const o = d.other_staff_id && personById(d.other_staff_id);
+        if (o) {
+          for (const x of [...new Set([day, d.other_date])]) {
+            out.push(el('p', { className: 'sheet-sub', textContent: `${longDay(x)}: ${p.name} gets "${statusText(o, x)}", ${o.name} gets "${statusText(p, x)}"` }));
+          }
+        }
+      }
       const actions = el('div', { className: 'actions' });
       actions.append(button('Save', () => saveJob(p), 'main'));
-      if (first && first.status === 'ON_DUTY' && jobs.some((e) => e.slot === sheet.slot)) {
+      if (d.status === 'ON_DUTY' && first && first.status === 'ON_DUTY' && jobs.some((e) => e.slot === sheet.slot)) {
         actions.append(button('Add another job', () => {
           startDraft(Math.max(...jobs.map((e) => e.slot)) + 1, { status: 'ON_DUTY', station_id: null, station_shift_id: null, note: '' });
           renderSheet();
@@ -785,12 +1003,49 @@
 
     function saveJob(p) {
       const d = sheet.draft;
-      const body = { staff_id: p.id, date: day, slot: sheet.slot, status: d.status, note: d.note };
-      if (d.status === 'ON_DUTY') Object.assign(body, { station_id: d.station_id, station_shift_id: d.station_shift_id, break_text: d.break_text });
+      if (d.status === 'ABSENT') {
+        return send('POST', '/api/roster/absent', { staff_id: p.id, date: day, reason: d.reason, cover_staff_id: d.cover_staff_id },
+          (json) => (json.cover ? `${p.name}: absent. ${nameOf(json.cover.staff_id)} covers ${jobText(json.cover)}.` : `${p.name}: absent.`));
+      }
+      if (d.status === 'SICK_LEAVE' || d.status === 'LEAVE') return send('POST', '/api/roster/leave', leaveBody(p.id, d), leaveDone(p.name, d));
+      if (d.status === 'SWAP') {
+        if (!d.other_staff_id) return fail('Pick who to swap with.');
+        return send('POST', '/api/roster/swap', { staff_id: p.id, date: day, other_staff_id: d.other_staff_id, other_date: d.other_date },
+          `${p.name} and ${nameOf(d.other_staff_id)} swapped days.`);
+      }
+      if (d.status === 'COVERING' && !d.covering_staff_id) return fail('Pick who they cover.');
+      const status = d.status === 'COVERING' ? 'ON_DUTY' : d.status;
+      const body = { staff_id: p.id, date: day, slot: sheet.slot, status, note: d.note };
+      if (status === 'ON_DUTY') Object.assign(body, { station_id: d.station_id, station_shift_id: d.station_shift_id, break_text: d.break_text });
+      if (d.status === 'COVERING') body.covering_staff_id = d.covering_staff_id;
+      if (status === 'FLOATER') body.reason = d.reason;
       return send('PUT', '/api/roster/entry', body, (json) => {
-        const done = d.status === 'REST_DAY' ? `${p.name}: day off.` : `${p.name}: ${jobText(json.entry)}.`;
+        let done = status === 'ON_DUTY' ? `${p.name}: ${jobText(json.entry)}.` : `${p.name}: ${STATUS_WORDS[status].toLowerCase()}.`;
+        if (json.entry && json.entry.covering_staff_id) done = `${p.name} covers ${nameOf(json.entry.covering_staff_id)}: ${jobText(json.entry)}.`;
+        if (json.added) done += ` Also ${jobText(json.added)}.`;
+        if (json.warning) done += ` ${json.warning}.`;
         return json.entry && json.entry.closed_yesterday ? `${done} Closed yesterday.` : done;
       });
+    }
+
+    // "Leave: +" (roster_all): a person, Leave or Sick, from and to.
+    function leaveSheet() {
+      if (!sheet.draft) sheet.draft = { staff_id: null, status: 'LEAVE', from: day, to: day, reason: '' };
+      const d = sheet.draft;
+      const people = homePeople().filter((p) => p.can_edit === 'all');
+      const out = [el('h2', { textContent: 'Leave' }),
+        field('Person', select([[null, 'Pick a person'], ...people.map((p) => [p.id, `${p.name} · ${statusText(p, day)}`])], d.staff_id, (v) => { d.staff_id = v; sheet.refusal = null; }))];
+      const modes = el('div', { className: 'modes' });
+      for (const [status, text] of [['LEAVE', 'Leave'], ['SICK_LEAVE', 'Sick']]) {
+        const b = button(text, () => { d.status = status; sheet.refusal = null; renderSheet(); });
+        b.setAttribute('aria-pressed', d.status === status ? 'true' : 'false');
+        modes.append(b);
+      }
+      out.push(modes, ...leaveFields(d));
+      out.push(el('div', { className: 'actions' },
+        button('Save', () => (d.staff_id ? send('POST', '/api/roster/leave', leaveBody(d.staff_id, d), leaveDone(nameOf(d.staff_id), d)) : fail('Pick a person.')), 'main'),
+        button('Cancel', closeSheet)));
+      return out;
     }
 
     // "Add someone" on a short row: the station's covers first (in their
@@ -801,7 +1056,8 @@
       const out = [el('h2', { textContent: `Add someone: ${label}` }), el('p', { className: 'sheet-sub', textContent: longDay(day) })];
       if (sheet.confirm) {
         const p = personById(sheet.confirm);
-        out.push(el('p', { className: 'notice', textContent: 'Works on their day off?' }));
+        const away = statusOn(p, day);
+        out.push(el('p', { className: 'notice', textContent: away === 'REST_DAY' ? 'Works on their day off?' : `${p.name} is ${STATUS_WORDS[away].toLowerCase()} that day. Place them anyway?` }));
         out.push(el('div', { className: 'actions' },
           button('Yes', () => placeOn(p, s), 'main'),
           button('No', () => { sheet.confirm = null; renderSheet(); })));
@@ -828,8 +1084,8 @@
       `${p.name}: ${s.row_name ? `${s.station_name} · ${s.row_name}` : s.station_name}.`);
     function pickForRow(p, s) {
       const first = firstJob(p.id, day);
-      if (!first) return placeOn(p, s);
-      if (first.status === 'REST_DAY') { sheet.confirm = p.id; return renderSheet(); }
+      if (!first || first.status === 'FLOATER') return placeOn(p, s);
+      if (first.status !== 'ON_DUTY') { sheet.confirm = p.id; return renderSheet(); }
       // Placed elsewhere: their first job moves; the sheet says so before Save.
       const from = jobText(first);
       sheet = { kind: 'person', staffId: p.id, refusal: null, notice: `${p.name} moves from ${from}` };

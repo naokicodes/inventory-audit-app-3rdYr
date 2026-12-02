@@ -166,6 +166,20 @@ test('roster.html has the four view buttons, the three paper sizes and the "Prep
   assert.ok(/try \{\s*const v = localStorage\.getItem\(key\)/.test(html) && /try \{ localStorage\.setItem\(key, value\)/.test(html), 'roster.html: storage in try/catch');
 });
 
+// Step roster-day-status (ADR-130) and the 2026-12-03 roster-views follow-ups.
+test('roster.html: the person sheet\'s statuses, the totals, the 70% print floor, the switched-off row tag, the Covers section', () => {
+  const html = read('roster.html');
+  for (const text of ["'Absent'", "'Sick'", "'Leave'", "'Floater'", "'Covering someone'", "'Swap days with...'", "'Who covers them?'"]) {
+    assert.ok(html.includes(text), `roster.html: ${text}`);
+  }
+  for (const route of ['/api/roster/absent', '/api/roster/leave', '/api/roster/swap']) assert.ok(html.includes(route), `roster.html calls ${route}`);
+  for (const label of ["'Present'", "'Day offs'", "'Head count'", 'Roster not set for this day']) assert.ok(html.includes(label), `roster.html: ${label}`);
+  assert.ok(html.includes('const MIN_ZOOM = 0.7;') && html.includes('Math.max(MIN_ZOOM,'), 'roster.html: print shrinks to 70% at most');
+  assert.ok(/\.grid tr \{ break-inside: avoid; \}/.test(html), 'roster.html: a second page breaks between rows');
+  assert.ok(html.includes("textContent: 'switched off'"), 'roster.html: a switched-off row is tagged');
+  assert.ok(html.includes('p.cover_only') && html.includes("textContent: 'Covers'"), 'roster.html: covers from other restaurants on People');
+});
+
 test('the server serves manifest.webmanifest as application/manifest+json', async () => {
   // The same middleware line as server/index.js, on its own port.
   const index = readFileSync(join(__dirname, 'index.js'), 'utf8');
