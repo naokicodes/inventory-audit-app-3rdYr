@@ -35,8 +35,29 @@
     .shift .refusal { flex-basis: 100%; }
     .refusal { color: var(--danger); background: var(--danger-tint); border-radius: 6px; padding: 0.2rem 0.5rem; margin: 0.4rem 0 0; }
     .empty { color: var(--ink2); }
-    #add-station { margin: 0 0 1rem; }
+    #add-station, #add-person { margin: 0 0 1rem; }
     #status { min-height: 1.4em; }
+    /* Step roster-staff: the People and Stations tabs (Settings' tab look). */
+    .tabs { display: flex; gap: 0.5rem; margin: 0 0 1rem; }
+    .tabs button { min-height: 44px; padding: 0.4rem 1.1rem; font-size: 1rem; background: var(--paper); border: 1px solid var(--line2); }
+    .tabs button[aria-selected="true"] { background: var(--ink); color: var(--card); }
+    .people, .covers { list-style: none; margin: 0; padding: 0; }
+    .person { padding: 0.35rem 0; border-top: 1px solid var(--line); }
+    .person-open { display: block; width: 100%; text-align: left; min-height: 44px; padding: 0.4rem 0.5rem; background: transparent; border: 1px solid transparent; font: inherit; color: inherit; }
+    .person-open:hover { border-color: var(--line2); }
+    .person-name { font-weight: 600; }
+    .person-sub { display: block; font-size: 0.9rem; color: var(--ink2); }
+    .person.inactive .person-name, .cover.inactive { color: var(--ink3); }
+    .warning { display: block; color: var(--warn-ink); background: var(--warn-tint); border-radius: 6px; padding: 0.2rem 0.5rem; margin: 0.3rem 0 0; }
+    .person-form { margin: 0.4rem 0 0.6rem; padding: 0.6rem; border: 1px solid var(--line2); border-radius: 8px; }
+    .field { display: flex; flex-direction: column; gap: 0.2rem; flex: 1 1 12rem; min-width: 0; font-size: 0.85rem; color: var(--ink2); }
+    .field input, .field select { font: inherit; font-size: 1rem; color: var(--ink); padding: 0.45rem 0.5rem; min-height: 44px; max-width: 100%; }
+    .cover { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.4rem; padding: 0.35rem 0; border-top: 1px solid var(--line); }
+    .cover-text { flex: 1 1 10rem; }
+    .cover .refusal { flex-basis: 100%; }
+    .both { display: inline-flex; align-items: center; gap: 0.4rem; min-height: 44px; }
+    .both input { width: 24px; height: 24px; }
+    .confirm { flex-basis: 100%; }
   </style>
 </head>
 <body class="page-wide">
@@ -45,14 +66,26 @@
   <!-- Step roster-stations (ADR-096, ADR-107, ADR-132): the paper roster's
        rows per restaurant, each station's shift rows and the sheets it
        opens. Anyone may look; buttons only with manage_staff at the site;
-       the server checks every change. -->
+       the server checks every change.
+       Step roster-staff (ADR-133): the People tab (opens first) - the
+       restaurant's people by main station, each station's covers in order;
+       tap a person to change them. Buttons only where the server allows. -->
   <h1>Staff</h1>
   <label class="site-pick">Restaurant <select id="site"></select></label>
+  <div class="tabs" role="tablist">
+    <button type="button" role="tab" id="tab-people" aria-controls="people-panel" aria-selected="true">People</button>
+    <button type="button" role="tab" id="tab-stations" aria-controls="stations-panel" aria-selected="false">Stations</button>
+  </div>
   <p id="status" class="status-message" role="status"></p>
 
-  <h2>Stations</h2>
-  <div id="add-station"></div>
-  <div id="stations"></div>
+  <section id="people-panel" role="tabpanel" aria-labelledby="tab-people">
+    <div id="add-person"></div>
+    <div id="people"></div>
+  </section>
+  <section id="stations-panel" role="tabpanel" aria-labelledby="tab-stations" hidden>
+    <div id="add-station"></div>
+    <div id="stations"></div>
+  </section>
 
   <script>
     const KINDS = [['NONE', 'No kind'], ['OPENER', 'Opener'], ['MID', 'Mid'], ['CLOSER', 'Closer']];
@@ -115,7 +148,8 @@
           refusal = { key, text: json.error || `Could not save (${res.status}).` };
           say('');
         } else {
-          editing = null;
+          // A person's form stays open while their stations and login change.
+          if (!String(editing || '').startsWith('person:')) editing = null;
           say(done, 'success');
         }
       } catch (err) {
@@ -125,29 +159,40 @@
       await load();
     }
 
-    // Only the newest load draws: a slow answer for a restaurant the person
-    // has since switched away from is dropped.
+    // { body } or { error: the line to show }. Logged out, the server's own
+    // words ("Log in to see this").
+    async function getJson(url) {
+      let res;
+      try {
+        res = await fetch(url);
+      } catch (err) {
+        return { error: await AppShell.loadFailedText(err) };
+      }
+      if (res.status === 401) {
+        const body = await res.json().catch(() => ({}));
+        return { error: body.error || 'Log in to see this' };
+      }
+      if (!res.ok) return { error: await AppShell.loadFailedText(res) };
+      return { body: await res.json() };
+    }
+
+    // Both tabs load together (a station switched off changes the People
+    // tab). Only the newest load draws: a slow answer for a restaurant the
+    // person has since switched away from is dropped.
     let loadCount = 0;
     async function load() {
       const site = siteCode();
       if (!site) return;
       const mine = ++loadCount;
-      const current = () => mine === loadCount;
-      let res;
-      try {
-        res = await fetch(`/api/stations?site=${encodeURIComponent(site)}`);
-      } catch (err) {
-        if (current()) say(await AppShell.loadFailedText(err), 'error');
-        return;
-      }
-      if (!res.ok) {
-        const text = await AppShell.loadFailedText(res);
-        if (current()) say(text, 'error');
-        return;
-      }
-      const body = await res.json();
-      if (!current()) return;
-      data = body;
+      const [stationsRes, peopleRes] = await Promise.all([
+        getJson(`/api/stations?site=${encodeURIComponent(site)}`),
+        getJson(`/api/staff?site=${encodeURIComponent(site)}`),
+      ]);
+      if (mine !== loadCount) return;
+      if (stationsRes.error) say(stationsRes.error, 'error');
+      else data = stationsRes.body;
+      peopleData = peopleRes.body || null;
+      peopleMessage = peopleRes.error || '';
       render();
     }
 
@@ -291,6 +336,11 @@
     }
 
     function render() {
+      renderPeople();
+      if (data) renderStations();
+    }
+
+    function renderStations() {
       const manage = data.can_manage === true;
       renderAddStation(manage);
       listEl.innerHTML = '';
@@ -301,11 +351,275 @@
       data.stations.forEach((s, i) => listEl.append(renderStation(s, manage, i === 0, i === data.stations.length - 1)));
     }
 
+    // --- People (step roster-staff, ADR-133) ---
+
+    const addPersonEl = document.getElementById('add-person');
+    const peopleEl = document.getElementById('people');
+    let peopleData = null;    // GET /api/staff
+    let peopleMessage = '';   // why it did not load ("Log in to see this")
+    let confirmOff = null;    // the person being asked "switch off?"
+
+    const siteName = (code) => {
+      const r = restaurants.find((x) => x.code === code);
+      return r ? r.name : code;
+    };
+    // A station here is its name; elsewhere, its restaurant too.
+    const stationText = (s) => (s.site_code === siteCode() ? s.name : `${siteName(s.site_code)}: ${s.name}`);
+    // The stations this person may pick: this restaurant's first.
+    function choices() {
+      const all = peopleData.station_choices || [];
+      return [...all.filter((s) => s.site_code === siteCode()), ...all.filter((s) => s.site_code !== siteCode())];
+    }
+    // A sub-station or access at siteCode may be removed only with
+    // manage_staff there: can_manage here, station_choices elsewhere.
+    const mayChangeAt = (code) => (code === siteCode()
+      ? peopleData.can_manage === true
+      : (peopleData.station_choices || []).some((s) => s.site_code === code));
+
+    function field(label, control) {
+      return el('label', { className: 'field' }, el('span', { textContent: label }), control);
+    }
+    function stationPicker(label, list, value, blankText) {
+      const select = el('select');
+      select.setAttribute('aria-label', label);
+      if (blankText) select.append(el('option', { value: '', textContent: blankText }));
+      for (const s of list) select.append(el('option', { value: String(s.id), textContent: stationText(s) }));
+      select.value = value === undefined || value === null ? '' : String(value);
+      return select;
+    }
+
+    function renderAddPerson() {
+      addPersonEl.innerHTML = '';
+      if (!peopleData || peopleData.can_manage !== true) return;
+      const name = el('input', { type: 'text', placeholder: 'Name' });
+      const main = stationPicker('Main station', choices(), null, 'Pick a station');
+      const brk = el('input', { type: 'text', placeholder: 'e.g. 1-2PM' });
+      const add = () => act('POST', '/api/staff', {
+        name: name.value,
+        main_station_id: main.value === '' ? null : Number(main.value),
+        usual_break: brk.value,
+      }, `Added ${name.value.trim()}.`, 'add-person');
+      addPersonEl.append(
+        el('div', { className: 'form' },
+          field('Name', name), field('Main station', main), field('Usual break (optional)', brk),
+          button('Add a person', add, true)),
+        refusalFor('add-person'));
+    }
+
+    // One chip per station; Remove only where the server allows it.
+    function stationChips(list, onRemove) {
+      const chips = el('div', { className: 'chips' });
+      if (list.length === 0) chips.append(el('span', { className: 'empty', textContent: 'None' }));
+      for (const s of list) {
+        chips.append(el('span', { className: 'chip' }, stationText(s),
+          mayChangeAt(s.site_code) ? button('Remove', () => onRemove(s)) : null));
+      }
+      return chips;
+    }
+
+    function personForm(p) {
+      const key = `person:${p.id}`;
+      const url = `/api/staff/${p.id}`;
+      const box = el('div', { className: 'person-form' });
+
+      // Name, main station, usual break, also works: one Save.
+      const name = el('input', { type: 'text', value: p.name });
+      const mainList = choices();
+      if (!mainList.some((s) => s.id === p.main_station.station_id)) {
+        mainList.unshift({ id: p.main_station.station_id, site_code: p.main_station.site_code,
+          name: p.main_station.name + (p.main_station.active ? '' : ' (off)') });
+      }
+      const main = stationPicker('Main station', mainList, p.main_station.station_id);
+      const brk = el('input', { type: 'text', value: p.usual_break || '', placeholder: 'e.g. 1-2PM' });
+      const alsoList = choices().filter((s) => s.id !== p.main_station.station_id);
+      if (p.also_works && !alsoList.some((s) => s.id === p.also_works.station_id)) {
+        alsoList.unshift({ id: p.also_works.station_id, site_code: p.also_works.site_code, name: p.also_works.name,
+          shifts: p.also_works.shift_id ? [{ id: p.also_works.shift_id, name: p.also_works.shift_name }] : [] });
+      }
+      const also = stationPicker('Also works', alsoList, p.also_works ? p.also_works.station_id : null, 'No other job');
+      const row = el('select');
+      row.setAttribute('aria-label', 'Also works row');
+      const rowField = field('Row', row);
+      function fillRows() {
+        row.innerHTML = '';
+        const st = alsoList.find((s) => String(s.id) === also.value);
+        const shifts = st && st.shifts ? st.shifts : [];
+        for (const r of shifts) row.append(el('option', { value: String(r.id), textContent: r.name }));
+        if (p.also_works && p.also_works.shift_id && shifts.some((r) => r.id === p.also_works.shift_id)) {
+          row.value = String(p.also_works.shift_id);
+        }
+        rowField.hidden = shifts.length === 0;
+        rowField.style.display = shifts.length === 0 ? 'none' : '';
+      }
+      also.addEventListener('change', fillRows);
+      fillRows();
+      const save = () => act('PUT', url, {
+        name: name.value,
+        main_station_id: Number(main.value),
+        usual_break: brk.value,
+        also_station_id: also.value === '' ? null : Number(also.value),
+        also_shift_id: rowField.hidden || row.value === '' ? null : Number(row.value),
+      }, 'Saved.', key);
+      box.append(el('div', { className: 'form' },
+        field('Name', name), field('Main station', main), field('Usual break', brk), field('Also works', also), rowField),
+        el('div', { className: 'actions', style: 'margin-top: 0.5rem' }, button('Save', save)),
+        refusalFor(key));
+
+      // Sub-stations and standing access: each change saves the full lists.
+      const subIds = p.subs.map((s) => s.station_id);
+      const accessIds = p.access.map((s) => s.station_id);
+      const saveLists = (subs, access, done, k) => act('PUT', `${url}/stations`, { subs, access }, done, k);
+      const adder = (label, list, onAdd) => {
+        if (list.length === 0) return null;
+        const pick = stationPicker(label, list, list[0].id);
+        return el('div', { className: 'form' }, pick, button('Add', () => onAdd(Number(pick.value))));
+      };
+      box.append(el('div', { className: 'label', textContent: 'Sub-stations (usually covers)' }),
+        stationChips(p.subs, (s) => saveLists(subIds.filter((x) => x !== s.station_id), accessIds, `Removed ${stationText(s)}.`, `subs:${p.id}`)),
+        adder('Sub-station to add', choices().filter((s) => !subIds.includes(s.id) && s.id !== p.main_station.station_id),
+          (id) => saveLists([...subIds, id], accessIds, 'Sub-station added.', `subs:${p.id}`)),
+        refusalFor(`subs:${p.id}`));
+      box.append(el('div', { className: 'label', textContent: 'Standing access (may write its sheets)' }),
+        stationChips(p.access, (s) => saveLists(subIds, accessIds.filter((x) => x !== s.station_id), `Removed ${stationText(s)}.`, `access:${p.id}`)),
+        adder('Station to give access to', choices().filter((s) => !accessIds.includes(s.id) && !s.kitchen),
+          (id) => saveLists(subIds, [...accessIds, id], 'Access added.', `access:${p.id}`)),
+        refusalFor(`access:${p.id}`));
+
+      // The login.
+      box.append(el('div', { className: 'label', textContent: 'Login' }));
+      if (p.login) {
+        box.append(el('div', { className: 'chips' }, el('span', { className: 'chip' }, p.login.name,
+          button('Unlink', () => act('DELETE', `${url}/login`, undefined, 'Login unlinked.', `login:${p.id}`)))));
+      } else if ((peopleData.login_choices || []).length === 0) {
+        box.append(el('div', { className: 'empty', textContent: 'No logins to link' }));
+      } else {
+        const pick = el('select');
+        pick.setAttribute('aria-label', 'Login to link');
+        for (const u of peopleData.login_choices) pick.append(el('option', { value: String(u.id), textContent: u.name }));
+        box.append(el('div', { className: 'form' }, pick,
+          button('Link', () => act('PUT', `${url}/login`, { user_id: Number(pick.value) }, 'Login linked.', `login:${p.id}`))));
+      }
+      box.append(refusalFor(`login:${p.id}`));
+
+      // On or off (asked in the page, never a browser pop-up), and Close.
+      const bottom = el('div', { className: 'actions', style: 'margin-top: 0.6rem' });
+      if (p.active && confirmOff === p.id) {
+        bottom.append(el('p', { className: 'confirm', textContent:
+          `Switch ${p.name} off? They stay in past rosters but are not offered for new weeks. Their login stays.` }),
+        button('Yes, switch off', () => { confirmOff = null; act('PUT', url, { active: false }, `${p.name} switched off.`, key); }),
+        button('Keep on', () => { confirmOff = null; render(); }));
+      } else {
+        bottom.append(p.active
+          ? button('Switch off', () => { confirmOff = p.id; refusal = null; render(); })
+          : button('Switch on', () => act('PUT', url, { active: true }, `${p.name} switched on.`, key)),
+        button('Close', () => { editing = null; refusal = null; confirmOff = null; render(); }));
+      }
+      box.append(bottom);
+      return box;
+    }
+
+    function renderPerson(p) {
+      const key = `person:${p.id}`;
+      const manage = peopleData.can_manage === true;
+      const li = el('li', { className: 'person' + (p.active ? '' : ' inactive') });
+      const also = p.also_works ? `Also ${stationText(p.also_works)}${p.also_works.shift_name ? ` (${p.also_works.shift_name})` : ''}` : null;
+      const summary = [
+        p.usual_break ? `Break ${p.usual_break}` : null,
+        p.subs.length ? `Covers ${p.subs.map(stationText).join(', ')}` : null,
+        p.access.length ? `Access ${p.access.map(stationText).join(', ')}` : null,
+        also,
+        p.login ? `Login ${p.login.name}` : null,
+      ].filter(Boolean).join(' · ');
+      const text = [
+        el('span', { className: 'person-name', textContent: p.name + (p.active ? '' : ' · off') }),
+        summary ? el('span', { className: 'person-sub', textContent: summary }) : null,
+        p.warning ? el('span', { className: 'warning', textContent: p.warning }) : null,
+      ];
+      if (manage && editing !== key) {
+        const open = el('button', { type: 'button', className: 'person-open' }, ...text);
+        open.addEventListener('click', () => { editing = key; refusal = null; confirmOff = null; render(); });
+        li.append(open);
+      } else {
+        li.append(el('div', { className: 'person-open' }, ...text));
+      }
+      if (manage && editing === key) li.append(personForm(p));
+      return li;
+    }
+
+    // A station's covers in order: up and down, "Can do both".
+    function renderCovers(station) {
+      const manage = peopleData.can_manage === true;
+      const list = el('ol', { className: 'covers' });
+      station.covers.forEach((c, i) => {
+        const key = `cover:${station.station_id}:${c.staff_id}`;
+        const url = `/api/stations/${station.station_id}/covers/${c.staff_id}`;
+        const name = `${i + 1}. ${c.name}${c.home_site_code === siteCode() ? '' : ` (${siteName(c.home_site_code)})`}${c.active ? '' : ' · off'}`;
+        const li = el('li', { className: 'cover' + (c.active ? '' : ' inactive') }, el('span', { className: 'cover-text', textContent: name }));
+        if (manage) {
+          const tick = el('input', { type: 'checkbox', checked: c.both === 1 });
+          tick.addEventListener('change', () => act('PUT', url, { both: tick.checked }, 'Saved.', key));
+          li.append(el('label', { className: 'both' }, tick, 'Can do both'),
+            el('div', { className: 'actions' },
+              i === 0 ? null : button('Up', () => act('PUT', url, { move: 'up' }, 'Moved.', key)),
+              i === station.covers.length - 1 ? null : button('Down', () => act('PUT', url, { move: 'down' }, 'Moved.', key))));
+        } else if (c.both === 1) {
+          li.append(el('span', { className: 'tag', textContent: 'Can do both' }));
+        }
+        li.append(refusalFor(key));
+        list.append(li);
+      });
+      return list;
+    }
+
+    function renderPeople() {
+      peopleEl.innerHTML = '';
+      renderAddPerson();
+      if (peopleMessage) {
+        peopleEl.append(el('p', { className: 'empty', textContent: peopleMessage }));
+        return;
+      }
+      if (!peopleData) return;
+      if (peopleData.staff.length === 0) {
+        peopleEl.append(el('p', { className: 'empty', textContent: 'No staff yet - import the workbook or add a person' }));
+      }
+      for (const station of peopleData.covers) {
+        const people = peopleData.staff.filter((p) => p.main_station.station_id === station.station_id);
+        if (people.length === 0 && station.covers.length === 0) continue;
+        const card = el('section', { className: 'station' + (station.active ? '' : ' inactive') },
+          el('div', { className: 'station-head' },
+            el('span', { className: 'station-name', textContent: station.name }),
+            station.active ? null : el('span', { className: 'tag', textContent: 'Off' })));
+        if (people.length > 0) {
+          const list = el('ul', { className: 'people' });
+          for (const p of people) list.append(renderPerson(p));
+          card.append(list);
+        }
+        if (station.covers.length > 0) {
+          card.append(el('div', { className: 'label', textContent: 'Covers, first asked first' }), renderCovers(station));
+        }
+        peopleEl.append(card);
+      }
+    }
+
+    // The tabs: People opens first.
+    const tabs = [['tab-people', 'people-panel'], ['tab-stations', 'stations-panel']];
+    for (const [tabId] of tabs) {
+      document.getElementById(tabId).addEventListener('click', () => {
+        for (const [id, panel] of tabs) {
+          const on = id === tabId;
+          document.getElementById(id).setAttribute('aria-selected', on ? 'true' : 'false');
+          document.getElementById(panel).hidden = !on;
+        }
+        refusal = null;
+        say('');
+      });
+    }
+
     (async () => {
       const rows = await AppShell.setupRestaurants(siteSelect);
       if (!rows) return;
       restaurants = rows;
-      siteSelect.addEventListener('change', () => { editing = null; refusal = null; say(''); load(); });
+      siteSelect.addEventListener('change', () => { editing = null; refusal = null; confirmOff = null; say(''); load(); });
       load();
     })();
   </script>

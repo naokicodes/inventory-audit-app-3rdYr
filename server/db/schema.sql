@@ -767,6 +767,48 @@ CREATE TABLE IF NOT EXISTS station_shifts (
   FOREIGN KEY (station_id) REFERENCES stations(id)
 );
 
+-- Step roster-staff (ADR-013, ADR-037, ADR-096, ADR-107, ADR-131, ADR-133):
+-- the people on the roster, separate from users (logins). Data only, never
+-- seeded: the people workbook's Staff tab adds them, the Staff page changes
+-- them. Home site = the main station's site. user_id links a login (NULL for
+-- people who never sign in). name is unique ignoring capitals (module). A
+-- person is switched off (active = 0), never deleted. also_station_id /
+-- also_shift_id: a regular second job at another station (the row is
+-- required only when that station has active rows).
+CREATE TABLE IF NOT EXISTS staff (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL UNIQUE,
+  main_station_id INTEGER NOT NULL,
+  user_id INTEGER UNIQUE,
+  usual_break TEXT,
+  also_station_id INTEGER,
+  also_shift_id INTEGER,
+  active INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  FOREIGN KEY (main_station_id) REFERENCES stations(id),
+  FOREIGN KEY (user_id) REFERENCES users(id),
+  FOREIGN KEY (also_station_id) REFERENCES stations(id),
+  FOREIGN KEY (also_shift_id) REFERENCES station_shifts(id)
+);
+
+-- A person's other stations. kind is SUB or ACCESS (module-validated, no
+-- CHECK). SUB = usually covers this station, a hint that grants nothing;
+-- cover_order is the station's covers in the supervisor's order (1 first) and
+-- both = 1 when this cover can also work the station on top of their own.
+-- ACCESS = standing access to the sheets the station opens (never a kitchen
+-- station); cover_order is NULL and both 0. Removing a row deletes it
+-- (logged in activity_log).
+CREATE TABLE IF NOT EXISTS staff_stations (
+  staff_id INTEGER NOT NULL,
+  station_id INTEGER NOT NULL,
+  kind TEXT NOT NULL,
+  cover_order INTEGER,
+  both INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (staff_id, station_id, kind),
+  FOREIGN KEY (staff_id) REFERENCES staff(id),
+  FOREIGN KEY (station_id) REFERENCES stations(id)
+);
+
 -- Seed a reasonable starting set of adjustment types (admin can add more
 -- via the UI later - this is just a sensible default, not a fixed list).
 INSERT OR IGNORE INTO adjustment_types (name, requires_transfer_locations, requires_conversion_target) VALUES

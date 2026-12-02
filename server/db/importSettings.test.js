@@ -12,6 +12,7 @@ const { spawnSync } = require('child_process');
 const { DatabaseSync } = require('node:sqlite');
 const { importTarget, parseCsv, loadTab, importSettings, formatReport, exportSettings } = require('../../scripts/import-settings.js');
 const { LIVE_DB_PATH } = require('./dbPath.js');
+const staffEngine = require('../engines/staff.js');
 
 let passed = 0, failed = 0;
 function test(name, fn) {
@@ -361,11 +362,11 @@ try {
     assert.deepStrictEqual(sites(db, user(db, 'Ana').id), ['FC', 'RA']);
   });
 
-  test('lists the tabs it skipped (Staff, Notes) and reads only the known ones', () => {
+  test('lists the tabs it skipped (Notes, Par) and reads only the known ones', () => {
     const db = freshDb();
-    const report = importSettings(db, workbook({ Users: USERS_CSV, Notes: 'x\n1\n', Staff: 'y\n2\n' }));
+    const report = importSettings(db, workbook({ Users: USERS_CSV, Notes: 'x\n1\n', Par: 'y\n2\n' }));
     assert.deepStrictEqual(report.tabsRead, ['Users']);
-    assert.deepStrictEqual(report.tabsSkipped, ['Notes', 'Staff']);
+    assert.deepStrictEqual(report.tabsSkipped, ['Notes', 'Par']);
   });
 
   // --- the Roles page owns roles (ADR-082) ---
@@ -802,6 +803,127 @@ try {
     const again = importSettings(db, out);
     assert.deepStrictEqual([again.stationsAdded, again.stationSheetsLinked, again.shiftsAdded], [0, 0, 0]);
     assert.deepStrictEqual([again.staffPageDiffs, again.rosterDuplicates, again.rosterUnresolved], [[], [], []]);
+    assert.strictEqual(logCount(db), logs);
+  });
+
+  // --- Staff (step roster-staff, ADR-096, ADR-107, ADR-131) ---
+
+  const STAFF_CSV = 'name,main_station,sub_stations,access_stations,user_name,active,usual_break,also_works,covers_both\n'
+    + 'Test Dana,RA:Commissary,"RA:Bar, RA:Grill",RA:Bar,ana cruz,1,1-2PM,RA:Grill:closer 2pm-close,RA:Grill\n'
+    + 'Test Eli,RA:Bar,"RA:Grill, RA:Pastry",RA:Grill,,,,RA:Commissary,\n'
+    + 'Test Fay,FC:Grill,RA:Grill,,Nobody,0,,RA:Bar,RA:Bar\n';
+  const staffDb = () => {
+    const db = rosterDb();
+    importSettings(db, workbook({ Users: USERS_CSV, Stations: STATIONS_CSV, Shifts: SHIFTS_CSV }));
+    return db;
+  };
+  const staffRow = (db, name) => db.prepare(`
+    SELECT st.name, m.site_code || ':' || m.name AS main, st.usual_break, st.active, u.name AS login,
+           a.name AS also, r.name AS also_row
+      FROM staff st JOIN stations m ON m.id = st.main_station_id LEFT JOIN users u ON u.id = st.user_id
+      LEFT JOIN stations a ON a.id = st.also_station_id LEFT JOIN station_shifts r ON r.id = st.also_shift_id
+     WHERE st.name = ?`).get(name);
+  const othersOf = (db, name) => db.prepare(`
+    SELECT ss.kind, s.site_code || ':' || s.name AS station, ss.cover_order, ss.both
+      FROM staff_stations ss JOIN staff st ON st.id = ss.staff_id JOIN stations s ON s.id = ss.station_id
+     WHERE st.name = ? ORDER BY ss.kind DESC, s.sort_order`).all(name).map(r => ({ ...r }));
+  const coversOf = (db, name) => db.prepare(`
+    SELECT st.name FROM staff_stations ss JOIN staff st ON st.id = ss.staff_id JOIN stations s ON s.id = ss.station_id
+     WHERE s.site_code = 'RA' AND s.name = ? AND ss.kind = 'SUB' ORDER BY ss.cover_order`).all(name).map(r => r.name);
+
+  test('staff: new people added with everything the row says; covers follow the row order; an unknown station, row or login is warned and that field skipped', () => {
+    const db = staffDb();
+    const report = importSettings(db, workbook({ Staff: STAFF_CSV }));
+    assert.deepStrictEqual(report.tabsRead, ['Staff']);
+    assert.strictEqual(report.staffAdded, 3);
+    assert.deepStrictEqual({ ...staffRow(db, 'Test Dana') },
+      { name: 'Test Dana', main: 'RA:Commissary', usual_break: '1-2PM', active: 1, login: 'Ana Cruz', also: 'Grill', also_row: 'Closer 2PM-Close' });
+    assert.deepStrictEqual(othersOf(db, 'Test Dana'), [
+      { kind: 'SUB', station: 'RA:Grill', cover_order: 1, both: 1 },
+      { kind: 'SUB', station: 'RA:Bar', cover_order: 1, both: 0 },
+      { kind: 'ACCESS', station: 'RA:Bar', cover_order: null, both: 0 },
+    ]);
+    assert.deepStrictEqual({ ...staffRow(db, 'Test Eli') },
+      { name: 'Test Eli', main: 'RA:Bar', usual_break: null, active: 1, login: null, also: 'Commissary', also_row: null });
+    assert.deepStrictEqual({ ...staffRow(db, 'Test Fay') },
+      { name: 'Test Fay', main: 'FC:Grill', usual_break: null, active: 0, login: null, also: null, also_row: null });
+    assert.deepStrictEqual(coversOf(db, 'Grill'), ['Test Dana', 'Test Eli', 'Test Fay']);
+    assert.deepStrictEqual(report.staffUnresolved, [
+      'Staff row 3 "Test Eli": no station "RA:Pastry" - sub-station skipped',
+      'Staff row 3 "Test Eli": RA:Grill is a kitchen station - standing access skipped',
+      'Staff row 4 "Test Fay": covers_both "RA:Bar" is not one of the sub-stations - skipped',
+      'Staff row 4 "Test Fay": no login "Nobody" - user_name skipped',
+      'Staff row 4 "Test Fay": Bar has rows: pick the row for "Also works" - also_works skipped',
+    ]);
+    assert.match(formatReport(report), /Staff: 3 added/);
+    assert.match(formatReport(report), /WARNING staff rows or fields skipped \(5\)/);
+  });
+
+  test('staff: a new cover goes after the station\'s existing covers; an unknown main station skips the row; a name on two rows is held', () => {
+    const db = staffDb();
+    importSettings(db, workbook({ Staff: STAFF_CSV }));
+    const report = importSettings(db, workbook({ Staff: 'name,main_station,sub_stations\n'
+      + 'Test Gus,RA:Bar,RA:Grill\nTest Hal,RA:Pastry,\nTest Ivy,RA:Bar,\ntest  ivy,RA:Bar,\nTest Jo,,\n' }));
+    assert.strictEqual(report.staffAdded, 1);
+    assert.deepStrictEqual(coversOf(db, 'Grill'), ['Test Dana', 'Test Eli', 'Test Fay', 'Test Gus']);
+    assert.deepStrictEqual(report.staffDuplicates, ['Staff: Test Ivy (rows 4, 5)']);
+    assert.deepStrictEqual(report.staffUnresolved, [
+      'Staff row 3: "Test Hal": no station "RA:Pastry" - skipped',
+      'Staff row 6: "Test Jo": needs a main_station - skipped',
+    ]);
+  });
+
+  test('staff: a second run adds nothing and logs nothing', () => {
+    const db = staffDb();
+    const dir = workbook({ Staff: STAFF_CSV });
+    importSettings(db, dir);
+    const logs = logCount(db);
+    const again = importSettings(db, dir);
+    assert.strictEqual(again.staffAdded, 0);
+    assert.strictEqual(logCount(db), logs);
+  });
+
+  test('staff (ADR-107, ADR-131): an existing person is compared - main station, covers, access, break, also works, covers_both, cover order - listed, never written', () => {
+    const db = staffDb();
+    importSettings(db, workbook({ Staff: STAFF_CSV }));
+    const logs = logCount(db);
+    const report = importSettings(db, workbook({ Staff: 'name,main_station,sub_stations,access_stations,user_name,active,usual_break,also_works,covers_both\n'
+      + 'test eli,RA:Bar,RA:Grill,,,,,RA:Commissary,\n'
+      + 'Test Dana,RA:Bar,RA:Grill,"RA:Bar, RA:Commissary",,1,2-3PM,RA:Commissary,\n' }));
+    assert.deepStrictEqual(report.staffPageDiffs, [
+      'Test Dana: sheet says main_station RA:Bar, app has RA:Commissary',
+      'Test Dana: app has sub-station RA:Bar, sheet does not list it',
+      'Test Dana: sheet lists standing access RA:Commissary, app does not have it',
+      'Test Dana: sheet says covers_both leaves out RA:Grill, app has it ticked',
+      'Test Dana: sheet says usual_break 2-3PM, app has 1-2PM',
+      'Test Dana: sheet says also_works RA:Commissary, app has RA:Grill:Closer 2PM-Close',
+      'Test Dana: sheet says user_name blank, app has Ana Cruz',
+      'RA:Grill covers: sheet order Test Eli, Test Dana, app has Test Dana, Test Eli',
+    ]);
+    assert.strictEqual(report.staffAdded, 0);
+    assert.strictEqual(logCount(db), logs, 'nothing written');
+    assert.strictEqual(staffRow(db, 'Test Dana').main, 'RA:Commissary');
+    assert.strictEqual(othersOf(db, 'Test Dana').length, 3, 'nothing removed');
+    assert.deepStrictEqual(coversOf(db, 'Grill'), ['Test Dana', 'Test Eli', 'Test Fay']);
+  });
+
+  test('staff: export then import changes nothing, the rows in cover order', () => {
+    const db = staffDb();
+    importSettings(db, workbook({ Staff: STAFF_CSV }));
+    const grill = db.prepare("SELECT id FROM stations WHERE site_code = 'RA' AND name = 'Grill'").get().id;
+    const eli = db.prepare("SELECT id FROM staff WHERE name = 'Test Eli'").get().id;
+    staffEngine.moveCover(db, grill, eli, 'up', { actor: 'Test Admin', source: 'MANUAL' });
+    const out = path.join(tmpRoot, 'export-staff');
+    const result = exportSettings(db, out);
+    assert.strictEqual(result.staff, 3);
+    const csv = fs.readFileSync(path.join(out, 'Staff.csv'), 'utf8');
+    assert.match(csv, /Test Dana,RA:Commissary,"RA:Grill, RA:Bar",RA:Bar,Ana Cruz,1,1-2PM,RA:Grill:Closer 2PM-Close,RA:Grill/);
+    assert.deepStrictEqual(csv.trim().split(/\r?\n/).slice(1).map(l => l.split(',')[0]), ['Test Eli', 'Test Dana', 'Test Fay'],
+      'Grill\'s covers are Eli, Dana, Fay');
+    const logs = logCount(db);
+    const again = importSettings(db, out);
+    assert.strictEqual(again.staffAdded, 0);
+    assert.deepStrictEqual([again.staffPageDiffs, again.staffDuplicates, again.staffUnresolved], [[], [], []]);
     assert.strictEqual(logCount(db), logs);
   });
 
