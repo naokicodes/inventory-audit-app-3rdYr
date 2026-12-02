@@ -397,7 +397,7 @@
       }
       const mainHere = homePeople().filter((p) => p.main_station_id === s.id);
       lines.forEach((line, i) => {
-        const label = s.rows.length ? line.label || 'no row' : (i === 0 ? s.name : line.label);
+        const label = s.rows.length ? line.label || 'no row' : (line.label ? (i === 0 ? `${s.name} · ${line.label}` : line.label) : (i === 0 ? s.name : 'no row'));
         const th = el('th', { className: 'label' + (s.rows.length ? '' : ' station') + (line.grey || !s.active ? ' greyed' : ''), textContent: label });
         const tr = el('tr', {}, th);
         for (const d of dates) {
@@ -465,7 +465,7 @@
         area.style.width = `${availW / zoom}px`;
         const h = area.scrollHeight * zoom;
         if (h <= availH) break;
-        zoom = Math.max(0.3, zoom * (availH / h) * 0.98);
+        zoom = Math.max(0.1, zoom * (availH / h) * 0.98);
       }
     }
     function unfit() {
