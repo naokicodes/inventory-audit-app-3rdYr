@@ -4475,6 +4475,13 @@ Long, with the footer. **You check:** the Week grid on a computer, and one print
 
 Touches: public/roster.html, server/uiShell.test.js. PUBLIC -> click-through before merge.
 
+**Decisions 2026-12-03 (issue #118; Naoki).** These override any reading of the text above.
+- **3 days stays inside the loaded week:** choosing Saturday or Sunday shows Friday to Sunday. It never loads next week.
+- **People is remembered** as the last view, like Day, 3 days and Week (localStorage, in try/catch).
+- **Empty cells:** "not set" only when nobody is placed that day yet, "-" otherwise.
+- Tests add: the static check covers People among the remembered views.
+- Touches unchanged.
+
 ## Step roster-day-status - leave, sick, absent, floater, covering; the day's totals and head count (A6)
 **Hold lifted 2026-11-16 (ADR-096):** see the decision block at the end of this step.
 
