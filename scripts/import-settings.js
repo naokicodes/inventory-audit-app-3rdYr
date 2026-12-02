@@ -30,8 +30,8 @@
 // Reads Naoki's off-repo people workbook, exported as one CSV per tab (the
 // file named after the tab, headers on the first row), and upserts the
 // IDENTITY tabs only - Roles and Users (with each user's site_memberships) -
-// into the tables users-roles and user-sites created. Catalog / par and
-// Staff are later slices; their files are listed as skipped.
+// into the tables users-roles and user-sites created. Catalog / par is a
+// later slice; any tab not read above is listed as skipped.
 // Step roles-page (ADR-082): the Roles page owns roles. An existing role's
 // flags and an existing person's base role are compared, never written; each
 // difference is listed under "Left as the app has them". New roles and new

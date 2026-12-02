@@ -192,6 +192,10 @@ router.put('/staff/:id/stations', (req, res) => {
   const person = staffOr404(req, res);
   if (!person) return;
   const body = req.body || {};
+  // Both full lists, always: a missing one would clear that kind.
+  if (!Array.isArray(body.subs) || !Array.isArray(body.access)) {
+    return res.status(400).json({ error: 'Send both lists: subs and access. Nothing was saved.' });
+  }
   const lists = { subs: body.subs, access: body.access };
   let plan;
   try {

@@ -135,13 +135,16 @@
       queue = queue.then(() => send(method, url, body, done, key));
       return queue;
     }
+    // `body` may be a function: it is built when the request goes out, after
+    // the previous change has saved and reloaded.
     async function send(method, url, body, done, key) {
       refusal = null;
+      const payload = typeof body === 'function' ? body() : body;
       try {
         const res = await fetch(url, {
           method,
           headers: { 'Content-Type': 'application/json' },
-          body: body === undefined ? undefined : JSON.stringify(body),
+          body: payload === undefined ? undefined : JSON.stringify(payload),
         });
         const json = await res.json().catch(() => ({}));
         if (!res.ok) {
@@ -358,6 +361,7 @@
     let peopleData = null;    // GET /api/staff
     let peopleMessage = '';   // why it did not load ("Log in to see this")
     let confirmOff = null;    // the person being asked "switch off?"
+    let draft = null;         // { id, values } typed into an open person's form, kept across reloads
 
     const siteName = (code) => {
       const r = restaurants.find((x) => x.code === code);
@@ -453,36 +457,60 @@
       }
       also.addEventListener('change', fillRows);
       fillRows();
+      // What was typed but not saved survives the reload after another
+      // change (a sub-station, the login), until Save or Close.
+      const typed = { name, main, brk, also, row };
+      if (draft && draft.id === p.id) {
+        for (const [k, input] of Object.entries(typed)) {
+          if (k === 'row') continue;
+          if (input.tagName !== 'SELECT' || [...input.options].some((o) => o.value === draft.values[k])) input.value = draft.values[k];
+        }
+        fillRows();
+        if ([...row.options].some((o) => o.value === draft.values.row)) row.value = draft.values.row;
+      }
+      const keep = () => { draft = { id: p.id, values: Object.fromEntries(Object.entries(typed).map(([k, input]) => [k, input.value])) }; };
+      for (const input of Object.values(typed)) {
+        input.addEventListener('input', keep);
+        input.addEventListener('change', keep);
+      }
       const save = () => act('PUT', url, {
         name: name.value,
         main_station_id: Number(main.value),
         usual_break: brk.value,
         also_station_id: also.value === '' ? null : Number(also.value),
         also_shift_id: rowField.hidden || row.value === '' ? null : Number(row.value),
-      }, 'Saved.', key);
+      }, 'Saved.', key).then(() => { if (!refusal) draft = null; });
       box.append(el('div', { className: 'form' },
         field('Name', name), field('Main station', main), field('Usual break', brk), field('Also works', also), rowField),
         el('div', { className: 'actions', style: 'margin-top: 0.5rem' }, button('Save', save)),
         refusalFor(key));
 
-      // Sub-stations and standing access: each change saves the full lists.
+      // Sub-stations and standing access: each change saves the full lists,
+      // built from the newest load when the request goes out, so quick
+      // clicks never undo each other.
       const subIds = p.subs.map((s) => s.station_id);
       const accessIds = p.access.map((s) => s.station_id);
-      const saveLists = (subs, access, done, k) => act('PUT', `${url}/stations`, { subs, access }, done, k);
+      const latest = () => {
+        const now = (peopleData && peopleData.staff.find((x) => x.id === p.id)) || p;
+        return { subs: now.subs.map((s) => s.station_id), access: now.access.map((s) => s.station_id) };
+      };
+      const change = (edit, done, k) => act('PUT', `${url}/stations`, () => edit(latest()), done, k);
+      const without = (ids, id) => ids.filter((x) => x !== id);
+      const withOne = (ids, id) => (ids.includes(id) ? ids : [...ids, id]);
       const adder = (label, list, onAdd) => {
         if (list.length === 0) return null;
         const pick = stationPicker(label, list, list[0].id);
         return el('div', { className: 'form' }, pick, button('Add', () => onAdd(Number(pick.value))));
       };
       box.append(el('div', { className: 'label', textContent: 'Sub-stations (usually covers)' }),
-        stationChips(p.subs, (s) => saveLists(subIds.filter((x) => x !== s.station_id), accessIds, `Removed ${stationText(s)}.`, `subs:${p.id}`)),
+        stationChips(p.subs, (s) => change((l) => ({ subs: without(l.subs, s.station_id), access: l.access }), `Removed ${stationText(s)}.`, `subs:${p.id}`)),
         adder('Sub-station to add', choices().filter((s) => !subIds.includes(s.id) && s.id !== p.main_station.station_id),
-          (id) => saveLists([...subIds, id], accessIds, 'Sub-station added.', `subs:${p.id}`)),
+          (id) => change((l) => ({ subs: withOne(l.subs, id), access: l.access }), 'Sub-station added.', `subs:${p.id}`)),
         refusalFor(`subs:${p.id}`));
       box.append(el('div', { className: 'label', textContent: 'Standing access (may write its sheets)' }),
-        stationChips(p.access, (s) => saveLists(subIds, accessIds.filter((x) => x !== s.station_id), `Removed ${stationText(s)}.`, `access:${p.id}`)),
+        stationChips(p.access, (s) => change((l) => ({ subs: l.subs, access: without(l.access, s.station_id) }), `Removed ${stationText(s)}.`, `access:${p.id}`)),
         adder('Station to give access to', choices().filter((s) => !accessIds.includes(s.id) && !s.kitchen),
-          (id) => saveLists(subIds, [...accessIds, id], 'Access added.', `access:${p.id}`)),
+          (id) => change((l) => ({ subs: l.subs, access: withOne(l.access, id) }), 'Access added.', `access:${p.id}`)),
         refusalFor(`access:${p.id}`));
 
       // The login.
@@ -512,7 +540,7 @@
         bottom.append(p.active
           ? button('Switch off', () => { confirmOff = p.id; refusal = null; render(); })
           : button('Switch on', () => act('PUT', url, { active: true }, `${p.name} switched on.`, key)),
-        button('Close', () => { editing = null; refusal = null; confirmOff = null; render(); }));
+        button('Close', () => { editing = null; refusal = null; confirmOff = null; draft = null; render(); }));
       }
       box.append(bottom);
       return box;
@@ -537,7 +565,7 @@
       ];
       if (manage && editing !== key) {
         const open = el('button', { type: 'button', className: 'person-open' }, ...text);
-        open.addEventListener('click', () => { editing = key; refusal = null; confirmOff = null; render(); });
+        open.addEventListener('click', () => { editing = key; refusal = null; confirmOff = null; draft = null; render(); });
         li.append(open);
       } else {
         li.append(el('div', { className: 'person-open' }, ...text));
@@ -619,7 +647,7 @@
       const rows = await AppShell.setupRestaurants(siteSelect);
       if (!rows) return;
       restaurants = rows;
-      siteSelect.addEventListener('change', () => { editing = null; refusal = null; confirmOff = null; say(''); load(); });
+      siteSelect.addEventListener('change', () => { editing = null; refusal = null; confirmOff = null; draft = null; say(''); load(); });
       load();
     })();
   </script>

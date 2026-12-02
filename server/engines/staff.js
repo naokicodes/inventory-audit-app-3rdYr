@@ -108,8 +108,9 @@ function createStaff(db, fields = {}, ctx = {}) {
 
 /**
  * Changes only the fields given: name, main_station_id, usual_break,
- * also_station_id, also_shift_id, active. A row alone names its station; a
- * new also station with no row clears the old row. Returns { staff, changed }.
+ * also_station_id, also_shift_id, active. A row alone names its station (a
+ * null row alone keeps the station); a new also station with no row clears
+ * the old row. Returns { staff, changed }.
  */
 function updateStaff(db, id, fields = {}, ctx = {}) {
   const before = getStaff(db, id);
@@ -128,9 +129,14 @@ function updateStaff(db, id, fields = {}, ctx = {}) {
     let shiftId = 'also_shift_id' in fields ? parseId(fields.also_shift_id, 'Also works row') : undefined;
     let stationId = 'also_station_id' in fields ? parseId(fields.also_station_id, 'Also works') : undefined;
     if (stationId === undefined) {
-      const shift = shiftId === null ? null : getShift(db, shiftId);
-      if (shiftId !== null && !shift) throw bad('No such row for "Also works"');
-      stationId = shift ? shift.station_id : null;
+      // A row names its station; clearing only the row keeps the station.
+      if (shiftId === null) {
+        stationId = before.also_station_id;
+      } else {
+        const shift = getShift(db, shiftId);
+        if (!shift) throw bad('No such row for "Also works"');
+        stationId = shift.station_id;
+      }
     }
     if (shiftId === undefined) shiftId = stationId === before.also_station_id ? before.also_shift_id : null;
     f.also_station_id = stationId;

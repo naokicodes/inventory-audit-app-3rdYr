@@ -243,6 +243,8 @@ test('a sub-station or access at another site\'s station: refused without manage
   const kitchen = await save('supervisor', [grill], [cashier, grill]);
   assert.strictEqual(kitchen.status, 400);
   assert.match(kitchen.body.error, /Grill is a kitchen station/);
+  const half = await call('PUT', `/api/staff/${ana}/stations`, 'supervisor', { subs: [grill] });
+  assert.deepStrictEqual([half.status, half.body.error], [400, 'Send both lists: subs and access. Nothing was saved.'], 'a missing list never clears access');
   assert.strictEqual((await save('checker', [], [])).status, 403);
   assert.strictEqual((await save(null, [], [])).status, 401);
   const p = (await call('GET', '/api/staff?site=SIL', 'checker')).body.staff.find(x => x.id === ana);

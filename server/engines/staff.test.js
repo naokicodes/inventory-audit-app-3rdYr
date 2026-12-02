@@ -127,6 +127,11 @@ test('also works: at a station with no rows is stored; with rows a row is needed
   assert.match(refusal(() => s.updateStaff(db, a.id, { main_station_id: ids.grill }, ctx)).message, /Change "Also works" first/);
   stations.updateShift(db, ids.opener, { active: 0 }, ctx);
   assert.match(refusal(() => s.updateStaff(db, a.id, { also_shift_id: ids.opener }, ctx)).message, /Opener 9AM-8PM is switched off/);
+  // Clearing only the row keeps the station (refused here: Grill has rows).
+  assert.match(refusal(() => s.updateStaff(db, a.id, { also_shift_id: null }, ctx)).message, /Grill has rows/);
+  s.updateStaff(db, a.id, { also_station_id: ids.commissary }, ctx);
+  const kept = s.updateStaff(db, a.id, { also_shift_id: null }, ctx);
+  assert.deepStrictEqual([kept.changed, kept.staff.also_station_id], [false, ids.commissary]);
   const cleared = s.updateStaff(db, a.id, { also_station_id: null, also_shift_id: null }, ctx).staff;
   assert.deepStrictEqual([cleared.also_station_id, cleared.also_shift_id], [null, null]);
 });
@@ -191,6 +196,8 @@ test('"can do both" only on a SUB row; ticked and unticked, logged', () => {
   assert.strictEqual(db.prepare("SELECT both FROM staff_stations WHERE kind = 'ACCESS'").get().both, 0);
   s.setCoverBoth(db, ids.commissary, a.id, false, ctx);
   assert.strictEqual(s.listStaff(db, { siteCode: 'RA' })[0].subs[0].both, 0);
+  const ticks = logs(db, 'staff_stations').filter(l => l.action === 'UPDATE').map(l => [JSON.parse(l.before).both, JSON.parse(l.after).both]);
+  assert.deepStrictEqual(ticks, [[0, 1], [1, 0]], 'the tick and the untick are logged, the no-change is not');
 });
 
 test('login: linked, listed, found by staffForUser; a login linked to a second person refused; unlink keeps the account', () => {
