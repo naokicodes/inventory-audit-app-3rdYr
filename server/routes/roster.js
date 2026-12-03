@@ -91,8 +91,10 @@ router.get('/roster/week', (req, res) => {
       next_week_has_entries: roster.nextWeekHasEntries(db, site, date),
       ...(counts ? { counts_month: counts.month } : {}),
       // Per person: 'all' (roster_all at their home site), 'kitchen'
-      // (roster_kitchen here or at their home site: kitchen jobs and kitchen
-      // people's day offs), or null. The server checks every change again.
+      // (roster_kitchen: kitchen jobs at kitchen stations, and, for kitchen
+      // people with roster_kitchen at their home site, Day off, Absent, Sick
+      // and Leave, ADR-136), or null. The server checks every change again
+      // (checkRights in the engine).
       // A cover from another restaurant gets no controls here (edited at
       // home); the engine's rights check is the same for them as for any
       // visitor placed here.

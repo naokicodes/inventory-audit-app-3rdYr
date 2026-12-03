@@ -207,9 +207,12 @@ test('POST /api/roster/leave, /absent and /swap: 401 logged out, 403 for a check
   assert.strictEqual((await call('POST', '/api/roster/leave', 'checker', leave)).status, 403);
   const refused = await call('POST', '/api/roster/leave', 'sup', { ...leave, reason: '' });
   assert.deepStrictEqual([refused.status, refused.body], [400, { error: 'Leave needs a reason' }]);
+  // The whole rejected interval, from the request's first day: a partial write on any day would show.
+  const inRange = () => db.prepare("SELECT COUNT(*) AS n FROM roster_entries WHERE business_date >= ? AND staff_id = ?").get(leave.from, p.ben).n;
+  const before = inRange();
   const nonsense = await call('POST', '/api/roster/leave', 'sup', { ...leave, to: '2028-01-01' });
   assert.deepStrictEqual([nonsense.status, nonsense.body.error], [400, 'That is more than 366 days. Check the dates.']);
-  assert.strictEqual(db.prepare("SELECT COUNT(*) AS n FROM roster_entries WHERE business_date >= '2026-12-17' AND staff_id = ?").get(p.ben).n, 0, 'the refusal wrote nothing');
+  assert.strictEqual(inRange(), before, 'the refusal wrote nothing');
   assert.strictEqual((await call('POST', '/api/roster/leave', 'sup', leave)).body.days, 2);
   const absent = { staff_id: p.ana, date: DAY, reason: 'no show', cover_staff_id: p.ben };
   assert.strictEqual((await call('POST', '/api/roster/absent', null, absent)).status, 401);
