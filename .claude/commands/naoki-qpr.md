@@ -20,12 +20,14 @@ clean `main`. Record one line: green, or what failed.
 gh pr list --state open --json number,title,headRefName,headRefOid,isDraft,author,createdAt,mergeStateStatus,labels
 ```
 For each PR: `gh pr view <n> --comments`, `gh pr checks <n>`,
-`gh pr diff <n> --name-only`. Find its step id (the `(<step-id>)` in its title)
-and that step's spec in `docs/session-status.md`.
+`gh pr diff <n> --name-only`. Also read cubic's inline findings on it with
+`gh api --paginate "repos/{owner}/{repo}/pulls/<n>/comments" --jq '.[] | select(.user.login | test("cubic")) | select(.position != null) | {path, line, body}'`;
+section 3 uses them for its "not sorted yet" list. Find its step id (the
+`(<step-id>)` in its title) and that step's spec in `docs/session-status.md`.
 
 Late cubic findings (ADR-075): `gh pr list --state merged --limit 30 --json number,title,mergedAt`,
 keep the PRs merged in the last 7 days, and for each read cubic's inline findings with their
-`created_at` (`gh api "repos/{owner}/{repo}/pulls/<n>/comments" --jq '.[] | select(.user.login |
+`created_at` (`gh api --paginate "repos/{owner}/{repo}/pulls/<n>/comments" --jq '.[] | select(.user.login |
 test("cubic")) | {path, line, created_at, body}'`) plus its review summaries in
 `gh pr view <n> --comments`. Keep the findings posted after `mergedAt`, and the ones the PR's
 `cubic on <hash>` comment does not mention.

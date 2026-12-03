@@ -146,7 +146,7 @@ plain words, and stop.
 **cubic's findings (ADR-071, ADR-075).** cubic, the automatic GitHub reviewer, is optional: it does
 not review every push and often reviews hours later, so never wait for it. Once CI is green, read
 whatever it has posted on this PR so far (open findings, not outdated, any commit):
-`gh api "repos/{owner}/{repo}/pulls/<n>/comments" --jq '.[] | select(.user.login | test("cubic")) | select(.position != null) | {path, line, body}'`,
+`gh api --paginate "repos/{owner}/{repo}/pulls/<n>/comments" --jq '.[] | select(.user.login | test("cubic")) | select(.position != null) | {path, line, body}'`,
 plus its summary in `gh pr view <n> --comments`. If it has posted nothing, write "cubic: not
 reviewed yet" in the comment below and go on; findings that arrive after the merge are listed by
 `/naoki-qpr` (ADR-075). Sort each finding into exactly one:
