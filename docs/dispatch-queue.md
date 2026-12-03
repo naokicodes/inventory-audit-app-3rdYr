@@ -587,6 +587,7 @@ page; the paper grid; Print on A4, Short or Long with the "Prepared by" footer. 
 route. PUBLIC -> click-through. Full spec: session-status.md -> "Step roster-views".
 
 ### 3zo. Step roster-day-status - leave, sick, absent, floater, covering; totals and head count  [blocked: roster-views]
+**CLOSED 2026-12-04, PR #119 (`e2a2711`).**
 **2026-11-16 (ADR-096):** hold lifted. Leave as from-to dates; a person counts once. See the spec's decision block.
 **2026-12-02 (ADR-133):** after roster-views (shared roster.html): its totals and month counts go in the views roster-views builds. The architect checks it against the code before it builds.
 Touches: server/engines/roster.js, server/engines/roster.test.js, server/routes/roster.js, server/routes/roster.test.js, public/roster.html

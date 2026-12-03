@@ -4489,6 +4489,7 @@ Touches: public/roster.html, server/uiShell.test.js. PUBLIC -> click-through bef
 - **People tab, covers:** a cross-site cover (standing cover access here, home elsewhere, not placed this week) shows in a "Covers" section below home staff; read-only here, edited at their home restaurant (ADR-133).
 
 ## Step roster-day-status - leave, sick, absent, floater, covering; the day's totals and head count (A6)
+**CLOSED 2026-12-04, PR #119 (`e2a2711`).**
 **Hold lifted 2026-11-16 (ADR-096):** see the decision block at the end of this step.
 
 Decided ADR-013, ADR-027 and ADR-037. DEPENDS ON roster-week.
