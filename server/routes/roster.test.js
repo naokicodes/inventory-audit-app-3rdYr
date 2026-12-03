@@ -17,7 +17,7 @@ const stations = require('../engines/stations.js');
 const staff = require('../engines/staff.js');
 const router = require('./roster.js');
 
-console.log('Roster Route Tests (roster-week)\n');
+console.log('Roster Route Tests (roster-week, roster-day-status)\n');
 
 db.prepare(`INSERT INTO roles (name, can_enter_counts, can_finalize, can_admin, read_only) VALUES
   ('admin', 1, 1, 1, 0), ('management', 0, 0, 0, 1), ('head-chef', 1, 1, 0, 0), ('checker', 1, 0, 0, 0)`).run();
@@ -182,6 +182,95 @@ test('a switched-off station is not offered: gone from station_choices, its entr
   assert.strictEqual(week.entries.find(e => e.staff_id === cara).station_id, pastry, 'the entry on it stays');
   const page = fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'roster.html'), 'utf8');
   assert.ok(!page.includes('(off)'), 'the person sheet adds no "(off)" station to the list');
+});
+
+// --- Step roster-day-status ---
+
+const DAY = '2026-12-14'; // a Monday with nothing else set
+
+test('GET /api/roster/head-count: 401 logged out, 403 another restaurant; the day\'s totals, "not set" when empty', async () => {
+  assert.strictEqual((await call('GET', `/api/roster/head-count?site=RA&date=${DAY}`, null)).status, 401);
+  assert.strictEqual((await call('GET', `/api/roster/head-count?site=RA&date=${DAY}`, 'checkerFC')).status, 403);
+  assert.strictEqual((await call('GET', '/api/roster/head-count', 'sup')).status, 400);
+  const empty = (await call('GET', `/api/roster/head-count?site=RA&date=${DAY}`, 'checker')).body;
+  assert.deepStrictEqual([empty.present, empty.head_count, empty.roster_set], [0, 0, false]);
+  await call('PUT', '/api/roster/entry', 'sup', { staff_id: p.ana, date: DAY, status: 'ON_DUTY', station_id: st.grill, station_shift_id: st.opener });
+  await call('PUT', '/api/roster/entry', 'sup', { staff_id: p.ben, date: DAY, status: 'REST_DAY' });
+  const day = (await call('GET', `/api/roster/head-count?site=RA&date=${DAY}`, 'checker')).body;
+  assert.deepStrictEqual([day.site_code, day.date, day.present, day.day_off, day.leave, day.head_count, day.roster_set], ['RA', DAY, 1, 1, 0, 2, true]);
+  assert.strictEqual((await call('GET', '/api/roster/head-count?site=RA&date=2026-02-30', 'sup')).status, 400);
+});
+
+test('POST /api/roster/leave, /absent and /swap: 401 logged out, 403 for a checker; the supervisor\'s saves land', async () => {
+  const leave = { staff_id: p.ben, from: '2026-12-15', to: '2026-12-16', type: 'LEAVE', reason: 'Family trip' };
+  assert.strictEqual((await call('POST', '/api/roster/leave', null, leave)).status, 401);
+  assert.strictEqual((await call('POST', '/api/roster/leave', 'checker', leave)).status, 403);
+  const refused = await call('POST', '/api/roster/leave', 'sup', { ...leave, reason: '' });
+  assert.deepStrictEqual([refused.status, refused.body], [400, { error: 'Leave needs a reason' }]);
+  // The whole rejected interval, from the request's first day: a partial write on any day would show.
+  const inRange = () => db.prepare("SELECT COUNT(*) AS n FROM roster_entries WHERE business_date >= ? AND staff_id = ?").get(leave.from, p.ben).n;
+  const before = inRange();
+  const nonsense = await call('POST', '/api/roster/leave', 'sup', { ...leave, to: '2028-01-01' });
+  assert.deepStrictEqual([nonsense.status, nonsense.body.error], [400, 'That is more than 366 days. Check the dates.']);
+  assert.strictEqual(inRange(), before, 'the refusal wrote nothing');
+  assert.strictEqual((await call('POST', '/api/roster/leave', 'sup', leave)).body.days, 2);
+  const absent = { staff_id: p.ana, date: DAY, reason: 'no show', cover_staff_id: p.ben };
+  assert.strictEqual((await call('POST', '/api/roster/absent', null, absent)).status, 401);
+  assert.strictEqual((await call('POST', '/api/roster/absent', 'checker', absent)).status, 403);
+  const done = await call('POST', '/api/roster/absent', 'sup', absent);
+  assert.strictEqual(done.status, 200, JSON.stringify(done.body));
+  assert.deepStrictEqual([done.body.entry.status, done.body.cover.covering_staff_id, done.body.cover.shift_name], ['ABSENT', p.ana, 'Opener 9AM-8PM']);
+  const swap = { staff_id: p.ana, date: '2026-12-15', other_staff_id: p.ben };
+  assert.strictEqual((await call('POST', '/api/roster/swap', null, swap)).status, 401);
+  assert.strictEqual((await call('POST', '/api/roster/swap', 'checker', swap)).status, 403);
+  assert.deepStrictEqual((await call('POST', '/api/roster/swap', 'sup', swap)).body, { ok: true, swapped: 1 });
+  const ana = db.prepare("SELECT status FROM roster_entries WHERE staff_id = ? AND business_date = '2026-12-15'").get(p.ana);
+  assert.strictEqual(ana.status, 'LEAVE', 'Ben\'s leave day went to Ana');
+});
+
+test('the month counts are in the week read for roster_all and management, and absent from it for anyone else', async () => {
+  const counts = async as => (await call('GET', `/api/roster/week?site=RA&date=${DAY}`, as)).body;
+  const sup = await counts('sup');
+  assert.strictEqual(sup.counts_month, '2026-12');
+  assert.deepStrictEqual(sup.people.find(x => x.id === p.ben).month_counts, { absent: 0, leave: 1, sick_leave: 0 });
+  assert.deepStrictEqual(sup.people.find(x => x.id === p.ana).month_counts, { absent: 1, leave: 1, sick_leave: 0 });
+  assert.ok((await counts('management')).people.find(x => x.id === p.ana).month_counts, 'management sees them');
+  for (const as of ['checker', 'chef']) {
+    const week = await counts(as);
+    assert.ok(!('counts_month' in week) && week.people.every(x => !('month_counts' in x)), `${as}: left out`);
+  }
+  assert.deepStrictEqual(Object.keys(sup.totals), sup.dates);
+});
+
+test('ADR-136 over HTTP: a head chef marks a kitchen person absent; leave for a Bar person and a swap are refused', async () => {
+  const day = '2026-12-21';
+  await call('PUT', '/api/roster/entry', 'sup', { staff_id: p.ana, date: day, status: 'ON_DUTY', station_id: st.grill, station_shift_id: st.opener });
+  const ok = await call('POST', '/api/roster/absent', 'chef', { staff_id: p.ana, date: day, reason: 'no show' });
+  assert.deepStrictEqual([ok.status, ok.body.entry && ok.body.entry.status], [200, 'ABSENT'], JSON.stringify(ok.body));
+  const bar = await call('POST', '/api/roster/leave', 'chef', { staff_id: p.ben, from: day, reason: 'trip' });
+  assert.deepStrictEqual([bar.status, bar.body.error], [403, 'You can set leave for kitchen people only. Ben is not one.']);
+  assert.strictEqual((await call('POST', '/api/roster/swap', 'chef', { staff_id: p.ana, date: day, other_staff_id: p.ben })).status, 403);
+  // Floater stays with roster_all, even for a kitchen person at the chef's site.
+  const floater = await call('PUT', '/api/roster/entry', 'chef', { staff_id: p.ana, date: '2026-12-22', status: 'FLOATER' });
+  assert.deepStrictEqual([floater.status, floater.body.error], [403, "You cannot change Ana's roster."]);
+  const swap = await call('POST', '/api/roster/swap', 'chef', { staff_id: p.ana, date: day, other_staff_id: p.ben });
+  assert.deepStrictEqual([swap.status, swap.body.error], [403, 'Swapping days needs the full roster switch for Ana.']);
+  assert.strictEqual(db.prepare("SELECT COUNT(*) AS n FROM roster_entries WHERE business_date = '2026-12-22'").get().n, 0, 'the refused Floater wrote nothing');
+  assert.strictEqual((await call('PUT', '/api/roster/entry', 'sup', { staff_id: p.ana, date: '2026-12-22', status: 'FLOATER' })).status, 200, 'the supervisor may');
+});
+
+test('the week read carries the swaps on both people\'s days', async () => {
+  const week = (await call('GET', `/api/roster/week?site=RA&date=${DAY}`, 'checker')).body;
+  const swaps = week.swaps.filter(s => s.date === '2026-12-15').map(s => [s.staff_id, s.with_staff_id]).sort();
+  assert.deepStrictEqual(swaps, [[p.ana, p.ben], [p.ben, p.ana]].sort());
+});
+
+test('a cover from another restaurant is listed read only (can_edit null) on the week read', async () => {
+  const fcPerson = staff.createStaff(db, { name: 'Fely', main_station_id: st.fcKitchen }, setup).id;
+  staff.setStations(db, fcPerson, { subs: [st.grill], access: [] }, setup);
+  const week = (await call('GET', `/api/roster/week?site=RA&date=${DAY}`, 'admin')).body;
+  const fely = week.people.find(x => x.id === fcPerson);
+  assert.deepStrictEqual([fely.cover_only, fely.can_edit, 'month_counts' in fely], [true, null, false]);
 });
 
 const server = app.listen(0, async () => {

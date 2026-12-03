@@ -166,6 +166,42 @@ test('roster.html has the four view buttons, the three paper sizes and the "Prep
   assert.ok(/try \{\s*const v = localStorage\.getItem\(key\)/.test(html) && /try \{ localStorage\.setItem\(key, value\)/.test(html), 'roster.html: storage in try/catch');
 });
 
+// Step roster-day-status (ADR-130) and the 2026-12-03 roster-views follow-ups.
+test('roster.html: the person sheet\'s statuses, the totals, the 70% print floor, the switched-off row tag, the Covers section', () => {
+  const html = read('roster.html');
+  for (const text of ["'Absent'", "'Sick'", "'Leave'", "'Floater'", "'Covering someone'", "'Swap days with...'", "'Who covers them?'"]) {
+    assert.ok(html.includes(text), `roster.html: ${text}`);
+  }
+  for (const route of ['/api/roster/absent', '/api/roster/leave', '/api/roster/swap']) assert.ok(html.includes(route), `roster.html calls ${route}`);
+  for (const label of ["'Present'", "'Day offs'", "'Head count'", 'Roster not set for this day']) assert.ok(html.includes(label), `roster.html: ${label}`);
+  assert.ok(html.includes('const MIN_ZOOM = 0.7;') && html.includes('Math.max(MIN_ZOOM,'), 'roster.html: print shrinks to 70% at most');
+  assert.ok(/\.grid tr \{ break-inside: avoid; \}/.test(html), 'roster.html: a second page breaks between rows');
+  assert.ok(html.includes("textContent: 'switched off'"), 'roster.html: a switched-off row is tagged');
+  assert.ok(html.includes('p.cover_only') && html.includes("textContent: 'Covers'"), 'roster.html: covers from other restaurants on People');
+  assert.ok(html.includes("el('span', { className: 'tag warn', textContent: `swapped with ${nameOf(s.with_staff_id)}` })"), 'roster.html: a swap shows in amber');
+  assert.ok(html.includes("[[s.staff_id, s.with_staff_id].sort((a, b) => a - b).join('|'), s]"), 'roster.html: a swap pair shows once in the day\'s changes');
+});
+
+// Issue #120 (Cowork 2026-12-03) and the PR #119 review fixes.
+test('roster.html: a leave over 31 days asks "<Leave> for N days, right?" before saving; an absent person reopens with the cover; the visitor and Covers fixes', () => {
+  const html = read('roster.html');
+  assert.ok(html.includes('const LEAVE_ASK_DAYS = 31;') && html.includes('if (n <= LEAVE_ASK_DAYS) return go();'), 'roster.html: the 31-day question');
+  assert.ok(html.includes('`${a.word} for ${a.n} days, right?`'), 'roster.html: the question\'s words');
+  // Both Save paths (the person sheet and the Leave "+" sheet) go through it.
+  assert.ok(html.includes("return confirmLeave(p.name, d, () => send('POST', '/api/roster/leave'") && html.includes('confirmLeave(nameOf(d.staff_id), d, () => send('), 'roster.html: both leave saves ask first');
+  assert.ok(html.includes('cover_staff_id: held ? held.staff_id : null'), 'roster.html: the form loads the cover an absent person already has');
+  assert.ok(html.includes("To change the cover, open ${nameOf(held.staff_id)}'s sheet."), 'roster.html: an already-covered absence shows its cover');
+  assert.ok(html.includes("(p.main_kitchen && p.home_site === data.site_code)"), 'roster.html: a kitchen visitor gets no Day off, Absent, Sick or Leave');
+  assert.ok(/'No staff yet'[\s\S]{0,120}awayPart\(\)/.test(html), 'roster.html: Covers shows even when the restaurant has no home staff');
+});
+
+// ADR-136: a head chef gets Absent, Sick and Leave for kitchen people; Floater and Swap stay roster_all.
+test('roster.html: Absent, Sick and Leave sit with Day off; Floater and Swap need roster_all', () => {
+  const html = read('roster.html');
+  assert.ok(html.includes("...(canDayOff ? [['REST_DAY', 'Day off'], ['ABSENT', 'Absent'], ['SICK_LEAVE', 'Sick'], ['LEAVE', 'Leave']] : [])"));
+  assert.ok(html.includes("...(all ? [['FLOATER', 'Floater']] : [])") && html.includes("...(all ? [['SWAP', 'Swap days with...']] : [])"));
+});
+
 test('the server serves manifest.webmanifest as application/manifest+json', async () => {
   // The same middleware line as server/index.js, on its own port.
   const index = readFileSync(join(__dirname, 'index.js'), 'utf8');
