@@ -1,6 +1,6 @@
 # ADR-107 A person can hold any number of jobs a day; Purchaser is a station
 
-- Status: Accepted 2026-11-17 (recorded 2026-11-22)
+- Status: Accepted 2026-11-17 (recorded 2026-11-22); amended by ADR-136
 - Decided by: Naoki
 - Supersedes: ADR-096 in part (two placements a day); ADR-037 in part (who edits a kitchen person's
   entries)

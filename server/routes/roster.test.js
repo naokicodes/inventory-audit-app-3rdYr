@@ -235,6 +235,22 @@ test('the month counts are in the week read for roster_all and management, and a
   assert.deepStrictEqual(Object.keys(sup.totals), sup.dates);
 });
 
+test('ADR-136 over HTTP: a head chef marks a kitchen person absent; leave for a Bar person and a swap are refused', async () => {
+  const day = '2026-12-21';
+  await call('PUT', '/api/roster/entry', 'sup', { staff_id: p.ana, date: day, status: 'ON_DUTY', station_id: st.grill, station_shift_id: st.opener });
+  const ok = await call('POST', '/api/roster/absent', 'chef', { staff_id: p.ana, date: day, reason: 'no show' });
+  assert.deepStrictEqual([ok.status, ok.body.entry && ok.body.entry.status], [200, 'ABSENT'], JSON.stringify(ok.body));
+  const bar = await call('POST', '/api/roster/leave', 'chef', { staff_id: p.ben, from: day, reason: 'trip' });
+  assert.deepStrictEqual([bar.status, bar.body.error], [403, 'You can set leave for kitchen people only. Ben is not one.']);
+  assert.strictEqual((await call('POST', '/api/roster/swap', 'chef', { staff_id: p.ana, date: day, other_staff_id: p.ben })).status, 403);
+});
+
+test('the week read carries the swaps on both people\'s days', async () => {
+  const week = (await call('GET', `/api/roster/week?site=RA&date=${DAY}`, 'checker')).body;
+  const swaps = week.swaps.filter(s => s.date === '2026-12-15').map(s => [s.staff_id, s.with_staff_id]).sort();
+  assert.deepStrictEqual(swaps, [[p.ana, p.ben], [p.ben, p.ana]].sort());
+});
+
 test('a cover from another restaurant is listed read only (can_edit null) on the week read', async () => {
   const fcPerson = staff.createStaff(db, { name: 'Fely', main_station_id: st.fcKitchen }, setup).id;
   staff.setStations(db, fcPerson, { subs: [st.grill], access: [] }, setup);

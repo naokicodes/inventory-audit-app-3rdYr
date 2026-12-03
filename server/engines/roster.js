@@ -17,8 +17,9 @@
 //   - roster_all at the person's home site changes all their entries;
 //   - roster_kitchen changes an entry when every station it touches, before
 //     and after, is a kitchen station at a site where the editor has
-//     roster_kitchen; and sets or removes the day off of a person whose main
-//     station is a kitchen station, with roster_kitchen at their home site.
+//     roster_kitchen; and sets or removes the day off - and (ADR-136) the
+//     Absent, Sick and Leave - of a person whose main station is a kitchen
+//     station, with roster_kitchen at their home site.
 //     A change that would remove a non-kitchen job is refused, naming it.
 // Start the week and the day note need roster_all at the site: the route's
 // check.
@@ -44,6 +45,10 @@ const LEAVES = ['LEAVE', 'SICK_LEAVE'];
 // The words a refusal uses for a whole-day status.
 const WHOLE_DAY = { REST_DAY: 'A day off', LEAVE: 'Leave', SICK_LEAVE: 'Sick leave', ABSENT: 'Absent', FLOATER: 'A floater' };
 const LOWER_WORD = { REST_DAY: 'on a day off', LEAVE: 'on leave', SICK_LEAVE: 'on sick leave', ABSENT: 'absent', FLOATER: 'a floater' };
+// The whole-day statuses roster_kitchen may set for kitchen people at its
+// site (ADR-107 day offs; ADR-136 Absent, Sick and Leave), with the word a
+// refusal uses. Floater stays with roster_all.
+const KITCHEN_WHOLE_DAY = { REST_DAY: 'day offs', ABSENT: 'absences', SICK_LEAVE: 'sick leave', LEAVE: 'leave' };
 // One leave at a time covers at most this many days.
 const MAX_LEAVE_DAYS = 62;
 
@@ -126,8 +131,11 @@ function checkRights(db, user, person, before, after) {
           : `You can place people at kitchen stations only. ${station.name} is not one.`);
       }
       if (!can(db, user, 'roster_kitchen', station.site_code)) refuse(`You cannot change the roster at ${station.site_code}.`);
-    } else if (entry.status === 'REST_DAY') {
-      if (!main.kitchen || !can(db, user, 'roster_kitchen', home)) refuse(`You can set day offs for kitchen people only. ${person.name} is not one.`);
+    } else if (KITCHEN_WHOLE_DAY[entry.status]) {
+      // ADR-136: Absent, Sick and Leave reach as far as day offs.
+      if (!main.kitchen || !can(db, user, 'roster_kitchen', home)) {
+        refuse(`You can set ${KITCHEN_WHOLE_DAY[entry.status]} for kitchen people only. ${person.name} is not one.`);
+      }
     } else {
       refuse(`You cannot change ${person.name}'s roster.`);
     }
@@ -441,6 +449,11 @@ function swapDays(db, fields = {}, ctx = {}) {
   const aRows = days.flatMap(d => dayRows(db, a.id, d));
   const bRows = days.flatMap(d => dayRows(db, b.id, d));
   if (!aRows.length && !bRows.length) throw bad(`Neither ${a.name} nor ${b.name} is set on those days`);
+  // Swap days stays with roster_all at both people's home sites (ADR-136).
+  if (!ctx.user) throw fail(401, 'Log in first');
+  for (const p of [a, b]) {
+    if (!can(db, ctx.user, 'roster_all', homeSiteOf(db, p))) throw fail(403, `Swapping days needs the full roster switch for ${p.name}.`);
+  }
   checkRights(db, ctx.user, a, aRows, bRows);
   checkRights(db, ctx.user, b, bRows, aRows);
   const userId = ctx.user ? ctx.user.id : null;
@@ -656,7 +669,9 @@ function monthCounts(db, siteCode, date) {
  *              their entries;
  *   entries  - every slot of those people this week, wherever it is;
  *   day_notes - { date: note }; short - { date: shortRows };
- *   totals   - { date: headCount }.
+ *   totals   - { date: headCount };
+ *   swaps    - [{ date, staff_id, with_staff_id }], each swap on both
+ *              people's affected days (from activity_log).
  */
 function getWeek(db, siteCode, date) {
   const site = checkSite(db, siteCode);
@@ -709,6 +724,26 @@ function getWeek(db, siteCode, date) {
     covering.get(p.id).covers_here.push(cover_station_id);
   }
 
+  // Swaps (ADR-130) leave no mark on the entries themselves: swapDays logs
+  // each moved entry as an activity_log UPDATE whose before and after name
+  // different people. Each swap shows on both people's affected days.
+  const swapSeen = new Set();
+  const swaps = [];
+  for (const s of db.prepare(`
+    SELECT json_extract(after, '$.business_date') AS date, json_extract(before, '$.staff_id') AS a, json_extract(after, '$.staff_id') AS b
+      FROM activity_log
+     WHERE entity_type = 'roster_entries' AND action = 'UPDATE'
+       AND json_extract(after, '$.business_date') BETWEEN ? AND ?
+       AND json_extract(before, '$.staff_id') <> json_extract(after, '$.staff_id')
+     ORDER BY id`).all(from, to)) {
+    for (const [staffId, withId] of [[s.a, s.b], [s.b, s.a]]) {
+      const key = `${s.date}|${staffId}|${withId}`;
+      if (swapSeen.has(key) || !listed.has(staffId)) continue;
+      swapSeen.add(key);
+      swaps.push({ date: s.date, staff_id: staffId, with_staff_id: withId });
+    }
+  }
+
   const day_notes = {};
   for (const n of db.prepare('SELECT business_date, note FROM roster_day_notes WHERE site_code = ? AND business_date BETWEEN ? AND ?')
     .all(site, from, to)) day_notes[n.business_date] = n.note;
@@ -732,6 +767,7 @@ function getWeek(db, siteCode, date) {
     day_notes,
     short,
     totals,
+    swaps,
   };
 }
 

@@ -637,8 +637,11 @@
           lines.push(`${name} covers ${nameOf(e.covering_staff_id)} · ${jobText(e)}`);
         }
       }
+      // A swap shows on both people's affected days (the server reads it from the history).
+      for (const s of swapsOn(day)) lines.push(`${nameOf(s.staff_id)} swapped with ${nameOf(s.with_staff_id)}`);
       return lines.map((text) => el('div', { className: 'change', textContent: text }));
     }
+    const swapsOn = (d, staffId) => (data.swaps || []).filter((s) => s.date === d && (staffId === undefined || s.staff_id === staffId));
     function needsYou() {
       const part = el('div', { className: 'part' }, el('h2', { textContent: 'Needs you' }));
       const onDuty = data.entries.some((e) => e.business_date === day && e.status === 'ON_DUTY' && e.site_code === data.site_code);
@@ -683,6 +686,7 @@
       const tags = [
         p.visitor ? el('span', { className: 'tag', textContent: `from ${p.home_site}` }) : null,
         e.covering_staff_id ? el('span', { className: 'tag warn', textContent: `covers ${nameOf(e.covering_staff_id)}` }) : null,
+        ...swapsOn(day, p.id).map((s) => el('span', { className: 'tag warn', textContent: `swapped with ${nameOf(s.with_staff_id)}` })),
         e.closed_yesterday ? el('span', { className: 'tag warn', textContent: 'Closed yesterday' }) : null,
       ];
       const off = !e.station_active || e.shift_active === 0;
@@ -755,7 +759,7 @@
       const off = homePeople().filter((p) => ['LEAVE', 'SICK_LEAVE'].includes(statusOn(p, day)));
       const line = el('div', { className: 'dayoff' }, ...off.map((p) => personChip(p, `${p.name} · ${STATUS_WORDS[statusOn(p, day)]}`)));
       if (!off.length) line.append(el('span', { className: 'empty', textContent: 'nobody' }));
-      if (data.can_edit_all) {
+      if (data.can_edit_all || data.can_edit_kitchen) {
         const add = button('+', () => openSheet({ kind: 'leave' }), 'add');
         add.setAttribute('aria-label', 'Add a leave');
         line.append(add);
@@ -911,14 +915,14 @@
       }
       if (sheet.notice) out.push(el('p', { className: 'notice', textContent: sheet.notice }));
       // The big buttons (ADR-130). Day off is the whole day (the first job
-      // only); Absent, Sick, Leave, Floater and Swap need roster_all at the
-      // person's home site (ADR-107: roster_kitchen sets day offs only);
-      // Covering is On duty for someone.
+      // only). Day off, Absent, Sick and Leave: roster_all at the person's
+      // home site, or roster_kitchen for a kitchen person (ADR-107, ADR-136);
+      // Floater and Swap need roster_all. Covering is On duty for someone.
       const canDayOff = sheet.slot === 1 && (p.can_edit === 'all' || p.main_kitchen);
       const all = sheet.slot === 1 && p.can_edit === 'all';
       const modes = el('div', { className: 'modes' });
-      const choicesList = [['ON_DUTY', 'On duty'], ...(canDayOff ? [['REST_DAY', 'Day off']] : []),
-        ...(all ? [['ABSENT', 'Absent'], ['SICK_LEAVE', 'Sick'], ['LEAVE', 'Leave'], ['FLOATER', 'Floater']] : []),
+      const choicesList = [['ON_DUTY', 'On duty'], ...(canDayOff ? [['REST_DAY', 'Day off'], ['ABSENT', 'Absent'], ['SICK_LEAVE', 'Sick'], ['LEAVE', 'Leave']] : []),
+        ...(all ? [['FLOATER', 'Floater']] : []),
         ...(sheet.slot === 1 ? [['COVERING', 'Covering someone']] : []), ...(all ? [['SWAP', 'Swap days with...']] : [])];
       for (const [status, text] of choicesList) {
         const b = button(text, () => {
@@ -1032,7 +1036,8 @@
     function leaveSheet() {
       if (!sheet.draft) sheet.draft = { staff_id: null, status: 'LEAVE', from: day, to: day, reason: '' };
       const d = sheet.draft;
-      const people = homePeople().filter((p) => p.can_edit === 'all');
+      // Those whose leave the viewer may set (ADR-136: a head chef, kitchen people).
+      const people = homePeople().filter((p) => p.can_edit === 'all' || (p.can_edit === 'kitchen' && p.main_kitchen));
       const out = [el('h2', { textContent: 'Leave' }),
         field('Person', select([[null, 'Pick a person'], ...people.map((p) => [p.id, `${p.name} · ${statusText(p, day)}`])], d.staff_id, (v) => { d.staff_id = v; sheet.refusal = null; }))];
       const modes = el('div', { className: 'modes' });

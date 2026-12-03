@@ -178,6 +178,14 @@ test('roster.html: the person sheet\'s statuses, the totals, the 70% print floor
   assert.ok(/\.grid tr \{ break-inside: avoid; \}/.test(html), 'roster.html: a second page breaks between rows');
   assert.ok(html.includes("textContent: 'switched off'"), 'roster.html: a switched-off row is tagged');
   assert.ok(html.includes('p.cover_only') && html.includes("textContent: 'Covers'"), 'roster.html: covers from other restaurants on People');
+  assert.ok(html.includes('swapped with ${nameOf(s.with_staff_id)}'), 'roster.html: a swap shows in amber');
+});
+
+// ADR-136: a head chef gets Absent, Sick and Leave for kitchen people; Floater and Swap stay roster_all.
+test('roster.html: Absent, Sick and Leave sit with Day off; Floater and Swap need roster_all', () => {
+  const html = read('roster.html');
+  assert.ok(html.includes("...(canDayOff ? [['REST_DAY', 'Day off'], ['ABSENT', 'Absent'], ['SICK_LEAVE', 'Sick'], ['LEAVE', 'Leave']] : [])"));
+  assert.ok(html.includes("...(all ? [['FLOATER', 'Floater']] : [])") && html.includes("...(all ? [['SWAP', 'Swap days with...']] : [])"));
 });
 
 test('the server serves manifest.webmanifest as application/manifest+json', async () => {
