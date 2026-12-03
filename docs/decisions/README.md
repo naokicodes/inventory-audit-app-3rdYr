@@ -149,7 +149,7 @@ flight. (ADR-001 explains the split.)
 | ADR-104 | A row nobody touched never saves | Accepted 2026-11-17 |
 | ADR-105 | Beta's database: one-file backups, a restore, a copy off the PC, its name | Accepted 2026-11-17 |
 | ADR-106 | An audit fix may move a patch version inside package.json's range | Accepted 2026-11-22 |
-| ADR-107 | A person can hold any number of jobs a day; Purchaser is a station | Accepted 2026-11-17 (recorded 2026-11-22); amended by ADR-136 (head chef: Absent, Sick and Leave) |
+| ADR-107 | A person can hold any number of jobs a day; Purchaser is a station | Accepted 2026-11-17 (recorded 2026-11-22); superseded in part by ADR-136 (head chef: Absent, Sick and Leave) |
 | ADR-108 | Sheet finalization is not planned | Accepted 2026-11-17 (recorded 2026-11-22) |
 | ADR-109 | Staff-meal lines may name a side item, with an approximate quantity | Accepted 2026-11-17 (recorded 2026-11-22) |
 | ADR-110 | A device away from the restaurant gets the restaurant PC as a Tailscale share | Accepted 2026-11-22 |

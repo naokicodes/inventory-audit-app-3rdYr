@@ -68,9 +68,9 @@ function readSite(req, res) {
 
 // GET /api/roster/week?site=&date= (any date in the week; default today's
 // business date). The engine's week plus who may change what. Each home
-// person's month counts (the month holding `date`) only for a viewer with
-// roster_all at the site, or management (read_only); for anyone else the
-// field is left out (ADR-130).
+// person's month counts (the month holding most of the week's days: 4 of 7
+// wins, issue #120) only for a viewer with roster_all at the site, or
+// management (read_only); for anyone else the field is left out (ADR-130).
 router.get('/roster/week', (req, res) => {
   const site = readSite(req, res);
   if (!site) return;
@@ -93,7 +93,9 @@ router.get('/roster/week', (req, res) => {
       // Per person: 'all' (roster_all at their home site), 'kitchen'
       // (roster_kitchen here or at their home site: kitchen jobs and kitchen
       // people's day offs), or null. The server checks every change again.
-      // A cover from another restaurant is read only here (edited at home).
+      // A cover from another restaurant gets no controls here (edited at
+      // home); the engine's rights check is the same for them as for any
+      // visitor placed here.
       people: week.people.map(p => ({
         ...p,
         can_edit: p.cover_only ? null : can(db, req.user, 'roster_all', p.home_site) ? 'all'

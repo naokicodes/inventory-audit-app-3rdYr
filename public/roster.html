@@ -35,7 +35,7 @@
     .row-name { font-size: 0.9rem; color: var(--ink2); margin: 0.55rem 0 0.15rem; }
     .row-name.inactive { color: var(--ink3); }
     .people { list-style: none; margin: 0; padding: 0; }
-    .who { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.15rem 0.5rem; width: 100%; text-align: left; min-height: 48px; padding: 0.4rem 0.5rem; margin: 0.15rem 0 0; border: 1px solid var(--line); border-radius: 8px; background: transparent; font: inherit; color: inherit; }
+    .who { box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.15rem 0.5rem; width: 100%; text-align: left; min-height: 48px; padding: 0.4rem 0.5rem; margin: 0.15rem 0 0; border: 1px solid var(--line); border-radius: 8px; background: transparent; font: inherit; color: inherit; }
     button.who:hover { border-color: var(--line2); }
     div.who { border-color: transparent; }
     .who-name { font-weight: 600; }
@@ -567,7 +567,14 @@
       bar.append(choose('all', 'All'), ...data.stations.filter((s) => s.active).map((s) => choose(s.id, s.name)));
       const out = [bar, el('p', { className: 'sheet-sub', textContent: `Status on ${longDay(day)}` })];
       const home = homePeople();
-      if (!home.length) { out.push(el('p', { className: 'empty', textContent: 'No staff yet' })); return out; }
+      // Covers from other restaurants, below home staff (2026-12-03 follow-up); shown even with no home staff.
+      const away = data.people.filter((p) => p.cover_only);
+      const awayPart = () => el('div', { className: 'part' }, el('h2', { textContent: 'Covers' }), el('ul', { className: 'people' }, ...away.map(coverOnlyLine)));
+      if (!home.length) {
+        out.push(el('p', { className: 'empty', textContent: 'No staff yet' }));
+        if (away.length) out.push(awayPart());
+        return out;
+      }
       if (peopleStation === 'all') {
         const order = data.stations.map((s) => s.id);
         const rankOf = (id) => (order.indexOf(id) < 0 ? 999 : order.indexOf(id));
@@ -581,9 +588,7 @@
           const list = groups.get(id);
           out.push(el('div', { className: 'part' }, el('h2', { textContent: list[0].main_station_name }), el('ul', { className: 'people' }, ...list.map((p) => personLine(p, false)))));
         }
-        // Covers from other restaurants, below home staff (2026-12-03 follow-up).
-        const away = data.people.filter((p) => p.cover_only);
-        if (away.length) out.push(el('div', { className: 'part' }, el('h2', { textContent: 'Covers' }), el('ul', { className: 'people' }, ...away.map(coverOnlyLine))));
+        if (away.length) out.push(awayPart());
         return out;
       }
       const s = data.stations.find((x) => x.id === peopleStation);
@@ -638,7 +643,9 @@
         }
       }
       // A swap shows on both people's affected days (the server reads it from the history).
-      for (const s of swapsOn(day)) lines.push(`${nameOf(s.staff_id)} swapped with ${nameOf(s.with_staff_id)}`);
+      // The record is kept for each person, so a pair shows once.
+      const pairs = new Map(swapsOn(day).map((s) => [[s.staff_id, s.with_staff_id].sort((a, b) => a - b).join('|'), s]));
+      for (const s of pairs.values()) lines.push(`${nameOf(s.staff_id)} swapped with ${nameOf(s.with_staff_id)}`);
       return lines.map((text) => el('div', { className: 'change', textContent: text }));
     }
     const swapsOn = (d, staffId) => (data.swaps || []).filter((s) => s.date === d && (staffId === undefined || s.staff_id === staffId));
@@ -824,7 +831,9 @@
         ? { status: e.covering_staff_id ? 'COVERING' : 'ON_DUTY', station_id: e.station_id, station_shift_id: e.station_shift_id, break_text: e.break_text || '', note: e.note || '' }
         : { status: e ? e.status : 'ON_DUTY', station_id: slot === 1 && stationChoice(p.main_station_id) ? p.main_station_id : null, station_shift_id: null, break_text: p.usual_break || '', note: e ? e.note || '' : '' };
       // Step roster-day-status: the reason, the leave's dates, the cover, the swap.
-      Object.assign(base, { reason: (e && e.reason) || '', from: day, to: day, cover_staff_id: null,
+      // An absent person reopens with the cover they already have.
+      const held = e && e.status === 'ABSENT' ? coverOf(p.id, day) : null;
+      Object.assign(base, { reason: (e && e.reason) || '', from: day, to: day, cover_staff_id: held ? held.staff_id : null,
         covering_staff_id: (e && e.covering_staff_id) || null, other_staff_id: null, other_date: day });
       sheet.slot = slot;
       sheet.draft = { ...base, ...(preset || {}) };
@@ -862,7 +871,28 @@
       ];
     }
     const leaveBody = (staffId, d) => ({ staff_id: staffId, from: d.from, to: d.to || d.from, type: d.status, reason: d.reason });
-    const leaveDone = (name, d) => (json) => `${name}: ${STATUS_WORDS[d.status].toLowerCase()}, ${json.days} day${json.days === 1 ? '' : 's'}.`;
+    const leaveDone = (name, d) => (json) => `${name}: ${STATUS_WORDS[d.status].toLowerCase()}, ${json.days} day${json.days === 1 ? '' : 's'}.${json.warning ? ` ${json.warning}.` : ''}`;
+    // Leave has no cap; over 31 days it asks once before saving (a typo guard, issue #120).
+    const LEAVE_ASK_DAYS = 31;
+    function leaveDays(d) {
+      const a = Date.parse(`${d.from}T00:00:00Z`);
+      const b = Date.parse(`${d.to || d.from}T00:00:00Z`);
+      return Number.isNaN(a) || Number.isNaN(b) || b < a ? 0 : Math.round((b - a) / 86400000) + 1;
+    }
+    function confirmLeave(name, d, go) {
+      const n = leaveDays(d);
+      if (n <= LEAVE_ASK_DAYS) return go();
+      sheet.askLeave = { name, n, word: d.status === 'SICK_LEAVE' ? 'Sick leave' : 'Leave', go };
+      renderSheet();
+      return null;
+    }
+    function leaveAsk() {
+      const a = sheet.askLeave;
+      return [el('h2', { textContent: a.name }), el('p', { className: 'notice', textContent: `${a.word} for ${a.n} days, right?` }),
+        el('div', { className: 'actions' },
+          button('Yes', () => { sheet.askLeave = null; return a.go(); }, 'main'),
+          button('No', () => { sheet.askLeave = null; renderSheet(); }))];
+    }
 
     function renderSheet() {
       sheetHolder.textContent = '';
@@ -895,6 +925,7 @@
     }
 
     function personSheet() {
+      if (sheet.askLeave) return leaveAsk();
       const p = personById(sheet.staffId);
       const jobs = jobsOf(p.id, day);
       const first = jobs.find((e) => e.slot === 1);
@@ -918,7 +949,8 @@
       // only). Day off, Absent, Sick and Leave: roster_all at the person's
       // home site, or roster_kitchen for a kitchen person (ADR-107, ADR-136);
       // Floater and Swap need roster_all. Covering is On duty for someone.
-      const canDayOff = sheet.slot === 1 && (p.can_edit === 'all' || p.main_kitchen);
+      // A kitchen person from another restaurant is that restaurant's to set (the server checks their home site).
+      const canDayOff = sheet.slot === 1 && (p.can_edit === 'all' || (p.main_kitchen && p.home_site === data.site_code));
       const all = sheet.slot === 1 && p.can_edit === 'all';
       const modes = el('div', { className: 'modes' });
       const choicesList = [['ON_DUTY', 'On duty'], ...(canDayOff ? [['REST_DAY', 'Day off'], ['ABSENT', 'Absent'], ['SICK_LEAVE', 'Sick'], ['LEAVE', 'Leave']] : []),
@@ -961,7 +993,11 @@
       }
       if (d.status === 'ABSENT') {
         out.push(field('Reason (if any)', textInput(d.reason, (v) => { d.reason = v; })));
-        if (first && first.status === 'ON_DUTY') {
+        const held = first && first.status === 'ABSENT' ? coverOf(p.id, day) : null;
+        if (held) {
+          // Already covered: the job now sits on the cover's entry, so the cover is changed on theirs.
+          out.push(el('p', { className: 'notice', textContent: `${nameOf(held.staff_id)} covers them: ${jobText(held)}. To change the cover, open ${nameOf(held.staff_id)}'s sheet.` }));
+        } else if (first && first.status === 'ON_DUTY') {
           const opts = [[null, 'Nobody'], ...coverChoices(p).map((x) => [x.id, `${x.name} · ${statusText(x, day)}`])];
           out.push(field('Who covers them?', select(opts, d.cover_staff_id, (v) => { d.cover_staff_id = v; sheet.refusal = null; renderSheet(); })));
           const c = d.cover_staff_id && personById(d.cover_staff_id);
@@ -1011,7 +1047,7 @@
         return send('POST', '/api/roster/absent', { staff_id: p.id, date: day, reason: d.reason, cover_staff_id: d.cover_staff_id },
           (json) => (json.cover ? `${p.name}: absent. ${nameOf(json.cover.staff_id)} covers ${jobText(json.cover)}.` : `${p.name}: absent.`));
       }
-      if (d.status === 'SICK_LEAVE' || d.status === 'LEAVE') return send('POST', '/api/roster/leave', leaveBody(p.id, d), leaveDone(p.name, d));
+      if (d.status === 'SICK_LEAVE' || d.status === 'LEAVE') return confirmLeave(p.name, d, () => send('POST', '/api/roster/leave', leaveBody(p.id, d), leaveDone(p.name, d)));
       if (d.status === 'SWAP') {
         if (!d.other_staff_id) return fail('Pick who to swap with.');
         return send('POST', '/api/roster/swap', { staff_id: p.id, date: day, other_staff_id: d.other_staff_id, other_date: d.other_date },
@@ -1034,6 +1070,7 @@
 
     // "Leave: +" (roster_all): a person, Leave or Sick, from and to.
     function leaveSheet() {
+      if (sheet.askLeave) return leaveAsk();
       if (!sheet.draft) sheet.draft = { staff_id: null, status: 'LEAVE', from: day, to: day, reason: '' };
       const d = sheet.draft;
       // Those whose leave the viewer may set (ADR-136: a head chef, kitchen people).
@@ -1048,7 +1085,7 @@
       }
       out.push(modes, ...leaveFields(d));
       out.push(el('div', { className: 'actions' },
-        button('Save', () => (d.staff_id ? send('POST', '/api/roster/leave', leaveBody(d.staff_id, d), leaveDone(nameOf(d.staff_id), d)) : fail('Pick a person.')), 'main'),
+        button('Save', () => (d.staff_id ? confirmLeave(nameOf(d.staff_id), d, () => send('POST', '/api/roster/leave', leaveBody(d.staff_id, d), leaveDone(nameOf(d.staff_id), d))) : fail('Pick a person.')), 'main'),
         button('Cancel', closeSheet)));
       return out;
     }

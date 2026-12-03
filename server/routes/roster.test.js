@@ -205,7 +205,11 @@ test('POST /api/roster/leave, /absent and /swap: 401 logged out, 403 for a check
   const leave = { staff_id: p.ben, from: '2026-12-15', to: '2026-12-16', type: 'LEAVE', reason: 'Family trip' };
   assert.strictEqual((await call('POST', '/api/roster/leave', null, leave)).status, 401);
   assert.strictEqual((await call('POST', '/api/roster/leave', 'checker', leave)).status, 403);
-  assert.deepStrictEqual((await call('POST', '/api/roster/leave', 'sup', { ...leave, reason: '' })).body, { error: 'Leave needs a reason' });
+  const refused = await call('POST', '/api/roster/leave', 'sup', { ...leave, reason: '' });
+  assert.deepStrictEqual([refused.status, refused.body], [400, { error: 'Leave needs a reason' }]);
+  const nonsense = await call('POST', '/api/roster/leave', 'sup', { ...leave, to: '2028-01-01' });
+  assert.deepStrictEqual([nonsense.status, nonsense.body.error], [400, 'That is more than 366 days. Check the dates.']);
+  assert.strictEqual(db.prepare("SELECT COUNT(*) AS n FROM roster_entries WHERE business_date >= '2026-12-17' AND staff_id = ?").get(p.ben).n, 0, 'the refusal wrote nothing');
   assert.strictEqual((await call('POST', '/api/roster/leave', 'sup', leave)).body.days, 2);
   const absent = { staff_id: p.ana, date: DAY, reason: 'no show', cover_staff_id: p.ben };
   assert.strictEqual((await call('POST', '/api/roster/absent', null, absent)).status, 401);
@@ -243,6 +247,13 @@ test('ADR-136 over HTTP: a head chef marks a kitchen person absent; leave for a 
   const bar = await call('POST', '/api/roster/leave', 'chef', { staff_id: p.ben, from: day, reason: 'trip' });
   assert.deepStrictEqual([bar.status, bar.body.error], [403, 'You can set leave for kitchen people only. Ben is not one.']);
   assert.strictEqual((await call('POST', '/api/roster/swap', 'chef', { staff_id: p.ana, date: day, other_staff_id: p.ben })).status, 403);
+  // Floater stays with roster_all, even for a kitchen person at the chef's site.
+  const floater = await call('PUT', '/api/roster/entry', 'chef', { staff_id: p.ana, date: '2026-12-22', status: 'FLOATER' });
+  assert.deepStrictEqual([floater.status, floater.body.error], [403, "You cannot change Ana's roster."]);
+  const swap = await call('POST', '/api/roster/swap', 'chef', { staff_id: p.ana, date: day, other_staff_id: p.ben });
+  assert.deepStrictEqual([swap.status, swap.body.error], [403, 'Swapping days needs the full roster switch for Ana.']);
+  assert.strictEqual(db.prepare("SELECT COUNT(*) AS n FROM roster_entries WHERE business_date = '2026-12-22'").get().n, 0, 'the refused Floater wrote nothing');
+  assert.strictEqual((await call('PUT', '/api/roster/entry', 'sup', { staff_id: p.ana, date: '2026-12-22', status: 'FLOATER' })).status, 200, 'the supervisor may');
 });
 
 test('the week read carries the swaps on both people\'s days', async () => {

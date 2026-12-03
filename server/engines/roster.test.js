@@ -328,10 +328,35 @@ test('leave needs a reason; sick leave, absent and floater take one optionally; 
   const floater = r.setEntry(db, { staff_id: p.ben, date: MON, status: 'FLOATER', reason: 'helps anywhere' }, sup);
   assert.deepStrictEqual([floater.entry.status, floater.entry.station_id, floater.entry.site_code, floater.entry.reason], ['FLOATER', null, 'RA', 'helps anywhere']);
   assert.match(refusal(() => r.setEntry(db, { staff_id: p.dan, date: MON, status: 'ABSENT', station_id: st.grill }, sup)).message, /Absent has no station/);
+  // The generic ABSENT path: slot 1 only, after a second job, leaves one home-site, stationless row.
+  onDuty(db, sup, p.dan, st.grill, st.opener);
+  r.setEntry(db, { staff_id: p.dan, date: MON, slot: 2, status: 'ON_DUTY', station_id: st.bar }, sup);
+  r.setEntry(db, { staff_id: p.dan, date: MON, status: 'ABSENT' }, sup);
+  assert.deepStrictEqual(entries(db, p.dan, MON).map(e => [e.slot, e.status, e.station_id, e.site_code, e.reason]), [[1, 'ABSENT', null, 'RA', null]]);
   assert.match(refusal(() => r.setEntry(db, { staff_id: p.dan, date: MON, slot: 2, status: 'FLOATER' }, sup)).message, /A floater is the whole day/);
   assert.match(refusal(() => r.setLeave(db, { staff_id: p.dan, from: TUE, to: MON, reason: 'trip' }, sup)).message, /last day is before the first/);
   assert.match(refusal(() => r.setLeave(db, { staff_id: p.dan, from: MON, type: 'HOLIDAY', reason: 'x' }, sup)).message, /Pick Leave or Sick leave/);
-  assert.match(refusal(() => r.setLeave(db, { staff_id: p.dan, from: MON, to: '2027-03-01', reason: 'x' }, sup)).message, /at most 62 days/);
+});
+
+test('leave has no cap (issue #120): 90 days save; only nonsense is refused, over 366 days', () => {
+  const { db, p, users, as } = freshDb();
+  const sup = as(users.sup);
+  assert.strictEqual(r.setLeave(db, { staff_id: p.ana, from: MON, to: '2027-02-27', reason: 'long trip' }, sup).days, 90);
+  assert.strictEqual(entries(db, p.ana, '2027-02-27')[0].status, 'LEAVE');
+  assert.strictEqual(r.setLeave(db, { staff_id: p.ben, from: MON, to: '2027-11-30', type: 'SICK_LEAVE' }, sup).days, 366, 'a year is the most');
+  const before = logs(db).length;
+  assert.match(refusal(() => r.setLeave(db, { staff_id: p.dan, from: MON, to: '2027-12-01', reason: 'x' }, sup)).message, /more than 366 days/);
+  assert.match(refusal(() => r.setLeave(db, { staff_id: p.dan, from: MON, to: '9999-12-31', reason: 'x' }, sup)).message, /more than 366 days/);
+  assert.strictEqual(logs(db).length, before, 'a refusal writes nothing');
+});
+
+test('a switched-off person cannot be covered, as for Absent\'s cover', () => {
+  const { db, st, p, users, as } = freshDb();
+  const sup = as(users.sup);
+  staff.updateStaff(db, p.cora, { active: 0 }, setup);
+  assert.deepStrictEqual(refusal(() => r.setEntry(db, { staff_id: p.dan, date: MON, status: 'ON_DUTY', station_id: st.grill, station_shift_id: st.closer, covering_staff_id: p.cora }, sup)),
+    { status: 400, message: 'Cora is switched off.' });
+  assert.strictEqual(entries(db, p.dan, MON).length, 0);
 });
 
 test('a three-day leave writes three entries and replaces their placements (both slots), with activity_log rows', () => {
@@ -359,9 +384,54 @@ test('ADR-136: a head chef marks Absent (with a cover), Sick and Leave on a kitc
   assert.strictEqual(r.setLeave(db, { staff_id: p.ana, from: TUE, to: WED, reason: 'trip' }, chef).days, 2);
   assert.strictEqual(r.setLeave(db, { staff_id: p.dan, from: TUE, type: 'SICK_LEAVE' }, chef).days, 1);
   assert.strictEqual(r.setEntry(db, { staff_id: p.dan, date: WED, status: 'ABSENT' }, chef).entry.status, 'ABSENT');
-  // Floater and swap stay with roster_all.
-  assert.strictEqual(refusal(() => r.setEntry(db, { staff_id: p.ana, date: '2026-12-03', status: 'FLOATER' }, chef)).status, 403);
-  assert.strictEqual(refusal(() => r.swapDays(db, { staff_id: p.ana, date: MON, other_staff_id: p.dan }, chef)).status, 403);
+});
+
+test('ADR-136: a head chef\'s Floater and Swap days are refused, and nothing is written', () => {
+  const { db, st, p, users, as } = freshDb();
+  const sup = as(users.sup);
+  const chef = as(users.chef);
+  onDuty(db, sup, p.ana, st.grill, st.opener);
+  r.setEntry(db, { staff_id: p.dan, date: MON, status: 'REST_DAY' }, sup);
+  const before = logs(db).length;
+  assert.deepStrictEqual(refusal(() => r.setEntry(db, { staff_id: p.ana, date: TUE, status: 'FLOATER' }, chef)), { status: 403, message: "You cannot change Ana's roster." });
+  assert.deepStrictEqual(refusal(() => r.setEntry(db, { staff_id: p.dan, date: MON, status: 'FLOATER' }, chef)), { status: 403, message: "You cannot change Dan's roster." });
+  assert.deepStrictEqual(refusal(() => r.swapDays(db, { staff_id: p.ana, date: MON, other_staff_id: p.dan }, chef)), { status: 403, message: 'Swapping days needs the full roster switch for Ana.' });
+  assert.strictEqual(logs(db).length, before, 'no activity_log row');
+  assert.deepStrictEqual([entries(db, p.ana, MON)[0].status, entries(db, p.dan, MON)[0].status, entries(db, p.ana, TUE).length], ['ON_DUTY', 'REST_DAY', 0]);
+});
+
+test('an absent person reopened keeps the cover: the same cover (or none named) leaves the cover alone, another is refused; setting them back warns', () => {
+  const { db, st, p, users, as } = freshDb();
+  const sup = as(users.sup);
+  onDuty(db, sup, p.ana, st.grill, st.opener);
+  onDuty(db, sup, p.dan, st.grill, st.closer);
+  r.setAbsent(db, { staff_id: p.ana, date: MON, reason: 'no show', cover_staff_id: p.dan }, sup);
+  const danBefore = entries(db, p.dan, MON);
+  const before = logs(db).length;
+  // The form reopens with the cover selected: saving again changes the reason only.
+  const again = r.setAbsent(db, { staff_id: p.ana, date: MON, reason: 'phoned in', cover_staff_id: p.dan }, sup);
+  assert.deepStrictEqual([again.entry.reason, again.cover.staff_id, again.cover.covering_staff_id, again.moved_from], ['phoned in', p.dan, p.ana, null]);
+  assert.deepStrictEqual(entries(db, p.dan, MON), danBefore, "Dan's entry is untouched");
+  assert.strictEqual(logs(db).length, before + 1, 'one row: Ana\'s reason');
+  assert.strictEqual(r.setAbsent(db, { staff_id: p.ana, date: MON, reason: 'phoned in' }, sup).cover.staff_id, p.dan, 'no cover named: the cover stays');
+  // Another cover: refused, nothing written.
+  assert.deepStrictEqual(refusal(() => r.setAbsent(db, { staff_id: p.ana, date: MON, cover_staff_id: p.ben }, sup)),
+    { status: 400, message: 'Dan already covers Ana. Change Dan on their own sheet.' });
+  assert.deepStrictEqual(entries(db, p.dan, MON), danBefore);
+  // Absent with no cover named at first has none to keep.
+  onDuty(db, sup, p.ana, st.grill, st.opener, TUE);
+  r.setAbsent(db, { staff_id: p.ana, date: TUE }, sup);
+  assert.match(refusal(() => r.setAbsent(db, { staff_id: p.ana, date: TUE, cover_staff_id: p.dan }, sup)).message, /not on duty that day/);
+  // Back on duty (or on leave): the cover stays and the answer names them.
+  const back = onDuty(db, sup, p.ana, st.grill, st.opener);
+  assert.strictEqual(back.warning, 'Dan still covers Ana: change Dan on their own sheet');
+  assert.strictEqual(entries(db, p.dan, MON)[0].covering_staff_id, p.ana, 'Dan keeps the job he was given');
+  // Leave over days that had a cover names that cover once; a leave over days with none says nothing.
+  onDuty(db, sup, p.ana, st.grill, st.opener, WED);
+  onDuty(db, sup, p.dan, st.grill, st.closer, WED);
+  r.setAbsent(db, { staff_id: p.ana, date: WED, cover_staff_id: p.dan }, sup);
+  assert.strictEqual(r.setLeave(db, { staff_id: p.ana, from: TUE, to: WED, reason: 'trip' }, sup).warning, 'Dan still covers Ana: change Dan on their own sheet');
+  assert.strictEqual('warning' in r.setLeave(db, { staff_id: p.ben, from: TUE, reason: 'trip' }, sup), false);
 });
 
 test('ADR-136: a head chef is refused on a non-kitchen job and at another site; nothing is written', () => {
@@ -372,8 +442,10 @@ test('ADR-136: a head chef is refused on a non-kitchen job and at another site; 
   onDuty(db, sup, p.ana, st.bar, null);
   assert.deepStrictEqual(refusal(() => r.setAbsent(db, { staff_id: p.ana, date: MON }, chef)),
     { status: 403, message: "This removes Ana's Bar job. You can change kitchen jobs only." });
+  const logsBefore = logs(db).length;
   assert.deepStrictEqual(refusal(() => r.setLeave(db, { staff_id: p.ben, from: MON, reason: 'trip' }, chef)),
     { status: 403, message: 'You can set leave for kitchen people only. Ben is not one.' });
+  assert.deepStrictEqual([entries(db, p.ben, MON).length, logs(db).length], [0, logsBefore], 'a refused leave writes nothing');
   assert.match(refusal(() => r.setEntry(db, { staff_id: p.ben, date: TUE, status: 'SICK_LEAVE' }, chef)).message, /sick leave for kitchen people only/);
   // A cover whose own first job is at Bar: the whole Save is refused.
   onDuty(db, sup, p.dan, st.grill, st.opener, TUE);
@@ -509,15 +581,31 @@ test('a day with no entries: all totals 0 and roster_set false; a switched-off p
   assert.deepStrictEqual(Object.keys(r.getWeek(db, 'RA', MON).totals), r.weekDates(MON));
 });
 
-test('the month\'s Absent, Leave and Sick counts per person (slot 1 days in that month only)', () => {
+test('the month\'s Absent, Leave and Sick counts per person (slot 1 days in the month the week mostly falls in)', () => {
   const { db, st, p, users, as } = freshDb();
   const sup = as(users.sup);
   r.setLeave(db, { staff_id: p.ana, from: '2026-11-29', to: TUE, reason: 'trip' }, sup); // 2 days in Nov, 1 in Dec
   r.setLeave(db, { staff_id: p.ana, from: WED, type: 'SICK_LEAVE' }, sup);
   onDuty(db, sup, p.ben, st.bar, null, '2026-12-03');
   r.setAbsent(db, { staff_id: p.ben, date: '2026-12-03' }, sup);
-  assert.deepStrictEqual(r.monthCounts(db, 'RA', MON), { month: '2026-11', by_staff: { [p.ana]: { absent: 0, leave: 2, sick_leave: 0 } } });
-  assert.deepStrictEqual(r.monthCounts(db, 'RA', WED).by_staff, { [p.ana]: { absent: 0, leave: 1, sick_leave: 1 }, [p.ben]: { absent: 1, leave: 0, sick_leave: 0 } });
+  // MON is Nov 30, but its week (Nov 30 to Dec 6) is 6 days in December: December.
+  const dec = { [p.ana]: { absent: 0, leave: 1, sick_leave: 1 }, [p.ben]: { absent: 1, leave: 0, sick_leave: 0 } };
+  assert.deepStrictEqual(r.monthCounts(db, 'RA', MON), { month: '2026-12', by_staff: dec });
+  assert.deepStrictEqual(r.monthCounts(db, 'RA', WED).by_staff, dec);
+  assert.deepStrictEqual(r.monthCounts(db, 'RA', '2026-11-23'), { month: '2026-11', by_staff: { [p.ana]: { absent: 0, leave: 2, sick_leave: 0 } } }, 'a week wholly in November');
+});
+
+test('a week over two months counts the month holding most of its days: 4 of 7 wins (issue #120)', () => {
+  const { db, p, users, as } = freshDb();
+  const sup = as(users.sup);
+  r.setLeave(db, { staff_id: p.ana, from: '2026-12-28', to: '2027-01-03', reason: 'trip' }, sup); // Dec 28-31, Jan 1-3
+  r.setLeave(db, { staff_id: p.ben, from: '2026-06-29', to: '2026-07-05', reason: 'trip' }, sup); // Jun 29-30, Jul 1-5
+  for (const date of ['2026-12-28', '2027-01-03']) {
+    assert.deepStrictEqual(r.monthCounts(db, 'RA', date), { month: '2026-12', by_staff: { [p.ana]: { absent: 0, leave: 4, sick_leave: 0 } } }, `4 December days beat 3 January: ${date}`);
+  }
+  for (const date of ['2026-06-29', '2026-07-05']) {
+    assert.deepStrictEqual(r.monthCounts(db, 'RA', date), { month: '2026-07', by_staff: { [p.ben]: { absent: 0, leave: 5, sick_leave: 0 } } }, `5 July days beat 2 June: ${date}`);
+  }
 });
 
 test('getWeek lists a cover from another restaurant (not placed here this week) as cover_only, without their entries', () => {

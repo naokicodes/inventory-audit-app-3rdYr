@@ -49,8 +49,9 @@ const LOWER_WORD = { REST_DAY: 'on a day off', LEAVE: 'on leave', SICK_LEAVE: 'o
 // site (ADR-107 day offs; ADR-136 Absent, Sick and Leave), with the word a
 // refusal uses. Floater stays with roster_all.
 const KITCHEN_WHOLE_DAY = { REST_DAY: 'day offs', ABSENT: 'absences', SICK_LEAVE: 'sick leave', LEAVE: 'leave' };
-// One leave at a time covers at most this many days.
-const MAX_LEAVE_DAYS = 62;
+// A sanity bound against nonsense dates, not a policy: leave has no cap
+// (Cowork 2026-12-03, issue #120), but a year and a day is a typo.
+const MAX_LEAVE_DAYS = 366;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -208,6 +209,18 @@ function personOf(db, value, label = 'Person') {
   return person;
 }
 
+// The slot-1 entry of whoever covers `staffId` that day (ON_DUTY with
+// covering_staff_id = staffId), or null.
+const coverEntryOf = (db, staffId, date) => db.prepare(`SELECT * FROM roster_entries WHERE business_date = ? AND covering_staff_id = ?
+  AND slot = 1 AND status = 'ON_DUTY' ORDER BY id`).get(date, staffId) || null;
+
+// "Dan still covers Ana" for the covers left behind when `person` stops being
+// absent on `dates` (their cover's entry is not changed), or null.
+function leftCovers(db, person, dates) {
+  const names = [...new Set(dates.map(d => coverEntryOf(db, person.id, d)).filter(Boolean).map(c => getStaff(db, c.staff_id).name))];
+  return names.length ? `${names.join(' and ')} still ${names.length > 1 ? 'cover' : 'covers'} ${person.name}: change ${names.length > 1 ? 'them' : names[0]} on their own sheet` : null;
+}
+
 const jobName = (db, job) => (job.station_shift_id ? getShift(db, job.station_shift_id).name : getStation(db, job.station_id).name);
 
 /**
@@ -291,6 +304,7 @@ function setEntry(db, fields = {}, ctx = {}) {
     if (coveringId === staffId) throw bad('Covering is for another person');
     covered = getStaff(db, coveringId);
     if (!covered) throw fail(404, 'No such person to cover');
+    if (!covered.active) throw bad(`${covered.name} is switched off.`);
   }
 
   let next;
@@ -321,7 +335,10 @@ function setEntry(db, fields = {}, ctx = {}) {
   checkRights(db, ctx.user, person, [...(current ? [current] : []), ...removed], [next, ...(extra ? [extra] : [])]);
 
   const coveredFirst = covered ? dayRows(db, covered.id, date).find(r => r.slot === 1) : null;
-  const warning = coveredFirst && coveredFirst.status === 'ON_DUTY' ? `${covered.name} is on duty that day` : null;
+  const onDutyWarning = coveredFirst && coveredFirst.status === 'ON_DUTY' ? `${covered.name} is on duty that day` : null;
+  // An absent person set to something else: their cover's entry stays, and the sheet says so.
+  const coverWarning = slot === 1 && current && current.status === 'ABSENT' && status !== 'ABSENT' ? leftCovers(db, person, [date]) : null;
+  const warning = [onDutyWarning, coverWarning].filter(Boolean).join('. ') || null;
 
   return withTransaction(db, () => {
     removeRows(db, ctx, removed);
@@ -354,19 +371,21 @@ function setLeave(db, fields = {}, ctx = {}) {
   if (type === 'LEAVE' && !reason) throw bad('Leave needs a reason');
   const dates = [];
   for (let d = from; d <= to; d = addDays(d, 1)) {
-    if (dates.length === MAX_LEAVE_DAYS) throw bad(`Leave is at most ${MAX_LEAVE_DAYS} days at a time`);
+    if (dates.length === MAX_LEAVE_DAYS) throw bad(`That is more than ${MAX_LEAVE_DAYS} days. Check the dates.`);
     dates.push(d);
   }
   const before = dates.flatMap(d => dayRows(db, person.id, d));
   const next = wholeDay(db, person, type, reason, null);
   checkRights(db, ctx.user, person, before, [next]);
+  // Absent days that had a cover: the cover's entry stays, and the sheet says so.
+  const warning = leftCovers(db, person, before.filter(r => r.slot === 1 && r.status === 'ABSENT').map(r => r.business_date));
   return withTransaction(db, () => {
     for (const date of dates) {
       const rows = before.filter(r => r.business_date === date);
       removeRows(db, ctx, rows.filter(r => r.slot !== 1));
       putRow(db, ctx, rows.find(r => r.slot === 1) || null, { date, staffId: person.id, slot: 1 }, next);
     }
-    return { from, to, days: dates.length, replaced: before.filter(r => r.status === 'ON_DUTY').length };
+    return { from, to, days: dates.length, replaced: before.filter(r => r.status === 'ON_DUTY').length, ...(warning ? { warning } : {}) };
   });
 }
 
@@ -377,7 +396,10 @@ function setLeave(db, fields = {}, ctx = {}) {
  * first job, ON_DUTY with covering_staff_id: the cover's own first job moves
  * there (or their day off goes), their other jobs stay, and they also get the
  * absent person's "also works" job (ADR-107). One transaction: a refusal
- * writes neither. Returns { entry, cover, moved_from, added }.
+ * writes neither. Someone already absent keeps the cover they have: the same
+ * cover (or none named) leaves that entry alone; a different one is refused,
+ * since the job now sits on the first cover's entry (change it on their own
+ * sheet). Returns { entry, cover, moved_from, added }.
  */
 function setAbsent(db, fields = {}, ctx = {}) {
   const person = personOf(db, fields.staff_id);
@@ -390,8 +412,14 @@ function setAbsent(db, fields = {}, ctx = {}) {
 
   let cover = null;
   let plan = null;
-  if (coverId !== null) {
-    if (coverId === person.id) throw bad('Pick someone else to cover');
+  // Already absent with a cover: that cover stays.
+  const held = first && first.status === 'ABSENT' ? coverEntryOf(db, person.id, date) : null;
+  if (coverId === person.id) throw bad('Pick someone else to cover');
+  if (held && coverId !== null && coverId !== held.staff_id) {
+    const name = getStaff(db, held.staff_id).name;
+    throw bad(`${name} already covers ${person.name}. Change ${name} on their own sheet.`);
+  }
+  if (coverId !== null && !held) {
     cover = getStaff(db, coverId);
     if (!cover) throw fail(404, 'No such person to cover');
     if (!cover.active) throw bad(`${cover.name} is switched off.`);
@@ -418,7 +446,7 @@ function setAbsent(db, fields = {}, ctx = {}) {
   return withTransaction(db, () => {
     removeRows(db, ctx, rows.filter(r => r.slot !== 1));
     const entry = entryView(db, putRow(db, ctx, first, { date, staffId: person.id, slot: 1 }, next));
-    if (!plan) return { entry, cover: null, moved_from: null, added: null };
+    if (!plan) return { entry, cover: held ? entryView(db, held) : null, moved_from: null, added: null };
     removeRows(db, ctx, plan.coverRemoved);
     const after = putRow(db, ctx, plan.coverFirst, { date, staffId: cover.id, slot: 1 }, plan.job);
     let added = null;
@@ -633,14 +661,16 @@ function headCount(db, siteCode, date, today = businessDate(new Date())) {
 }
 
 /**
- * Each home person's Absent, Leave and Sick days in the month holding `date`
- * (ADR-129, ADR-130): { month: 'YYYY-MM', by_staff: { id: { absent, leave,
- * sick_leave } } }, only people with any. The route shows them to roster
- * makers and management only.
+ * Each home person's Absent, Leave and Sick days in the month the week of
+ * `date` mostly falls in (ADR-129, ADR-130; Cowork 2026-12-03, issue #120): a
+ * week over two months counts the month with at least 4 of its 7 days, which
+ * is always the month of its Thursday. { month: 'YYYY-MM', by_staff: { id:
+ * { absent, leave, sick_leave } } }, only people with any. The route shows
+ * them to roster makers and management only.
  */
 function monthCounts(db, siteCode, date) {
   const site = checkSite(db, siteCode);
-  const month = checkDate(date).slice(0, 7);
+  const month = addDays(mondayOf(checkDate(date)), 3).slice(0, 7);
   const rows = db.prepare(`
     SELECT e.staff_id, e.status, COUNT(*) AS n FROM roster_entries e
       JOIN staff st ON st.id = e.staff_id JOIN stations m ON m.id = st.main_station_id
