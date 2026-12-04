@@ -26,8 +26,10 @@ from the plan `/start` already stated — the full detail for each phase lives i
   recommendation**, note what you did not change, then stop. Class C: park
   silently.
 - **Verify** — `npm run verify`, both lines green. If you touched `public/`, start
-  the server on a throwaway database, with a throwaway ADMIN_PASSWORD you make up
-  set in that shell (`docs/click-through.md`, ADR-134), then run the Agent tool
+  the server on a throwaway database (`npm run reseed`, `npm run seed:test`, and for
+  the roster or staff pages `npm run seed:roster -- --url <address>`, ADR-138), with a
+  throwaway ADMIN_PASSWORD you make up set in that shell (`docs/click-through.md`,
+  ADR-134), then run the Agent tool
   with `subagent_type` `click-checker`, giving it the PR number, the address, the
   step's "Claude checks" list, its Edge states and the test accounts to log in as,
   with that word for Test Admin, and the pages the step touches for its looks pass
