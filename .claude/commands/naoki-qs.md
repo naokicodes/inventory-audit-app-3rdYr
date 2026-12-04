@@ -123,6 +123,12 @@ from `origin/main` (section 4's command). A decision block in it (`**Decisions <
 `**Added <date>`) dated on or after the PR's newest commit that is not a merge means the PR lacks
 those changes: build them on this branch as section 4 does, push, then review.
 
+**Decisions stay on main (ADR-138).** If the PR's diff adds or changes a `**Decisions <date>` or
+`**Added <date>` block in `docs/session-status.md`, or a file in `docs/decisions/`, do not review
+it: those come to main by Cowork's drop-in. Remove them from the branch with a new commit (never an
+amend), write `%USERPROFILE%\Desktop\Naoki\AuditApp-Assets\exports\to-cowork-<date>.md` with the
+block's text and the PR number, and stop with "Waiting on Cowork's drop-in".
+
 Run the review with the Agent tool, **subagent_type `pr-reviewer`**, giving it only the PR number.
 Never another type: general-purpose and the rest run on this session's model and re-read the docs
 (ADR-072). It must not see your build reasoning. Its reply is the review. If `pr-reviewer` is not
@@ -170,15 +176,28 @@ person's phone look comes once, at the rehearsal before a staff-test tag).
 current head commit (`gh pr view <n> --comments`); that check still counts.
 1. On the PR's branch, start the server on a throwaway database with a throwaway
    ADMIN_PASSWORD set in that shell (`docs/click-through.md`, ADR-134), in the
-   background.
-2. Run the Agent tool with `subagent_type` `click-checker` for its looks pass: the
-   PR number, the address, the pages the step touches, the test accounts (with
-   that word for Test Admin), and "looks pass only".
+   background, after `npm run reseed` and `npm run seed:test` on that database.
+   **The same seed every time (ADR-138):** if the PR touches `roster.html` or
+   `staff.html`, run `npm run seed:roster -- --url <address>` (30 made-up people,
+   a past week, day offs, leave, an absent with a cover, a short row, Fill's
+   covers with a "both" cover). Never a seed script outside the repo. If the step
+   names a state the seed cannot show, add that state to
+   `scripts/seed-roster-demo.js` in this PR (test data; the reviewer accepts it) -
+   a state nobody saw is `Not checked`, never "enough was seen".
+2. If Playwright is installed, run `npm run shots:roster -- --url <address> --out
+   "%USERPROFILE%\Desktop\Naoki\AuditApp-Assets\exports\screens\pr-<n>"` (roster
+   PRs). Any `CHECK` line is a `LOOKS FAIL`. Then run the Agent tool with
+   `subagent_type` `click-checker` for its looks pass: the PR number, the address,
+   the pages the step touches, the test accounts (with that word for Test Admin),
+   "looks pass only", and the page's mockup pictures if
+   `%USERPROFILE%\Desktop\Naoki\AuditApp-Assets\mockups\` has any for it.
 3. All `LOOKS PASS`: comment on the PR
    `Click-through: <short head commit hash> — Claude (click-checker), 390px and desktop — looks pass, <n> pages`,
    then stop the server. A `LOOKS FAIL` is a fix round (section 5 limits apply):
    fix, push, re-run section 5, then this check again. `Not checked` lines (Claude
    in Chrome not connected): do not merge; stop and tell Naoki in plain words.
+   The click-checker's `Polish:` lines (a mockup difference in spacing only) go in
+   the PR comment and never block.
 4. Naoki clicks nothing here: section 8 tells him what was checked, in plain words.
 
 ## 7. Merge and close

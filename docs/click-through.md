@@ -23,8 +23,11 @@ before a beta tag that goes to a staff test.
    the staff's real day on a real phone, on the restaurant or home Wi-Fi, on the pages the test
    uses: thumb reach, the phone's own keypad, scrolling, speed, reading in kitchen light, Add to
    Home screen, the words, and whether the flow fits the real work.
-   During it, a screenshot of each page and state the test uses; a Cowork chat compares them with
-   the mockups and sorts each difference into fix before the tag or after the staff test (ADR-137).
+   The screenshots for the mockup compare are Claude's, not the person's (ADR-138):
+   `npm run shots:roster` saves each page and state at 390px and desktop to
+   `AuditApp-Assets\exports\screens\` (outside the repo), next to the mockups exported as PNGs in
+   `AuditApp-Assets\mockups\`; a Cowork chat compares them and sorts each difference into fix
+   before the tag or after the staff test (ADR-137).
 3. **Record it.** Put the commit hash that was checked, the date, and what was checked in the PR
    (a comment or the description). A later commit on the branch needs a new check.
 
@@ -59,6 +62,14 @@ script refuses both). Previews get them after every reseed. On a laptop, use a t
 such as `server/db/dev.db`: point DB_PATH at it, run `npm run reseed`, then `npm run seed:test`,
 then start the app on it. Real people reach the restaurant PC only through the people workbook
 (import-identity).
+
+**The roster seed (ADR-138):** with that server running, `npm run seed:roster -- --url
+http://localhost:<port>` adds a made-up restaurant roster to RA through the app itself, as Test
+Supervisor RA: five stations with their rows and minimums, 30 people, covers (one "both"), a past
+week, and next week with day offs, leave, sick leave, a day note, Fill, a short row in red, Fill's
+covers in amber, and an absent with a cover. Every roster looks pass and ui-checks use it; a state a
+step needs that it lacks is added to `scripts/seed-roster-demo.js`, not to a script outside the
+repo. It refuses port 3000 and a site that already has stations.
 
 **Test Admin's password (ADR-134):** in the same shell that starts the server, set ADMIN_PASSWORD
 to a throwaway word you make up (`$env:ADMIN_PASSWORD = "<word>"` in PowerShell), and give the word

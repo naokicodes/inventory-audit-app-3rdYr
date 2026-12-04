@@ -23,4 +23,5 @@ If the answer is in the repo, the work happens here in Code. If it needs the res
 
   Put the points left out of the step (including cubic's findings) in the issue too, so one issue holds everything that waits on Cowork.
 - Git: never amend a pushed commit; add a new commit (the hook blocks force pushes).
+- Decisions never ride in a code PR (ADR-138): a `**Decisions <date>` or `**Added <date>` block in `docs/session-status.md`, or an ADR, reaches main by Cowork's drop-in, never on a step's branch. A build that needs one parks (needs-architect issue), and the PR is rebuilt on top of main once the drop-in lands.
 - Old chats: `%USERPROFILE%\Desktop\Naoki\AuditApp-Assets\chat-archive\` holds Naoki's exported claude.ai chats, one Markdown file per chat (`index.md` lists them). Search them with grep for a named question only; never read the folder whole.

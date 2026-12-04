@@ -177,9 +177,10 @@ flight. (ADR-001 explains the split.)
 | ADR-132 | The supervisor's staff test: what it needs, and where Staff and Roster sit | Accepted 2026-11-30 |
 | ADR-133 | The Staff page and the roster: who sees, who sets what, and roster-week in two | Accepted 2026-12-02 |
 | ADR-134 | A throwaway admin word for click-checks | Accepted 2026-12-02 |
-| ADR-135 | Claude checks the looks; a person's phone only before a staff test | Accepted 2026-12-03; amended by ADR-137 (the rehearsal's screenshots against the mockups) |
+| ADR-135 | Claude checks the looks; a person's phone only before a staff test | Accepted 2026-12-03; amended by ADR-137 (the rehearsal's screenshots against the mockups) and ADR-138 (one seed; mockups in the looks pass) |
 | ADR-136 | A head chef marks Absent, Sick and Leave on kitchen jobs at their own restaurant | Accepted 2026-12-03 |
-| ADR-137 | The rehearsal's phone screenshots are compared with the mockups | Accepted 2026-12-04 |
+| ADR-137 | The rehearsal's phone screenshots are compared with the mockups | Accepted 2026-12-04; amended by ADR-138 (Claude takes the screenshots) |
+| ADR-138 | One roster seed in the repo, Claude's screenshots, mockups in the looks pass, decisions never on a branch | Accepted 2026-12-05 |
 
 **Reversal pairs (A14a, recorded 2026-11-12).** ADR-048 to ADR-059 record swings decided before
 these records existed, in pairs: each older record is marked superseded by the one after it, and

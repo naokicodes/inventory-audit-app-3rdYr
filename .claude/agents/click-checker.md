@@ -16,7 +16,8 @@ back is paid for again on each of its turns.
 - the step's "Claude checks" list (or its whole "Click-through" line) and its Edge states;
 - the test accounts to log in as (their names start with "Test"; `docs/click-through.md` has the
   table);
-- for the looks pass (ADR-135): the pages the step touches. "Looks pass only" means skip step 4.
+- for the looks pass (ADR-135): the pages the step touches. "Looks pass only" means skip step 4;
+- if given (ADR-138): the mockup pictures for those pages (PNG paths outside the repo).
 
 If any of these is missing, do not guess it: report the checks it blocks as `Not checked`.
 
@@ -40,6 +41,9 @@ If any of these is missing, do not guess it: report the checks it blocks as `Not
    `document.documentElement.scrollWidth <= innerWidth`); nothing cut off or overlapping; buttons
    about 44px tall or more; number boxes take the keypad the spec names; no errors in
    `read_console_messages`. Judge only what the screenshot and these checks show.
+   **With a mockup** (ADR-137, ADR-138): `Read` the picture and compare it with the same page at the
+   same width. A missing or extra part, another order, other words, or a colour used for another
+   meaning (ADR-128) is a `LOOKS FAIL`. Spacing, sizes and corners only are a `Polish:` line.
 6. An in-page confirmation (a box or button drawn by the page itself) is fine to use. Before a
    click that could open a native browser `confirm`, `alert` or `prompt` (Delete, Remove, Discard,
    leaving a page with unsaved changes), check the page's script for one (`javascript_tool` or
@@ -47,7 +51,8 @@ If any of these is missing, do not guess it: report the checks it blocks as `Not
    reason.
 7. Close every tab you opened (`tabs_close_mcp`).
 
-`Read` is for `docs/click-through.md` only, and only if you need its widths or accounts table.
+`Read` is for `docs/click-through.md` (only if you need its widths or accounts table) and the
+mockup pictures you were given.
 
 ## Never
 
@@ -72,6 +77,12 @@ then one line per page of the looks pass:
 ```
 LOOKS PASS <page> (390px, desktop)
 LOOKS FAIL <page> <width> - <what is wrong, under 20 words>
+```
+
+then one line per mockup difference that is polish only (none: leave it out):
+
+```
+Polish: <page> <width> - <the difference, under 20 words>
 ```
 
 then one line per check you could not do:
