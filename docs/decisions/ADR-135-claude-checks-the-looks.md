@@ -1,6 +1,6 @@
 # ADR-135 Claude checks the looks; a person's phone only before a staff test
 
-- Status: Accepted 2026-12-03
+- Status: Accepted 2026-12-03; amended by ADR-137 (the rehearsal's screenshots against the mockups)
 - Decided by: Naoki
 - Supersedes: ADR-039 in part (its looks half, "a person checks the looks" before each merge); adds
   to ADR-002, ADR-115, ADR-118 and ADR-132

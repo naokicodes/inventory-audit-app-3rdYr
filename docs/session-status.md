@@ -132,9 +132,22 @@ the runner reads the last count line in each file.
 **Decision records - from 2026-10-20 (ADR-001).** New and harvested decisions live in
 `docs/decisions/` (one file each, with the why); retired handoffs live in
 `docs/archive/handoffs/` (history, not current). Recorded so far: ADR-001
-to ADR-135; the index, and a map from handoff item numbers to records, is in
+to ADR-137; the index, and a map from handoff item numbers to records, is in
 `docs/decisions/README.md`. If an entry here and an ADR
 disagree, that is a bug: ask Naoki and fix both the same day.
+
+### 2026-12-04 Cowork (roster-fill's pre-build answers; the rehearsal's screenshots) - decided (recorded: ADR-137)
+
+- **roster-fill, checked against the code before the build** (origin/main `18f9048`): five answers
+  in the step's 2026-12-04 block - Fill's history rows are CREATE and DELETE marked `filled: 1` (no
+  schema change); Undo Fill keeps a Fill-made first job under a hand-added job; Fill places and
+  moves only the site's own people it placed in that run (lent covers wait for Likod, A12); Day
+  offs' amber is remembered per browser; a floater counts as away from their station for covers.
+- **The rehearsal's screenshots against the mockups (ADR-137, amends ADR-135):** before a
+  staff-test tag, Naoki's rehearsal screenshots go to a Cowork chat, which compares them page by
+  page with the mockups and sorts each difference into fix before the tag or after the staff test.
+  click-through.md's rehearsal paragraph says so.
+- The 2026-12-03 handoff is archived in `docs/archive/handoffs/`.
 
 ### 2026-12-03 Cowork (testing: Claude checks the looks) - decided (recorded: ADR-135)
 
@@ -4695,6 +4708,41 @@ they differ.
   "both" cover gets a second placement and keeps their own; last week's same-weekday row first.
 - The dry run (2026-11-30): on the supervisor's Nov 16-22 sheet, the right station 94% as specced
   and 97% with these rules; the right row 49% to 71%. Rerun it when more weeks exist.
+
+**Decisions 2026-12-04 (checked against the code on origin/main `18f9048`; Naoki).** These override
+the text above where they differ.
+- **The change history (no schema change):** Fill writes activity_log rows with action CREATE and
+  Undo Fill with action DELETE, source MANUAL, actor the person who pressed it; the snapshot carries
+  `filled: 1`, so Fill's rows are still told apart. No FILL action: activity_log allows CREATE,
+  UPDATE and DELETE only, and a new action would rebuild the table on beta.db.
+- **Undo Fill and a hand-added job:** Undo Fill keeps a Fill-made slot 1 when that person-day has any
+  hand-made job (filled = 0): the supervisor built on it, so it counts as touched. Undo never leaves
+  slot 2 or later without slot 1.
+- **Whom Fill places and moves (steps 2 to 5b alike):** only active people whose home site is the
+  site and who had no entry that day before this run. A cover lent from another restaurant, and
+  anyone placed by hand (a "both" cover included), gets nothing from Fill; the supervisor adds them
+  with "Add someone", which lists covers first. Fill across restaurants waits for Likod (A12).
+- **Day offs' amber:** "opened" = the supervisor pressed the Day offs step (the Week grid with the
+  day-off row). Remembered in that browser only (localStorage, per site and week); another device
+  shows amber until it is opened there. No schema change. The steps go once the week has placements.
+- **Who is away, for a cover (steps 5 and 5b; ADR-131's "off person"):** the covered station's main
+  person whose slot 1 that day is REST_DAY, LEAVE, SICK_LEAVE, ABSENT or FLOATER (a floater is at
+  work but at no station; the head count still counts them present). covering_staff_id and taking
+  over their "also works" follow from that. A cover already set by hand (Absent's Save) is an
+  existing entry: Fill fills only what is still empty.
+- **As the code has it (no decision):** shorts take GET /api/roster/week's `short` shape plus `date`
+  and `missing` (= minimum - on_duty), counted the same way (distinct people on duty there, any
+  slot, visitors too). "Also works" is also_station_id, with also_shift_id when that station has
+  rows (alsoJob() handles both; the job may be at another restaurant's station). Extra jobs are slot
+  2, 3 and on (ADR-107); Fill adds the next slot. cover_order and "both" live on staff_stations, per
+  cover and station. The Week grid shows a short cell red with "-1"; the Day view keeps "1 of 2". A
+  Fill-made entry anyone later changes becomes filled = 0 and Undo Fill keeps it (ADR-134 to
+  ADR-136: no conflict).
+- Tests add (made-up names): Fill's history rows are CREATE with `filled: 1` and Undo's are DELETE;
+  Undo keeps a Fill-made slot 1 under a hand-added slot 2; a cover lent from another restaurant and
+  a hand-placed "both" cover get nothing from Fill; a station whose main person is a floater that
+  day gets a cover with covering set and the floater's "also works".
+- Click-through adds: Day offs loses its amber once pressed and keeps it off after a reload.
 
 ## Step tonight-picks - tonight's kitchen counter and other picks, with reassignment (A6)
 

@@ -23,6 +23,8 @@ before a beta tag that goes to a staff test.
    the staff's real day on a real phone, on the restaurant or home Wi-Fi, on the pages the test
    uses: thumb reach, the phone's own keypad, scrolling, speed, reading in kitchen light, Add to
    Home screen, the words, and whether the flow fits the real work.
+   During it, a screenshot of each page and state the test uses; a Cowork chat compares them with
+   the mockups and sorts each difference into fix before the tag or after the staff test (ADR-137).
 3. **Record it.** Put the commit hash that was checked, the date, and what was checked in the PR
    (a comment or the description). A later commit on the branch needs a new check.
 
