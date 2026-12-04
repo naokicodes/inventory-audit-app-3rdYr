@@ -808,11 +808,325 @@ function nextWeekHasEntries(db, siteCode, date) {
     .get(siteCode, next, addDays(next, 6)));
 }
 
+// --- Fill (step roster-fill: ADR-096, ADR-107, ADR-130, ADR-131 and the
+// 2026-12-04 block) ---
+//
+// Fill places, day by day from Monday, every active person whose home site is
+// the site and who has no entry that day; nobody else gets anything from Fill
+// (a cover from another restaurant, anyone placed by hand). An existing entry
+// is never changed. Each day is planned in memory, then written (filled = 1,
+// a CREATE activity_log row each) before the next day is planned, so "closed
+// yesterday" reads the day Fill just wrote. The same input always gives the
+// same result: every choice below ends in a fixed order (row order, name, id).
+
+// A person away from their station that day, for a cover (2026-12-04): a
+// floater is at work but at no station.
+const AWAY = ['REST_DAY', 'LEAVE', 'SICK_LEAVE', 'ABSENT', 'FLOATER'];
+
+const byName = (a, b) => {
+  const [x, y] = [a.name.toLowerCase(), b.name.toLowerCase()];
+  return x < y ? -1 : x > y ? 1 : a.id - b.id;
+};
+
+// The counting key of a job, as shortRows counts: a row by its id; a station
+// without active rows by the station.
+const jobKey = (stationId, shiftId, rowless) => (rowless || !shiftId ? `s${stationId}` : `r${shiftId}`);
+
+/**
+ * The site's active stations in order, each with its active rows; a station
+ * without rows is one row (its own minimum, kind NONE). Each row: { key,
+ * index, station, shift, kind, min }.
+ */
+function fillLayout(db, site) {
+  return db.prepare('SELECT * FROM stations WHERE site_code = ? AND active = 1 ORDER BY sort_order, id').all(site).map(station => {
+    const shifts = listShifts(db, station.id);
+    const rows = shifts.length
+      ? shifts.map((shift, index) => ({ key: `r${shift.id}`, index, station, shift, kind: shift.kind, min: shift.min_people }))
+      : [{ key: `s${station.id}`, index: 0, station, shift: null, kind: 'NONE', min: station.min_people }];
+    return { station, rows };
+  });
+}
+
+/**
+ * Plans and writes one day of Fill. Returns the number of entries written.
+ * `layout` is fillLayout's; `people` the site's active home people by name.
+ */
+function fillDay(db, ctx, layout, people, day) {
+  const userId = ctx.user ? ctx.user.id : null;
+  const stationOf = new Map(layout.map(s => [s.station.id, s]));
+  const rowOf = new Map(layout.flatMap(s => s.rows.map(r => [r.key, r])));
+  const existing = db.prepare('SELECT * FROM roster_entries WHERE business_date = ? ORDER BY staff_id, slot').all(day);
+  const taken = new Set(existing.map(e => e.staff_id));
+
+  // People on duty at each row (any slot, anyone - visitors too), as shortRows counts.
+  const count = new Map();
+  const add = (key, id) => {
+    if (!count.has(key)) count.set(key, new Map());
+    const m = count.get(key);
+    m.set(id, (m.get(id) || 0) + 1);
+  };
+  const drop = (key, id) => {
+    const m = count.get(key);
+    if (m.get(id) > 1) m.set(id, m.get(id) - 1); else m.delete(id);
+  };
+  const n = key => (count.has(key) ? count.get(key).size : 0);
+  for (const e of existing) {
+    if (e.status !== 'ON_DUTY' || e.station_id === null) continue;
+    const s = stationOf.get(e.station_id);
+    add(jobKey(e.station_id, e.station_shift_id, s && s.rows[0].shift === null), e.staff_id);
+  }
+
+  // The rest rule (ADR-096): yesterday's closer (any slot; Monday reads last
+  // Sunday) is never placed on an opener row.
+  const closed = new Set(db.prepare(`SELECT DISTINCT e.staff_id FROM roster_entries e JOIN station_shifts sh ON sh.id = e.station_shift_id
+                                      WHERE e.business_date = ? AND e.status = 'ON_DUTY' AND sh.kind = 'CLOSER'`)
+    .all(addDays(day, -1)).map(r => r.staff_id));
+  const allowed = (p, kind) => !(kind === 'OPENER' && closed.has(p.id));
+
+  // The plan: staff id -> { person, jobs: [{ key, station_id, shift_id, kind, covering }], kept, moved }.
+  const plan = new Map();
+  const hasJob = (entry, key) => entry.jobs.some(j => j.key === key);
+  const job = (row, covering = null) => ({ key: row.key, station_id: row.station.id, shift_id: row.shift ? row.shift.id : null,
+    site_code: row.station.site_code, kind: row.kind, covering });
+  const moveFirst = (entry, row, covering = null) => {
+    drop(entry.jobs[0].key, entry.person.id);
+    entry.jobs[0] = { ...job(row, covering), break_text: entry.jobs[0].break_text };
+    add(row.key, entry.person.id);
+  };
+  const addJob = (entry, j) => { entry.jobs.push(j); add(j.key, entry.person.id); };
+
+  // Rows by need: furthest below its minimum, then the fewest people, then row order.
+  const neediest = rows => [...rows].sort((a, b) => (b.min - n(b.key)) - (a.min - n(a.key)) || n(a.key) - n(b.key) || a.index - b.index)[0];
+
+  // A person's ON_DUTY job at `s` on `date` that has a row (lowest slot first), or null.
+  const jobAt = (p, date, s) => db.prepare(`SELECT e.station_shift_id, sh.kind FROM roster_entries e JOIN station_shifts sh ON sh.id = e.station_shift_id
+                                             WHERE e.staff_id = ? AND e.business_date = ? AND e.status = 'ON_DUTY' AND e.station_id = ?
+                                             ORDER BY e.slot LIMIT 1`).get(p.id, date, s.station.id) || null;
+  // Row choice (ADR-131 then ADR-107): last week's same-weekday row; else
+  // yesterday's row; else the neediest allowed row of yesterday's kind. Null
+  // when none applies.
+  function preferred(p, s) {
+    if (s.rows[0].shift === null) return null;
+    const lastWeek = jobAt(p, addDays(day, -7), s);
+    const lastRow = lastWeek && rowOf.get(`r${lastWeek.station_shift_id}`);
+    if (lastRow && allowed(p, lastRow.kind)) return lastRow;
+    const yesterday = jobAt(p, addDays(day, -1), s);
+    if (!yesterday) return null;
+    const yRow = rowOf.get(`r${yesterday.station_shift_id}`);
+    if (yRow && allowed(p, yRow.kind)) return yRow;
+    const same = s.rows.filter(r => r.kind === yesterday.kind && allowed(p, r.kind));
+    return same.length ? neediest(same) : null;
+  }
+
+  // 1-2. Free people go to their main station: those with a kept row first, then by name.
+  const free = people.filter(p => !taken.has(p.id) && stationOf.has(p.main_station_id));
+  const keeps = new Set(free.filter(p => preferred(p, stationOf.get(p.main_station_id))).map(p => p.id));
+  for (const p of [...free.filter(x => keeps.has(x.id)), ...free.filter(x => !keeps.has(x.id))]) {
+    const s = stationOf.get(p.main_station_id);
+    const kept = preferred(p, s);
+    const row = kept || neediest(s.rows.filter(r => allowed(p, r.kind)));
+    if (!row) continue;
+    const entry = { person: p, jobs: [{ ...job(row), break_text: p.usual_break || null }], kept: Boolean(kept), moved: false };
+    plan.set(p.id, entry);
+    add(row.key, p.id);
+  }
+
+  // "Also works" (ADR-107; also_station_id, with also_shift_id when that
+  // station has rows; it may be at another restaurant) for `owner`, worked by
+  // `entry`'s person: a job, or null when switched off, not allowed by the
+  // rest rule, or already one of their jobs.
+  function alsoWorks(owner, entry, covering = null) {
+    if (!owner.also_station_id) return null;
+    const station = getStation(db, owner.also_station_id);
+    if (!station || !station.active) return null;
+    const rows = listShifts(db, station.id);
+    let shift = null;
+    if (owner.also_shift_id) {
+      shift = getShift(db, owner.also_shift_id);
+      if (!shift || !shift.active || shift.station_id !== station.id) return null;
+    } else if (rows.length) {
+      return null;
+    }
+    const kind = shift ? shift.kind : 'NONE';
+    if (!allowed(entry.person, kind)) return null;
+    const key = jobKey(station.id, shift ? shift.id : null, rows.length === 0);
+    if (hasJob(entry, key)) return null;
+    return { key, station_id: station.id, shift_id: shift ? shift.id : null, site_code: station.site_code, kind, covering };
+  }
+
+  // 3. Also works: the next slot.
+  for (const entry of plan.values()) {
+    const extra = alsoWorks(entry.person, entry);
+    if (extra) addJob(entry, extra);
+  }
+
+  // Fill-placed people whose first job is on a row above its minimum, best
+  // donors first: the most above, then row order; unkept before kept; name.
+  const donors = (filter) => [...plan.values()]
+    .filter(e => { const r = rowOf.get(e.jobs[0].key); return r && n(r.key) > r.min && filter(e, r); })
+    .sort((a, b) => {
+      const [ra, rb] = [rowOf.get(a.jobs[0].key), rowOf.get(b.jobs[0].key)];
+      return (n(rb.key) - rb.min) - (n(ra.key) - ra.min) || ra.station.sort_order - rb.station.sort_order
+        || ra.station.id - rb.station.id || ra.index - rb.index || Number(a.kept) - Number(b.kept) || byName(a.person, b.person);
+    });
+
+  // 4. Balance: a short row takes from another row of the same station above its minimum.
+  for (const s of layout) {
+    for (const row of s.rows) {
+      while (n(row.key) < row.min) {
+        const [take] = donors((e, r) => r.station.id === s.station.id && r.key !== row.key && allowed(e.person, row.kind) && !hasJob(e, row.key));
+        if (!take) break;
+        moveFirst(take, row);
+      }
+    }
+  }
+
+  // Who a cover at `s` covers: its main person away that day (slot 1 is a
+  // day off, leave, sick, absent or floater), first by name, not yet
+  // covered by anyone; or null.
+  const covered = new Set(existing.filter(e => e.covering_staff_id !== null).map(e => e.covering_staff_id));
+  const firstOf = new Map(existing.filter(e => e.slot === 1).map(e => [e.staff_id, e]));
+  const awayAt = s => db.prepare('SELECT * FROM staff WHERE main_station_id = ? AND active = 1').all(s.station.id).sort(byName)
+    .find(p => firstOf.has(p.id) && AWAY.includes(firstOf.get(p.id).status) && !covered.has(p.id)) || null;
+  // The station's covers in cover_order, then by name, who are in the plan.
+  const coversOf = s => db.prepare(`SELECT ss.staff_id, ss.cover_order, ss.both, st.name FROM staff_stations ss JOIN staff st ON st.id = ss.staff_id
+                                     WHERE ss.station_id = ? AND ss.kind = 'SUB'`).all(s.station.id)
+    .sort((a, b) => (a.cover_order === null) - (b.cover_order === null) || (a.cover_order || 0) - (b.cover_order || 0)
+      || byName({ name: a.name, id: a.staff_id }, { name: b.name, id: b.staff_id }))
+    .filter(c => plan.has(c.staff_id)).map(c => ({ entry: plan.get(c.staff_id), both: c.both }));
+  // The cover takes the away person's "also works" too (C-16 item 4).
+  const takeOver = (away, entry) => (away ? alsoWorks(away, entry, away.id) : null);
+
+  // 5. Covers (ADR-131): a row still short, in station order, takes a cover.
+  for (const s of layout) {
+    for (const row of s.rows) {
+      while (n(row.key) < row.min) {
+        const away = awayAt(s);
+        let done = false;
+        for (const { entry } of coversOf(s)) {
+          const cur = rowOf.get(entry.jobs[0].key);
+          if (entry.moved || !cur || cur.station.id === s.station.id || !allowed(entry.person, row.kind) || hasJob(entry, row.key)) continue;
+          // The also works they would take over, once their first job is on `row`.
+          const extra = takeOver(away, { person: entry.person, jobs: [job(row), ...entry.jobs.slice(1)] });
+          let ok = n(cur.key) > cur.min || Boolean(extra && extra.key === cur.key);
+          if (!ok) {
+            // One make-room move: someone else of the cover's station, from a row above its minimum, takes the cover's row.
+            const [helper] = donors((e, r) => e !== entry && r.station.id === cur.station.id && r.key !== cur.key
+              && allowed(e.person, cur.kind) && !hasJob(e, cur.key));
+            if (helper) { moveFirst(helper, cur); ok = true; }
+          }
+          if (!ok) continue;
+          moveFirst(entry, row, away ? away.id : null);
+          entry.moved = true;
+          const also = takeOver(away, entry);
+          if (also) addJob(entry, also);
+          if (away) covered.add(away.id);
+          done = true;
+          break;
+        }
+        if (!done) break;
+      }
+    }
+  }
+
+  // 5b. Both (ADR-131): a row still short takes, as an extra job, the first
+  // cover marked "both" for that station, who keeps their own row.
+  for (const s of layout) {
+    for (const row of s.rows) {
+      while (n(row.key) < row.min) {
+        const away = awayAt(s);
+        const pick = coversOf(s).find(c => c.both && allowed(c.entry.person, row.kind) && !hasJob(c.entry, row.key));
+        if (!pick) break;
+        addJob(pick.entry, job(row, away ? away.id : null));
+        const also = takeOver(away, pick.entry);
+        if (also) addJob(pick.entry, also);
+        if (away) covered.add(away.id);
+      }
+    }
+  }
+
+  // Write the day.
+  const insert = db.prepare(`INSERT INTO roster_entries (business_date, staff_id, slot, site_code, station_id, station_shift_id, status,
+                               covering_staff_id, break_text, filled, updated_by_user_id, updated_at)
+                             VALUES (?, ?, ?, ?, ?, ?, 'ON_DUTY', ?, ?, 1, ?, datetime('now'))`);
+  let written = 0;
+  for (const p of people) {
+    const entry = plan.get(p.id);
+    if (!entry) continue;
+    entry.jobs.forEach((j, i) => {
+      const id = Number(insert.run(day, p.id, i + 1, j.site_code, j.station_id, j.shift_id, j.covering, j.break_text || null, userId).lastInsertRowid);
+      log(db, ctx, id, 'CREATE', null, db.prepare('SELECT * FROM roster_entries WHERE id = ?').get(id));
+      written++;
+    });
+  }
+  return written;
+}
+
+// Fill and Undo Fill need roster_all at the site (the route checks it too).
+function checkFillRights(db, user, site) {
+  if (!user) throw fail(401, 'Log in first');
+  if (!can(db, user, 'roster_all', site)) throw fail(403, 'You cannot set up the roster at this site.');
+}
+
+/**
+ * Fill the week (step roster-fill). `date` is any date in the week. One
+ * transaction: a refusal or an error writes nothing. Returns { monday,
+ * placed: entries written, shorts: [shortRows' shape + date, missing] }.
+ */
+function fillWeek(db, siteCode, date, ctx = {}) {
+  const site = checkSite(db, siteCode);
+  const monday = mondayOf(checkDate(date, 'monday'));
+  checkFillRights(db, ctx.user, site);
+  const dates = weekDates(monday);
+  const layout = fillLayout(db, site);
+  const people = db.prepare(`SELECT st.* FROM staff st JOIN stations m ON m.id = st.main_station_id
+                              WHERE m.site_code = ? AND st.active = 1`).all(site).sort(byName);
+  if (layout.length === 0 || people.length === 0) throw bad('Add stations and staff first');
+  return withTransaction(db, () => {
+    let placed = 0;
+    for (const day of dates) placed += fillDay(db, ctx, layout, people, day);
+    const shorts = dates.flatMap(d => shortRows(db, site, d).map(s => ({ ...s, date: d, missing: s.minimum - s.on_duty })));
+    return { monday, placed, shorts };
+  });
+}
+
+/**
+ * Undo Fill: removes the week's filled = 1 entries of the site's people
+ * (2026-12-04): a Fill-made slot 1 stays when that person-day has a hand-made
+ * job (filled = 0), so no slot 2 or later is left without slot 1. One
+ * transaction, a DELETE activity_log row each. Returns { monday, removed }.
+ */
+function undoFill(db, siteCode, date, ctx = {}) {
+  const site = checkSite(db, siteCode);
+  const monday = mondayOf(checkDate(date, 'monday'));
+  checkFillRights(db, ctx.user, site);
+  const dates = weekDates(monday);
+  const rows = db.prepare(`SELECT e.* FROM roster_entries e JOIN staff st ON st.id = e.staff_id JOIN stations m ON m.id = st.main_station_id
+                            WHERE m.site_code = ? AND e.business_date BETWEEN ? AND ? ORDER BY e.business_date, e.staff_id, e.slot`)
+    .all(site, dates[0], dates[6]);
+  const days = new Map();
+  for (const r of rows) {
+    const k = `${r.business_date}|${r.staff_id}`;
+    if (!days.has(k)) days.set(k, []);
+    days.get(k).push(r);
+  }
+  const gone = [];
+  for (const list of days.values()) {
+    const byHand = list.some(r => r.filled === 0);
+    gone.push(...list.filter(r => r.filled === 1 && !(r.slot === 1 && byHand)));
+  }
+  return withTransaction(db, () => {
+    removeRows(db, ctx, gone);
+    return { monday, removed: gone.length };
+  });
+}
+
 module.exports = {
   STATUSES,
   addDays, weekDates,
   checkRights,
   setEntry, deleteEntry, setLeave, setAbsent, swapDays,
   startWeek, setDayNote,
+  fillWeek, undoFill,
   shortRows, headCount, monthCounts, getWeek, nextWeekHasEntries,
 };
