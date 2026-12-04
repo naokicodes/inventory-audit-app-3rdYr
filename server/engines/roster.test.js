@@ -834,6 +834,33 @@ test('Fill covers: one make-room move, then the cover; a "both" cover gets a sec
   assert.deepStrictEqual(t.day(di, MON), [[k2.id, k2.Closer, null, 1], [bar2.id, null, bo, 1]], 'Di keeps her closing and also does the Bar (opener-closer)');
 });
 
+test('Fill "both": at most one extra job per cover per day; the next short row takes the next "both" cover, or stays short (#122)', () => {
+  const build = (eveBoth) => {
+    const t = fillDb();
+    const k = t.station('Kitchen', 1, [['Opener', 'OPENER'], ['Mid', 'MID'], ['Closer', 'CLOSER']]);
+    const bar = t.station('Bar', 1, [['Early', 'MID'], ['Late', 'MID']]);
+    const bo = t.person('Bo', bar.id);
+    const [al, di, eve] = ['Al', 'Di', 'Eve'].map(n => t.person(n, k.id));
+    for (const id of [di, eve]) staff.setStations(t.db, id, { subs: [bar.id], access: [] }, setup);
+    staff.setCoverBoth(t.db, bar.id, di, 1, setup);
+    if (eveBoth) staff.setCoverBoth(t.db, bar.id, eve, 1, setup);
+    t.set(bo, MON, { status: 'LEAVE', reason: 'trip' });
+    return { ...t, k, bar, bo, al, di, eve, out: t.fill() };
+  };
+
+  const a = build(true);
+  assert.ok([a.al, a.di, a.eve].every(id => a.day(id, MON)[0][0] === a.k.id), 'everyone keeps a kitchen row');
+  assert.deepStrictEqual(a.day(a.di, MON).slice(1), [[a.bar.id, a.bar.Early, a.bo, 1]], 'Di (first) takes Early only');
+  assert.deepStrictEqual(a.day(a.eve, MON).slice(1), [[a.bar.id, a.bar.Late, null, 1]], 'Late takes the next "both" cover, Eve');
+  assert.ok(!a.out.shorts.some(s => s.date === MON && s.station_id === a.bar.id), 'the Bar is not short on Monday');
+
+  const b = build(false);
+  assert.deepStrictEqual(b.day(b.di, MON).slice(1), [[b.bar.id, b.bar.Early, b.bo, 1]], 'Di still gets one extra job, not two');
+  assert.strictEqual(b.day(b.eve, MON).length, 1, 'Eve is not marked "both": no extra job');
+  assert.deepStrictEqual(b.out.shorts.filter(s => s.date === MON && s.station_id === b.bar.id).map(s => s.station_shift_id), [b.bar.Late],
+    'with no second "both" cover, Late stays short');
+});
+
 test('Fill gives nothing to a cover from another restaurant or a hand-placed "both" cover; a floater\'s station gets a cover with their also works', () => {
   const { db, station, person, set, fill, day } = fillDb();
   const k = station('Kitchen', 1, [['Opener', 'OPENER'], ['Closer', 'CLOSER']]);

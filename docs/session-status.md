@@ -4744,6 +4744,19 @@ the text above where they differ.
   day gets a cover with covering set and the floater's "also works".
 - Click-through adds: Day offs loses its amber once pressed and keeps it off after a reload.
 
+**Decisions 2026-12-05 (Cowork, #122; Naoki).** These override the text above where they differ.
+- **Who moves first (steps 4 and 5's make-room move): as built.** First the row furthest above its
+  minimum, then row order; within that row, people Fill put on a row of their own (last week's same
+  weekday, or yesterday's row or kind) move last; then by name.
+- **A "both" cover's extra jobs (step 5b): at most one extra job from step 5b per cover per day.**
+  The next row still short takes the next "both" cover, or stays short (red).
+- **Start the week (green once done): as built.** "Done" = the week has a day off at the site. A
+  week whose last week had none to copy keeps showing Start the week.
+- **The Fill part's cover list:** a cover's taken-over job at another restaurant stays, shown with
+  its site.
+- Tests add (made-up names): two short rows at one station with two "both" covers give one extra job
+  each; with one "both" cover, the second row stays short.
+
 ## Step tonight-picks - tonight's kitchen counter and other picks, with reassignment (A6)
 
 Decided ADR-014, ADR-017 and ADR-037. DEPENDS ON roster-day-status.

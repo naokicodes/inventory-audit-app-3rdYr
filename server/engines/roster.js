@@ -1030,13 +1030,18 @@ function fillDay(db, ctx, layout, people, day) {
   }
 
   // 5b. Both (ADR-131): a row still short takes, as an extra job, the first
-  // cover marked "both" for that station, who keeps their own row.
+  // cover marked "both" for that station, who keeps their own row. At most
+  // one such job per cover per day (#122): the next row takes the next "both"
+  // cover, or stays short.
+  const bothDone = new Set();
   for (const s of layout) {
     for (const row of s.rows) {
       while (n(row.key) < row.min) {
         const away = awayAt(s);
-        const pick = coversOf(s).find(c => c.both && allowed(c.entry.person, row.kind) && !hasJob(c.entry, row.key));
+        const pick = coversOf(s).find(c => c.both && !bothDone.has(c.entry.person.id)
+          && allowed(c.entry.person, row.kind) && !hasJob(c.entry, row.key));
         if (!pick) break;
+        bothDone.add(pick.entry.person.id);
         addJob(pick.entry, job(row, away ? away.id : null));
         const also = takeOver(away, pick.entry);
         if (also) addJob(pick.entry, also);
