@@ -136,6 +136,12 @@ to ADR-137; the index, and a map from handoff item numbers to records, is in
 `docs/decisions/README.md`. If an entry here and an ADR
 disagree, that is a bug: ask Naoki and fix both the same day.
 
+### 2026-12-05 Cowork (#122: roster-fill's three open choices) - decided (in the step)
+
+- Who moves first: as built. A "both" cover: at most one extra job a day from Fill. Start the
+  week's green: as built (the week has a day off). The other restaurant's job in the cover list stays.
+  All in roster-fill's 2026-12-05 block; PR #121 builds the one change.
+
 ### 2026-12-04 Cowork (roster-fill's pre-build answers; the rehearsal's screenshots) - decided (recorded: ADR-137)
 
 - **roster-fill, checked against the code before the build** (origin/main `18f9048`): five answers
