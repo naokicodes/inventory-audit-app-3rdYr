@@ -4764,6 +4764,60 @@ the text above where they differ.
 - Tests add (made-up names): two short rows at one station with two "both" covers give one extra job
   each; with one "both" cover, the second row stays short.
 
+## Step roster-looks - the roster pages closer to the ADR-130 mockups (A6, ADR-137)
+Built by Cowork in its sandbox: PR #125 (branch claude/roster-looks). public/roster.html only; no
+server, schema or rights change. Found by the 2026-12-05 compare (ADR-137) of the built Day view,
+person sheet and Week view against ADR-130's mockups, on `npm run seed:roster` (ADR-138).
+
+What the supervisor sees:
+- Day view: each row's people as chips that wrap (name and break), not one full-width row each. A
+  row below its minimum shows a dashed red "+ N short" chip that opens Add someone. A day with a
+  short row shows its tab in red with a dot. The four totals are tiles (Present, Day off, Leave,
+  Head count). A leave running past the day reads "Max · Leave to Dec 9". A person with another job
+  that day at another station carries "also <station>". A set day note is itself the button that
+  changes it.
+- Needs you also lists a cover worked on top of the person's own job (a "both" cover, slot 2 or
+  later; ADR-131): it was missing.
+- Grids (3 days, Week): even columns; the dates above the Note row; a short cell reads "1 short"
+  (not "-1"), and Fill's result too; an absent person shows in amber on the line their cover took
+  ("Joy absent", then "Gil, covering"). 3 days fits a 390px phone.
+- Desktop: the views, the week bar and Fill on one line.
+After the staff test (polish, ADR-137): the sheet beside the roster on desktop, the site picker on
+the title line, the mockup's "Day off / leave 8 / 1" row.
+
+Claude checks (seed:roster, Test Supervisor RA, 390px and desktop): the seed's Wednesday shows the
+Kitchen closer's "+ 1 short" chip and a red Wed tab; Monday shows Joy absent in amber with Gil
+"covers Joy", Max's chip "Leave to" his last leave day, Eli "also Commissary", four tiles;
+Thursday's Needs you lists Xia's and Tia's covers; Week shows "1 short", "Joy absent" and even
+columns; 3 days shows three columns at 390px with no sideways scroll; no console errors.
+
+## Step roster-fill-ii - Fill names who it could not place; absents in the head count (A6)
+Decided by Naoki 2026-12-05 (Cowork, "your recs"). Found on `npm run seed:roster`: after a "both"
+cover on Thursday's Dining closer, Tia was left with no entry on Friday (the rest rule bars the
+Cashier's only row, an opener) and Fill said nothing; and a day with Joy absent counted 29, not 30.
+
+**Decisions 2026-12-05**
+1. **Fill says who it could not place.** fillWeek returns `unplaced: [{ date, staff_id, name,
+   reason }]` for every person Fill tried and could not place (no allowed row at their main
+   station). reason in plain words: "closed last night" when the rest rule barred every row, else
+   "no open row". Fill's message on the page: "Placed 181, 1 short, 1 not placed"; Fill's result
+   lists each in red, "Fri 11 · Tia not placed - closed last night", opening that person's sheet
+   for that day. The grid's "not set: <name>" stays. Nothing else changes in Fill's choices (the
+   rest rule and "both" covers stand, ADR-096, ADR-131).
+2. **Absents stay in the head count.** headCount: head_count = present + day off + leave +
+   absent (Present still leaves absent people out). The Day view shows Absent as a fifth tile, in
+   amber, when anyone is absent; the grids keep their Absent row. Head count on the roster no
+   longer drops when someone is absent.
+3. **A cover on a day off keeps its words** ("Xia covers Hal"; 2026-12-04 decision 5 stands).
+
+Touches: server/engines/roster.js, server/engines/roster.test.js, server/routes/roster.test.js,
+public/roster.html. No schema. After roster-looks (same page).
+
+Claude checks (seed:roster, Test Supervisor RA): Undo Fill then Fill on the seed's week: the
+message says "1 not placed" and Fill's result lists the seed's Friday Tia "closed last night" in
+red; tapping it opens Tia's sheet on that day. Monday's tiles read Present 20, Day off 8, Leave 1,
+Head count 30, and an amber Absent 1; the Week's Head count row reads 30 on Monday.
+
 ## Step tonight-picks - tonight's kitchen counter and other picks, with reassignment (A6)
 
 Decided ADR-014, ADR-017 and ADR-037. DEPENDS ON roster-day-status.

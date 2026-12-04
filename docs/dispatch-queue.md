@@ -616,6 +616,18 @@ ADR-096: places everyone not off by main station and shift (closers never open t
 minimums first, covers from sub-stations, shorts in red, Undo Fill. Before tonight-picks (same
 files). PUBLIC -> click-through. Full spec: session-status.md -> "Step roster-fill".
 
+### Step roster-looks - the roster pages closer to the ADR-130 mockups  [PR #125, built by Cowork]
+Touches: public/roster.html
+ADR-137 compare on 2026-12-05: Day names as chips, "+ N short", red short-day tab, total tiles,
+"Leave to <date>", even grids with "1 short" and the absent shown. PUBLIC -> click-through. Full
+spec: session-status.md -> "Step roster-looks".
+
+### Step roster-fill-ii - Fill names who it could not place; absents in the head count  [blocked: roster-looks]
+Touches: server/engines/roster.js, server/engines/roster.test.js, server/routes/roster.test.js, public/roster.html
+2026-12-05 decisions: fillWeek returns unplaced people with a reason, shown in red; head count
+counts absent people, Absent a fifth tile. Sonnet, High. PUBLIC -> click-through. Full spec:
+session-status.md -> "Step roster-fill-ii".
+
 ### 3zp. Step tonight-picks - tonight's kitchen counter and other picks  [blocked: roster-fill]
 Touches: server/db/schema.sql, server/engines/tonightPicks.js, server/engines/tonightPicks.test.js, server/routes/roster.js, server/routes/roster.test.js, public/roster.html
 PUBLIC -> click-through. Full spec: session-status.md -> "Step tonight-picks".
