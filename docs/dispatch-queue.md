@@ -610,6 +610,7 @@ remaining pages, month-opening box included). PUBLIC -> click-through. Full spec
 -> "Step allocations-filter".
 
 ### Step roster-fill - Fill places the week  [blocked: roster-day-status]
+**CLOSED 2026-12-05, PR #121 (`2197fda`).**
 Touches: server/engines/roster.js, server/engines/roster.test.js, server/routes/roster.js, server/routes/roster.test.js, public/roster.html
 ADR-096: places everyone not off by main station and shift (closers never open the next day),
 minimums first, covers from sub-stations, shorts in red, Undo Fill. Before tonight-picks (same

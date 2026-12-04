@@ -4599,6 +4599,7 @@ text above.
 - The architect checks this spec against the code before it builds (ADR-132).
 
 ## Step roster-fill - Fill places the week (A6)
+**CLOSED 2026-12-05, PR #121 (`2197fda`).**
 
 Decided 2026-11-16 (ADR-096). DEPENDS ON roster-day-status (leave must exist before Fill reads it).
 Shares roster.js and roster.html with roster-day-status and tonight-picks: after the first, before
