@@ -714,6 +714,11 @@
           lines.push(`${name} covers ${nameOf(e.covering_staff_id)} · ${jobText(e)}`);
         }
       }
+      // A cover worked on top of the person's own job ("both", ADR-131) is a later slot.
+      for (const e of data.entries.filter((x) => x.business_date === day && x.slot > 1 && x.site_code === data.site_code
+        && x.status === 'ON_DUTY' && x.covering_staff_id && statusOn({ id: x.covering_staff_id }, day) !== 'ABSENT')) {
+        lines.push(`${nameOf(e.staff_id)} covers ${nameOf(e.covering_staff_id)} · ${jobText(e)}`);
+      }
       // A swap shows on both people's affected days (the server reads it from the history).
       // The record is kept for each person, so a pair shows once.
       const pairs = new Map(swapsOn(day).map((s) => [[s.staff_id, s.with_staff_id].sort((a, b) => a - b).join('|'), s]));
