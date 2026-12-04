@@ -648,7 +648,7 @@ function fillDb() {
   const sup = { user: users.sup, actor: users.sup.name, source: 'MANUAL' };
   // station('Kitchen', 1, [['Opener', 'OPENER'], ['Closer', 'CLOSER', 1]]) -> { id, Opener, Closer }
   const station = (name, min, rows = [], site = 'RA') => {
-    const out = { id: stations.createStation(db, { site_code: site, name, kitchen: 1, min_people: min }, setup).id };
+    const out = { id: stations.createStation(db, { site_code: site, name, kitchen: /kitchen/i.test(name) ? 1 : 0, min_people: min }, setup).id };
     for (const [row, kind, rowMin = 1] of rows) out[row] = stations.createShift(db, out.id, { name: row, kind, min_people: rowMin }, setup).id;
     return out;
   };
@@ -700,7 +700,7 @@ test('Fill: yesterday\'s row is kept (two mid rows); its kind when the row is sw
   stations.updateShift(again.db, k2['Mid B'], { active: 0 }, setup);
   again.fill();
   assert.strictEqual(again.day(people2[2], MON)[0][1], k2['Mid A'], 'Mid B is off: Cara keeps the mid kind (by name she would close)');
-  assert.ok(!WEEK.some(d => again.day(people2[0], d).some(j => j[1] === k2['Mid B'])), 'nobody is placed on a switched-off row');
+  assert.ok(people2.every(id => WEEK.every(d => !again.day(id, d).some(j => j[1] === k2['Mid B']))), 'nobody is placed on a switched-off row');
 });
 
 test('Fill: minimums first, extras to the thinnest row', () => {

@@ -288,7 +288,8 @@ test('POST /api/roster/fill and /undo-fill: roster_all at the site only; Fill pl
   assert.strictEqual(out.status, 200);
   assert.strictEqual(out.body.monday, monday, 'any date in the week');
   assert.strictEqual(out.body.placed, count('roster_entries') - before);
-  assert.ok(out.body.placed >= 14, 'Ana and Ben, every day');
+  const homeRA = db.prepare("SELECT COUNT(*) AS n FROM staff st JOIN stations m ON m.id = st.main_station_id WHERE m.site_code = 'RA' AND st.active = 1 AND m.active = 1").get().n;
+  assert.strictEqual(out.body.placed, homeRA * 7, 'each active RA person once a day (no also works here)');
   assert.ok(Array.isArray(out.body.shorts) && out.body.shorts.every(s => s.date && s.missing === s.minimum - s.on_duty));
   const week = (await call('GET', `/api/roster/week?site=RA&date=${monday}`, 'sup')).body;
   const ana = week.entries.find(e => e.staff_id === p.ana && e.business_date === monday);
