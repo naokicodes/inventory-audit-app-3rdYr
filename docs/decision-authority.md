@@ -63,8 +63,9 @@ choice was made deliberately rather than by accident. One line each.
   code," and catching it is the whole point of the gate.
 
 Use `gh issue create --template needs-architect.md`. State the step, the
-exact ambiguity, and **both readings** — not a recommendation. A
-recommendation is what a hurried person will treat as permission.
+exact ambiguity, and two or three **options**, your recommendation first.
+A recommendation is not permission: the issue still blocks the step until
+answered, and nothing is built on any option before then.
 
 Then stop and take the next unassigned issue, or stop entirely if there
 isn't one.

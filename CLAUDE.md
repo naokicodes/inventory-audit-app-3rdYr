@@ -16,8 +16,11 @@ If the answer is in the repo, the work happens here in Code. If it needs the res
 - When a build parks a question as a needs-architect issue, write each choice as:
   1. What the staff or supervisor would see (plain words, no code).
   2. Two or three numbered options, your recommendation first, with one line on why.
-  3. What each option changes in the code: files, and schema yes or no.
+  3. What each option changes in the code: a row for each option (up to three), with files, and schema yes or no.
   4. The spec line or ADR it comes from.
 
-  Put the points left out of the step (cubic's included) in the issue too, so one issue holds everything that waits on Cowork.
+  A recommendation is not permission: the step stays parked, and nothing is built on any option, until Cowork answers the issue.
+
+  Put the points left out of the step (including cubic's findings) in the issue too, so one issue holds everything that waits on Cowork.
+- Git: never amend a pushed commit; add a new commit (the hook blocks force pushes).
 - Old chats: `%USERPROFILE%\Desktop\Naoki\AuditApp-Assets\chat-archive\` holds Naoki's exported claude.ai chats, one Markdown file per chat (`index.md` lists them). Search them with grep for a named question only; never read the folder whole.

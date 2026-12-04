@@ -24,11 +24,15 @@ No supplier names, staff names, live yield figures, or photos.
      1. What the staff or supervisor would see (plain words, no code).
      2. Two or three numbered options, your recommendation first, with one
         line on why.
-     3. What each option changes in the code: files, and schema yes or no.
+     3. What each option changes in the code: a row for each option (up to
+        three), with files, and schema yes or no.
      4. The spec line or ADR it comes from.
 
-     Put the points left out of the step (cubic's included) here too, so one
-     issue holds everything that waits on Cowork. -->
+     A recommendation is not permission: the step stays parked, and nothing
+     is built on any option, until Cowork answers the issue.
+
+     Put the points left out of the step (including cubic's findings) here
+     too, so one issue holds everything that waits on Cowork. -->
 
 ### Choice 1: <short name>
 
@@ -39,9 +43,10 @@ No supplier names, staff names, live yield figures, or photos.
 2. <option>
 3. <option, if any>
 
-**3. What each option changes in the code** (files; schema yes or no):
+**3. What each option changes in the code** (a row per option, up to three; files; schema yes or no):
 1.
 2.
+3.
 
 **4. Where it comes from** (spec line or ADR):
 
