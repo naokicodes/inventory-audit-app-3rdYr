@@ -273,6 +273,35 @@ test('a cover from another restaurant is listed read only (can_edit null) on the
   assert.deepStrictEqual([fely.cover_only, fely.can_edit, 'month_counts' in fely], [true, null, false]);
 });
 
+// Step roster-fill: a week nothing else in this file touches.
+test('POST /api/roster/fill and /undo-fill: roster_all at the site only; Fill places the week, Undo Fill takes it back', async () => {
+  const monday = '2027-03-01';
+  const body = { site: 'RA', monday };
+  const before = count('roster_entries');
+  assert.strictEqual((await call('POST', '/api/roster/fill', null, body)).status, 401);
+  for (const as of ['chef', 'checker', 'checkerFC']) {
+    assert.strictEqual((await call('POST', '/api/roster/fill', as, body)).status, 403, as);
+    assert.strictEqual((await call('POST', '/api/roster/undo-fill', as, body)).status, 403, as);
+  }
+  assert.strictEqual(count('roster_entries'), before, 'nothing written on a refusal');
+  const out = await call('POST', '/api/roster/fill', 'sup', { site: 'RA', monday: '2027-03-03' });
+  assert.strictEqual(out.status, 200);
+  assert.strictEqual(out.body.monday, monday, 'any date in the week');
+  assert.strictEqual(out.body.placed, count('roster_entries') - before);
+  const homeRA = db.prepare("SELECT COUNT(*) AS n FROM staff st JOIN stations m ON m.id = st.main_station_id WHERE m.site_code = 'RA' AND st.active = 1 AND m.active = 1").get().n;
+  assert.strictEqual(out.body.placed, homeRA * 7, 'each active RA person once a day (no also works here)');
+  assert.ok(Array.isArray(out.body.shorts) && out.body.shorts.every(s => s.date && s.missing === s.minimum - s.on_duty));
+  const week = (await call('GET', `/api/roster/week?site=RA&date=${monday}`, 'sup')).body;
+  const ana = week.entries.find(e => e.staff_id === p.ana && e.business_date === monday);
+  assert.deepStrictEqual([ana.filled, ana.station_id, ana.station_shift_id, ana.break_text, ana.changed_by], [1, st.grill, st.opener, '1-2PM', 'U supervisor RA'],
+    'Ana on the Grill opener with her usual break');
+  const undo = await call('POST', '/api/roster/undo-fill', 'sup', body);
+  assert.deepStrictEqual([undo.status, undo.body.removed], [200, out.body.placed]);
+  assert.strictEqual(count('roster_entries'), before);
+  const empty = await call('POST', '/api/roster/fill', 'admin', { site: 'FC', monday: 'soon' });
+  assert.deepStrictEqual([empty.status, empty.body.error], [400, 'monday must be a date like 2026-11-22']);
+});
+
 const server = app.listen(0, async () => {
   base = `http://127.0.0.1:${server.address().port}`;
   let passed = 0, failed = 0;

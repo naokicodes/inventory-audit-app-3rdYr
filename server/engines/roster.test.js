@@ -621,5 +621,348 @@ test('getWeek lists a cover from another restaurant (not placed here this week) 
   assert.deepStrictEqual(placed.map(x => [x.visitor, Boolean(x.cover_only)]), [[true, false]], 'placed here: a visitor, listed once');
 });
 
+// --- Step roster-fill: Fill places the week, Undo Fill (ADR-096, ADR-107,
+// ADR-131, the 2026-12-04 block). Each test builds its own site. ---
+
+const LAST_MON = '2026-11-23';
+const THU = '2026-12-03';
+const WEEK = r.weekDates(MON);
+
+// RA and FC, no stations; a supervisor (roster_all), a head chef (roster_kitchen), a checker at RA.
+function fillDb() {
+  const db = new DatabaseSync(':memory:');
+  db.exec('PRAGMA foreign_keys = ON');
+  db.exec(fs.readFileSync(path.join(__dirname, '..', 'db', 'schema.sql'), 'utf8'));
+  db.prepare("INSERT INTO restaurants (name, code) VALUES ('Restaurant A', 'RA'), ('Restaurant F', 'FC')").run();
+  db.prepare(`INSERT INTO roles (name, can_enter_counts, can_finalize, can_admin, read_only) VALUES
+    ('admin', 1, 1, 1, 0), ('management', 0, 0, 0, 1), ('head-chef', 1, 1, 0, 0), ('checker', 1, 0, 0, 0)`).run();
+  ensureRoleDefaults(db);
+  const role = name => db.prepare('SELECT id FROM roles WHERE name = ?').get(name).id;
+  const login = (name, roleName, site) => {
+    const id = Number(db.prepare('INSERT INTO users (name, default_role_id) VALUES (?, ?)').run(name, role(roleName)).lastInsertRowid);
+    if (site) db.prepare('INSERT INTO user_sites (user_id, site_code) VALUES (?, ?)').run(id, site);
+    return db.prepare('SELECT u.*, r.can_admin, r.read_only FROM users u JOIN roles r ON r.id = u.default_role_id WHERE u.id = ?').get(id);
+  };
+  const users = { sup: login('Test Supervisor RA', 'supervisor', 'RA'), chef: login('Test Head Chef RA', 'head-chef', 'RA'),
+    checker: login('Test Checker RA', 'checker', 'RA') };
+  const sup = { user: users.sup, actor: users.sup.name, source: 'MANUAL' };
+  // station('Kitchen', 1, [['Opener', 'OPENER'], ['Closer', 'CLOSER', 1]]) -> { id, Opener, Closer }
+  const station = (name, min, rows = [], site = 'RA') => {
+    const out = { id: stations.createStation(db, { site_code: site, name, kitchen: /kitchen/i.test(name) ? 1 : 0, min_people: min }, setup).id };
+    for (const [row, kind, rowMin = 1] of rows) out[row] = stations.createShift(db, out.id, { name: row, kind, min_people: rowMin }, setup).id;
+    return out;
+  };
+  // Also works is set after creation (createStaff takes name, station and break).
+  const person = (name, stationId, also = null) => {
+    const id = staff.createStaff(db, { name, main_station_id: stationId }, setup).id;
+    if (also) staff.updateStaff(db, id, also, setup);
+    return id;
+  };
+  const set = (staffId, date, fields) => r.setEntry(db, { staff_id: staffId, date, ...fields }, sup);
+  const fill = () => r.fillWeek(db, 'RA', MON, sup);
+  // What a person's day holds: [[station_id, station_shift_id, covering_staff_id, filled], ...] by slot.
+  const day = (staffId, date) => entries(db, staffId, date).map(e => [e.station_id, e.station_shift_id, e.covering_staff_id, e.filled]);
+  return { db, users, sup, station, person, set, fill, day };
+}
+
+test('Fill: yesterday\'s closer never opens (Monday reads last Sunday); after a day off a closer may open; a short is reported', () => {
+  const { station, person, set, fill, day } = fillDb();
+  const k = station('Kitchen', 1, [['Opener', 'OPENER'], ['Closer', 'CLOSER', 0]]);
+  const ana = person('Ana', k.id);
+  set(ana, SUN_BEFORE, { status: 'ON_DUTY', station_id: k.id, station_shift_id: k.Closer });
+  set(ana, WED, { status: 'REST_DAY' });
+  const out = fill();
+  assert.deepStrictEqual(day(ana, MON), [[k.id, k.Closer, null, 1]], 'closed Sunday: not the opener on Monday');
+  assert.deepStrictEqual(day(ana, TUE), [[k.id, k.Closer, null, 1]], 'closed Monday: not the opener on Tuesday');
+  assert.deepStrictEqual(day(ana, THU), [[k.id, k.Opener, null, 1]], 'a day off on Wednesday: she may open on Thursday');
+  const short = out.shorts.filter(s => s.station_shift_id === k.Opener).map(s => [s.date, s.missing, s.minimum, s.on_duty, s.row_name]);
+  assert.deepStrictEqual(short, [[MON, 1, 1, 0, 'Opener'], [TUE, 1, 1, 0, 'Opener'], [WED, 1, 1, 0, 'Opener']], 'the opener is short while she cannot open');
+  assert.strictEqual(out.placed, 6, 'six days placed (Wednesday is her day off)');
+});
+
+test('Fill: yesterday\'s row is kept (two mid rows); its kind when the row is switched off; last week\'s same weekday comes first', () => {
+  const { station, person, set, fill, day } = fillDb();
+  const k = station('Kitchen', 1, [['Opener', 'OPENER'], ['Mid A', 'MID'], ['Mid B', 'MID'], ['Closer', 'CLOSER']]);
+  const [ana, bob, cara, dee] = ['Ana', 'Bob', 'Cara', 'Dee'].map(n => person(n, k.id));
+  set(cara, SUN_BEFORE, { status: 'ON_DUTY', station_id: k.id, station_shift_id: k['Mid B'] });
+  set(dee, LAST_MON, { status: 'ON_DUTY', station_id: k.id, station_shift_id: k.Opener });
+  set(dee, SUN_BEFORE, { status: 'ON_DUTY', station_id: k.id, station_shift_id: k['Mid A'] });
+  fill();
+  assert.deepStrictEqual(WEEK.map(d => day(cara, d)[0][1]), WEEK.map(() => k['Mid B']), 'Cara keeps yesterday\'s Mid B all week');
+  assert.strictEqual(day(dee, MON)[0][1], k.Opener, 'last Monday\'s row beats yesterday\'s');
+  assert.strictEqual(day(dee, TUE)[0][1], k.Opener, 'then yesterday\'s row');
+  assert.deepStrictEqual([day(ana, MON)[0][1], day(bob, MON)[0][1]].sort(), [k['Mid A'], k.Closer].sort(), 'the rest fill what is still needed');
+
+  const again = fillDb();
+  const k2 = again.station('Kitchen', 1, [['Opener', 'OPENER'], ['Mid A', 'MID'], ['Mid B', 'MID'], ['Closer', 'CLOSER']]);
+  const people2 = ['Ana', 'Bob', 'Cara', 'Dee'].map(n => again.person(n, k2.id));
+  again.set(people2[2], SUN_BEFORE, { status: 'ON_DUTY', station_id: k2.id, station_shift_id: k2['Mid B'] });
+  stations.updateShift(again.db, k2['Mid B'], { active: 0 }, setup);
+  again.fill();
+  assert.strictEqual(again.day(people2[2], MON)[0][1], k2['Mid A'], 'Mid B is off: Cara keeps the mid kind (by name she would close)');
+  assert.ok(people2.every(id => WEEK.every(d => !again.day(id, d).some(j => j[1] === k2['Mid B']))), 'nobody is placed on a switched-off row');
+});
+
+test('Fill: minimums first, extras to the thinnest row', () => {
+  const { station, person, fill, day } = fillDb();
+  const k = station('Kitchen', 1, [['A', 'MID', 2], ['B', 'MID'], ['C', 'MID']]);
+  const ids = ['Ana', 'Bob', 'Cara', 'Dee', 'Eve', 'Fay'].map(n => person(n, k.id));
+  const out = fill();
+  const at = row => ids.filter(id => day(id, MON)[0][1] === k[row]).length;
+  assert.deepStrictEqual([at('A'), at('B'), at('C')], [2, 2, 2], 'A gets its two first; the two extras go to B and C');
+  assert.deepStrictEqual(out.shorts, []);
+});
+
+test('Fill: a one-person station whose person is off is covered by a sub-station person from a row above its minimum', () => {
+  const { db, station, person, set, fill, day } = fillDb();
+  const k = station('Kitchen', 1, [['Opener', 'OPENER'], ['Closer', 'CLOSER']]);
+  const bar = station('Bar', 1);
+  const ben = person('Ben', bar.id);
+  const [ana, cara, dan] = ['Ana', 'Cara', 'Dan'].map(n => person(n, k.id));
+  staff.setStations(db, dan, { subs: [bar.id], access: [] }, setup);
+  set(ben, MON, { status: 'REST_DAY' });
+  const benBefore = entries(db, ben, MON);
+  fill();
+  assert.deepStrictEqual(day(dan, MON), [[bar.id, null, ben, 1]], 'Dan covers Ben at the Bar');
+  assert.deepStrictEqual([day(ana, MON)[0][1], day(cara, MON)[0][1]], [k.Opener, k.Closer], 'the kitchen keeps its minimums');
+  assert.deepStrictEqual(entries(db, ben, MON), benBefore, 'Ben\'s day off is not changed');
+  assert.strictEqual(day(ben, TUE)[0][0], bar.id, 'Ben back on Tuesday: no cover needed');
+  assert.notStrictEqual(day(dan, TUE)[0][0], bar.id);
+});
+
+test('Fill: nobody is moved below their own row\'s minimum; the cover-less row is short', () => {
+  const { db, station, person, set, fill, day } = fillDb();
+  const k = station('Kitchen', 1, [['Opener', 'OPENER'], ['Closer', 'CLOSER']]);
+  const bar = station('Bar', 1);
+  const ben = person('Ben', bar.id);
+  const ana = person('Ana', k.id);
+  const dan = person('Dan', k.id);
+  staff.setStations(db, dan, { subs: [bar.id], access: [] }, setup);
+  set(ben, MON, { status: 'REST_DAY' });
+  const out = fill();
+  assert.deepStrictEqual([day(ana, MON)[0][1], day(dan, MON)[0][1]], [k.Opener, k.Closer]);
+  assert.deepStrictEqual(out.shorts.map(s => [s.date, s.station_name, s.missing]), [[MON, 'Bar', 1]]);
+});
+
+test('Fill: an existing entry is never changed and its person-day gets nothing; Fill again fills only what is empty', () => {
+  const { db, station, person, set, fill, day } = fillDb();
+  const k = station('Kitchen', 1, [['Opener', 'OPENER'], ['Closer', 'CLOSER']]);
+  const bar = station('Bar', 1);
+  const ana = person('Ana', k.id, { also_station_id: bar.id });
+  const bob = person('Bob', k.id);
+  set(ana, MON, { status: 'ON_DUTY', station_id: k.id, station_shift_id: k.Opener, note: 'by hand' });
+  const before = entries(db, ana, MON);
+  fill();
+  assert.deepStrictEqual(entries(db, ana, MON), before, 'Ana\'s hand entry is untouched, and no slot 2 is added');
+  assert.deepStrictEqual(day(ana, TUE).map(j => j[0]), [k.id, bar.id], 'other days get her also works');
+  const bobWed = entries(db, bob, WED);
+  const anaWed = entries(db, ana, WED).map(e => e.id);
+  db.prepare('DELETE FROM roster_entries WHERE staff_id = ? AND business_date = ?').run(bob, WED);
+  const again = fill();
+  assert.strictEqual(again.placed, 1, 'only Bob\'s emptied Wednesday is filled');
+  assert.deepStrictEqual(day(bob, WED), bobWed.map(e => [e.station_id, e.station_shift_id, e.covering_staff_id, 1]));
+  assert.deepStrictEqual(entries(db, ana, WED).map(e => e.id), anaWed, 'the first Fill\'s entries are taken, not redone');
+});
+
+test('Fill: "also works" gives the next slot; the rest rule holds for it', () => {
+  const { station, person, fill, day } = fillDb();
+  const k = station('Kitchen', 1, [['Opener', 'OPENER', 0], ['Closer', 'CLOSER', 0]]);
+  const bar = station('Bar', 1);
+  const ana = person('Ana', bar.id, { also_station_id: k.id, also_shift_id: k.Closer });
+  const bob = person('Bob', bar.id, { also_station_id: k.id, also_shift_id: k.Opener });
+  const cara = person('Cara', k.id, { also_station_id: bar.id });
+  fill();
+  assert.deepStrictEqual(day(ana, MON), [[bar.id, null, null, 1], [k.id, k.Closer, null, 1]]);
+  assert.deepStrictEqual(day(bob, MON), [[bar.id, null, null, 1], [k.id, k.Opener, null, 1]]);
+  assert.strictEqual(day(cara, MON).length, 2);
+  assert.ok(WEEK.every(d => day(ana, d).length === 2), 'closing as an also works is allowed after closing');
+});
+
+test('Fill covers: taken in cover_order; a cover at its minimum moves when they take over the off person\'s also works on that row', () => {
+  const { db, station, person, set, fill, day } = fillDb();
+  const k = station('Kitchen', 1, [['Opener', 'OPENER'], ['Closer', 'CLOSER']]);
+  const bar = station('Bar', 1);
+  const ben = person('Ben', bar.id);
+  const [ana, cara, dan, eve] = ['Ana', 'Cara', 'Dan', 'Eve'].map(n => person(n, k.id));
+  staff.setStations(db, dan, { subs: [bar.id], access: [] }, setup);
+  staff.setStations(db, eve, { subs: [bar.id], access: [] }, setup);
+  staff.moveCover(db, bar.id, eve, 'up', setup);
+  set(ben, MON, { status: 'ABSENT' });
+  fill();
+  assert.deepStrictEqual(day(eve, MON), [[bar.id, null, ben, 1]], 'Eve is first in cover order (Dan by name)');
+  assert.strictEqual(day(dan, MON)[0][0], k.id);
+  assert.ok(day(ana, MON).length && day(cara, MON).length);
+
+  // The commissary person's cover gets the kitchen closing too (C-16 item 4).
+  const t = fillDb();
+  const k2 = t.station('Kitchen', 1, [['Opener', 'OPENER'], ['Closer', 'CLOSER']]);
+  const com = t.station('Commissary', 1);
+  const cy = t.person('Cy', com.id, { also_station_id: k2.id, also_shift_id: k2.Closer });
+  const [al, di] = ['Al', 'Di'].map(n => t.person(n, k2.id));
+  staff.setStations(t.db, di, { subs: [com.id], access: [] }, setup);
+  t.set(cy, MON, { status: 'REST_DAY' });
+  t.fill();
+  assert.deepStrictEqual(t.day(di, MON), [[com.id, null, cy, 1], [k2.id, k2.Closer, cy, 1]], 'Di was the only closer: she moves and keeps the closing as Cy\'s also works');
+  assert.deepStrictEqual(t.day(al, MON), [[k2.id, k2.Opener, null, 1]]);
+  assert.deepStrictEqual(t.day(cy, TUE).map(j => j[1]), [null, k2.Closer], 'Cy back on Tuesday with his own also works');
+});
+
+test('Fill covers: one make-room move, then the cover; a "both" cover gets a second job and keeps their own', () => {
+  const { db, station, person, set, fill, day } = fillDb();
+  const k = station('Kitchen', 1, [['Opener', 'OPENER'], ['Closer', 'CLOSER']]);
+  const bar = station('Bar', 1);
+  const ben = person('Ben', bar.id);
+  const [ana, cara, dan] = ['Ana', 'Cara', 'Dan'].map(n => person(n, k.id));
+  staff.setStations(db, dan, { subs: [bar.id], access: [] }, setup);
+  set(dan, LAST_MON, { status: 'ON_DUTY', station_id: k.id, station_shift_id: k.Closer });
+  set(ben, MON, { status: 'SICK_LEAVE' });
+  fill();
+  assert.deepStrictEqual(day(dan, MON), [[bar.id, null, ben, 1]], 'Dan covers Ben');
+  assert.deepStrictEqual([day(ana, MON)[0][1], day(cara, MON)[0][1]], [k.Closer, k.Opener], 'Ana (first by name) took Dan\'s closing to make room');
+
+  const t = fillDb();
+  const k2 = t.station('Kitchen', 1, [['Opener', 'OPENER'], ['Closer', 'CLOSER']]);
+  const bar2 = t.station('Bar', 1);
+  const bo = t.person('Bo', bar2.id);
+  const al = t.person('Al', k2.id);
+  const di = t.person('Di', k2.id);
+  staff.setStations(t.db, di, { subs: [bar2.id], access: [] }, setup);
+  staff.setCoverBoth(t.db, bar2.id, di, 1, setup);
+  t.set(bo, MON, { status: 'LEAVE', reason: 'trip' });
+  t.fill();
+  assert.deepStrictEqual(t.day(al, MON), [[k2.id, k2.Opener, null, 1]]);
+  assert.deepStrictEqual(t.day(di, MON), [[k2.id, k2.Closer, null, 1], [bar2.id, null, bo, 1]], 'Di keeps her closing and also does the Bar (opener-closer)');
+});
+
+test('Fill "both": at most one extra job per cover per day; the next short row takes the next "both" cover, or stays short (#122)', () => {
+  const build = (eveBoth) => {
+    const t = fillDb();
+    const k = t.station('Kitchen', 1, [['Opener', 'OPENER'], ['Mid', 'MID'], ['Closer', 'CLOSER']]);
+    const bar = t.station('Bar', 1, [['Early', 'MID'], ['Late', 'MID']]);
+    const bo = t.person('Bo', bar.id);
+    const [al, di, eve] = ['Al', 'Di', 'Eve'].map(n => t.person(n, k.id));
+    for (const id of [di, eve]) staff.setStations(t.db, id, { subs: [bar.id], access: [] }, setup);
+    staff.setCoverBoth(t.db, bar.id, di, 1, setup);
+    if (eveBoth) staff.setCoverBoth(t.db, bar.id, eve, 1, setup);
+    t.set(bo, MON, { status: 'LEAVE', reason: 'trip' });
+    return { ...t, k, bar, bo, al, di, eve, out: t.fill() };
+  };
+
+  const a = build(true);
+  assert.ok([a.al, a.di, a.eve].every(id => a.day(id, MON)[0][0] === a.k.id), 'everyone keeps a kitchen row');
+  assert.deepStrictEqual(a.day(a.di, MON).slice(1), [[a.bar.id, a.bar.Early, a.bo, 1]], 'Di (first) takes Early only');
+  assert.deepStrictEqual(a.day(a.eve, MON).slice(1), [[a.bar.id, a.bar.Late, null, 1]], 'Late takes the next "both" cover, Eve');
+  assert.ok(!a.out.shorts.some(s => s.date === MON && s.station_id === a.bar.id), 'the Bar is not short on Monday');
+
+  const b = build(false);
+  assert.deepStrictEqual(b.day(b.di, MON).slice(1), [[b.bar.id, b.bar.Early, b.bo, 1]], 'Di still gets one extra job, not two');
+  assert.strictEqual(b.day(b.eve, MON).length, 1, 'Eve is not marked "both": no extra job');
+  assert.deepStrictEqual(b.out.shorts.filter(s => s.date === MON && s.station_id === b.bar.id).map(s => s.station_shift_id), [b.bar.Late],
+    'with no second "both" cover, Late stays short');
+});
+
+test('Fill gives nothing to a cover from another restaurant or a hand-placed "both" cover; a floater\'s station gets a cover with their also works', () => {
+  const { db, station, person, set, fill, day } = fillDb();
+  const k = station('Kitchen', 1, [['Opener', 'OPENER'], ['Closer', 'CLOSER']]);
+  const bar = station('Bar', 1);
+  const fcBar = station('FC Bar', 1, [], 'FC');
+  const ben = person('Ben', bar.id);
+  const al = person('Al', k.id);
+  const di = person('Di', k.id);
+  const eve = person('Eve', fcBar.id);
+  staff.setStations(db, eve, { subs: [bar.id], access: [] }, setup);
+  staff.setStations(db, di, { subs: [bar.id], access: [] }, setup);
+  staff.setCoverBoth(db, bar.id, di, 1, setup);
+  staff.setCoverBoth(db, bar.id, eve, 1, setup);
+  set(ben, MON, { status: 'REST_DAY' });
+  set(di, MON, { status: 'ON_DUTY', station_id: k.id, station_shift_id: k.Closer });
+  const out = fill();
+  assert.deepStrictEqual(entries(db, eve, MON), [], 'Eve (home FC) gets nothing from RA\'s Fill');
+  assert.strictEqual(entries(db, di, MON).length, 1, 'Di was placed by hand: no "both" job from Fill');
+  assert.deepStrictEqual(day(al, MON), [[k.id, k.Opener, null, 1]]);
+  assert.ok(out.shorts.some(s => s.date === MON && s.station_id === bar.id), 'the Bar stays short on Monday');
+
+  const t = fillDb();
+  const k2 = t.station('Kitchen', 1, [['Opener', 'OPENER'], ['Closer', 'CLOSER']]);
+  const bar2 = t.station('Bar', 1);
+  const bo = t.person('Bo', bar2.id, { also_station_id: k2.id, also_shift_id: k2.Closer });
+  const [ana, cara, dan] = ['Ana', 'Cara', 'Dan'].map(n => t.person(n, k2.id));
+  staff.setStations(t.db, dan, { subs: [bar2.id], access: [] }, setup);
+  t.set(bo, MON, { status: 'FLOATER' });
+  t.fill();
+  assert.deepStrictEqual(t.day(dan, MON), [[bar2.id, null, bo, 1], [k2.id, k2.Closer, bo, 1]], 'Dan covers the floater Bo, with Bo\'s closing');
+  assert.deepStrictEqual([t.day(ana, MON)[0][1], t.day(cara, MON)[0][1]], [k2.Opener, k2.Closer]);
+});
+
+test('Fill: the same input twice gives the same entries; inactive people, stations and rows are skipped', () => {
+  const build = () => {
+    const t = fillDb();
+    const k = t.station('Kitchen', 1, [['Opener', 'OPENER'], ['Mid', 'MID', 0], ['Closer', 'CLOSER']]);
+    const bar = t.station('Bar', 1);
+    const off = t.station('Old', 1);
+    const ids = ['Zed', 'Ana', 'Mo', 'Lu', 'Bea', 'Kit'].map((n, i) => t.person(n, i < 4 ? k.id : bar.id));
+    const gone = t.person('Gone', k.id);
+    const oldie = t.person('Oldie', off.id);
+    staff.setStations(t.db, ids[2], { subs: [bar.id], access: [] }, setup);
+    staff.updateStaff(t.db, gone, { active: 0 }, setup);
+    stations.updateStation(t.db, off.id, { active: 0 }, setup);
+    stations.updateShift(t.db, k.Mid, { active: 0 }, setup);
+    t.set(ids[4], WED, { status: 'REST_DAY' });
+    t.set(ids[5], WED, { status: 'REST_DAY' });
+    t.fill();
+    return { t, k, gone, oldie };
+  };
+  const shape = t => t.db.prepare(`SELECT s.name, e.business_date, e.slot, e.station_id, e.station_shift_id, e.covering_staff_id
+                                    FROM roster_entries e JOIN staff s ON s.id = e.staff_id ORDER BY e.business_date, s.name, e.slot`).all();
+  const a = build();
+  const b = build();
+  assert.deepStrictEqual(shape(a.t), shape(b.t));
+  assert.deepStrictEqual([entries(a.t.db, a.gone, MON), entries(a.t.db, a.oldie, MON)], [[], []], 'a switched-off person, and one whose station is off, get nothing');
+  assert.ok(!shape(a.t).some(e => e.station_shift_id === a.k.Mid), 'nothing on the switched-off row');
+  a.t.db.prepare('DELETE FROM roster_entries WHERE filled = 1').run();
+  a.t.fill();
+  assert.deepStrictEqual(shape(a.t), shape(b.t), 'Fill again on the emptied week: the same again');
+});
+
+test('Undo Fill removes only untouched Fill entries; a Fill-made slot 1 under a hand-added job stays; the history is CREATE and DELETE', () => {
+  const { db, sup, station, person, set, fill, day } = fillDb();
+  const k = station('Kitchen', 1, [['Opener', 'OPENER'], ['Closer', 'CLOSER']]);
+  const bar = station('Bar', 0);
+  const ana = person('Ana', k.id, { also_station_id: bar.id });
+  const bob = person('Bob', k.id);
+  const out = fill();
+  assert.strictEqual(out.placed, 21, 'seven days of Ana (two jobs) and Bob');
+  const made = logs(db).filter(l => l.action === 'CREATE');
+  assert.strictEqual(made.length, 21);
+  assert.ok(made.every(l => JSON.parse(l.after).filled === 1 && l.source === 'MANUAL' && l.actor === 'Test Supervisor RA'), 'CREATE rows with filled: 1 and the person who pressed it');
+  set(bob, MON, { status: 'ON_DUTY', station_id: k.id, station_shift_id: k.Closer }); // changed by hand: filled = 0
+  set(bob, TUE, { slot: 2, status: 'ON_DUTY', station_id: bar.id }); // a hand job over Fill's slot 1
+  const undo = r.undoFill(db, 'RA', WED, sup);
+  assert.strictEqual(undo.removed, 21 - 2, 'all but Bob\'s changed Monday and Tuesday\'s slot 1');
+  assert.deepStrictEqual(day(bob, MON), [[k.id, k.Closer, null, 0]]);
+  assert.deepStrictEqual(day(bob, TUE).map(j => [j[0], j[3]]), [[k.id, 1], [bar.id, 0]], 'slot 1 stays under the hand-added slot 2');
+  assert.deepStrictEqual(day(ana, MON), []);
+  const deleted = logs(db).filter(l => l.action === 'DELETE');
+  assert.strictEqual(deleted.length, 19);
+  assert.ok(deleted.every(l => JSON.parse(l.before).filled === 1 && l.after === null));
+});
+
+test('Fill and Undo Fill: 403 without roster_all; "Add stations and staff first" on an empty site; nothing written on a refusal', () => {
+  const { db, users, sup, station, person } = fillDb();
+  assert.deepStrictEqual(refusal(() => r.fillWeek(db, 'RA', MON, sup)), { status: 400, message: 'Add stations and staff first' });
+  const k = station('Kitchen', 1);
+  assert.deepStrictEqual(refusal(() => r.fillWeek(db, 'RA', MON, sup)), { status: 400, message: 'Add stations and staff first' });
+  person('Ana', k.id);
+  for (const u of [users.chef, users.checker]) {
+    const as = { user: u, actor: u.name, source: 'MANUAL' };
+    assert.strictEqual(refusal(() => r.fillWeek(db, 'RA', MON, as)).status, 403, u.name);
+    assert.strictEqual(refusal(() => r.undoFill(db, 'RA', MON, as)).status, 403, u.name);
+  }
+  assert.strictEqual(refusal(() => r.fillWeek(db, 'RA', MON, { actor: 'nobody' })).status, 401);
+  assert.strictEqual(db.prepare('SELECT COUNT(*) AS n FROM roster_entries').get().n, 0);
+  assert.strictEqual(r.fillWeek(db, 'RA', MON, sup).placed, 7);
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);
+

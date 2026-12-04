@@ -170,6 +170,23 @@ router.post('/roster/start-week', (req, res) => {
   answer(res, () => roster.startWeek(db, site, body.monday, ctx(req)));
 });
 
+// Step roster-fill. Body { site, monday } (any date in the week): Fill places
+// the week -> { placed, shorts }; Undo Fill removes what Fill made that nobody
+// has changed since -> { removed }. One transaction each.
+router.post('/roster/fill', (req, res) => {
+  const body = req.body || {};
+  const site = String(body.site ?? '').trim();
+  if (!rosterAll(req, res, site)) return;
+  answer(res, () => roster.fillWeek(db, site, body.monday, ctx(req)));
+});
+
+router.post('/roster/undo-fill', (req, res) => {
+  const body = req.body || {};
+  const site = String(body.site ?? '').trim();
+  if (!rosterAll(req, res, site)) return;
+  answer(res, () => roster.undoFill(db, site, body.monday, ctx(req)));
+});
+
 // Body { site, date, note }: a blank note removes it.
 router.put('/roster/day-note', (req, res) => {
   const body = req.body || {};
