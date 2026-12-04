@@ -67,7 +67,10 @@ git diff origin/main...HEAD -- . ':(exclude)package-lock.json' ':(exclude)graphi
   non-merge commit whose changes the diff lacks: FAIL ("misses the <date> decision block").
 - **Scope:** only files on the Touches line (plus what the spec says it gains). Flag any other
   file, especially schema.sql, migrations, public/, or data-model.md,
-  commissary-and-stock-receipts.md, scope.md.
+  commissary-and-stock-receipts.md, scope.md. A new or changed `**Decisions <date>` /
+  `**Added <date>` block in docs/session-status.md, or any file in docs/decisions/, is a FAIL
+  whatever the Touches line says: decisions reach main by Cowork's drop-in (ADR-138). Test data
+  added to `scripts/seed-roster-demo.js` for a state the step names is in scope.
 - **Template:** the PR body (from section 1) has real verify output, a real caller check (which
   public/ files call each changed route, exercised the way they call it), and the settled-decision
   check. Blank or unevidenced boxes: FAIL.
