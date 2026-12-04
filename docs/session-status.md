@@ -136,6 +136,12 @@ to ADR-137; the index, and a map from handoff item numbers to records, is in
 `docs/decisions/README.md`. If an entry here and an ADR
 disagree, that is a bug: ask Naoki and fix both the same day.
 
+### 2026-12-05 Cowork (#122: roster-fill's three open choices) - decided (in the step)
+
+- Who moves first: as built. A "both" cover: at most one extra job a day from Fill. Start the
+  week's green: as built (the week has a day off). The other restaurant's job in the cover list stays.
+  All in roster-fill's 2026-12-05 block; PR #121 builds the one change.
+
 ### 2026-12-04 Cowork (roster-fill's pre-build answers; the rehearsal's screenshots) - decided (recorded: ADR-137)
 
 - **roster-fill, checked against the code before the build** (origin/main `18f9048`): five answers
@@ -4743,6 +4749,19 @@ the text above where they differ.
   a hand-placed "both" cover get nothing from Fill; a station whose main person is a floater that
   day gets a cover with covering set and the floater's "also works".
 - Click-through adds: Day offs loses its amber once pressed and keeps it off after a reload.
+
+**Decisions 2026-12-05 (Cowork, #122; Naoki).** These override the text above where they differ.
+- **Who moves first (steps 4 and 5's make-room move): as built.** First the row furthest above its
+  minimum, then row order; within that row, people Fill put on a row of their own (last week's same
+  weekday, or yesterday's row or kind) move last; then by name.
+- **A "both" cover's extra jobs (step 5b): at most one extra job from step 5b per cover per day.**
+  The next row still short takes the next "both" cover, or stays short (red).
+- **Start the week (green once done): as built.** "Done" = the week has a day off at the site. A
+  week whose last week had none to copy keeps showing Start the week.
+- **The Fill part's cover list:** a cover's taken-over job at another restaurant stays, shown with
+  its site.
+- Tests add (made-up names): two short rows at one station with two "both" covers give one extra job
+  each; with one "both" cover, the second row stays short.
 
 ## Step tonight-picks - tonight's kitchen counter and other picks, with reassignment (A6)
 
