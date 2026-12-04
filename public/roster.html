@@ -323,6 +323,11 @@
     // Step roster-day-status: the words for each status, and who covers whom.
     const STATUS_WORDS = { ON_DUTY: 'On duty', REST_DAY: 'Day off', ABSENT: 'Absent', SICK_LEAVE: 'Sick', LEAVE: 'Leave', FLOATER: 'Floater' };
     const coverOf = (staffId, d) => data.entries.find((e) => e.business_date === d && e.status === 'ON_DUTY' && e.covering_staff_id === staffId && e.slot === 1) || null;
+    // For showing only (Needs you, the absent chip): the cover in any slot, so a "both" cover
+    // (a later slot, ADR-131) reads as the cover. The sheet keeps coverOf: the server's
+    // Absent finds a held cover in slot 1 (issue #126; roster-fill-ii aligns the two).
+    const coverShown = (staffId, d) => coverOf(staffId, d)
+      || data.entries.find((e) => e.business_date === d && e.status === 'ON_DUTY' && e.covering_staff_id === staffId) || null;
     const nameOf = (id) => { const p = personById(id); return p ? p.name : 'someone'; };
     const statusOn = (p, d) => (firstJob(p.id, d) || {}).status || null;
 
@@ -706,7 +711,7 @@
       for (const e of here) {
         const name = nameOf(e.staff_id);
         if (e.status === 'ABSENT') {
-          const c = coverOf(e.staff_id, day);
+          const c = coverShown(e.staff_id, day);
           lines.push(`${name} absent · ${c ? `covered by ${nameOf(c.staff_id)}` : 'no cover'}${e.reason ? ` (${e.reason})` : ''}`);
         } else if (e.status === 'SICK_LEAVE') lines.push(`${name} sick${e.reason ? ` (${e.reason})` : ''}`);
         else if (e.status === 'LEAVE') lines.push(`${name} on leave (${e.reason})`);
@@ -938,7 +943,7 @@
           if (!first) rest.append(who(p, 'not set', null, 'notset'));
           else if (first.status === 'ON_DUTY' && first.site_code !== data.site_code) rest.append(who(p, `at ${first.site_code} · ${jobText(first).replace(` (${first.site_code})`, '')}`, null, 'away'));
           else if (first.status === 'ABSENT') {
-            const c = coverOf(p.id, day);
+            const c = coverShown(p.id, day);
             rest.append(who(p, `absent · ${c ? `covered by ${nameOf(c.staff_id)}` : 'no cover'}`, null, 'absent'));
           }
         }
