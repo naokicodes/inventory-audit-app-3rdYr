@@ -13,4 +13,14 @@ Rules:
 If the answer is in the repo, the work happens here in Code. If it needs the restaurant, the staff, the Excel workbooks or a design choice across areas, it belongs in Naoki's Cowork (claude.ai Project) chat.
 
 - When a build or check hits such a question: stop, write `%USERPROFILE%\Desktop\Naoki\AuditApp-Assets\exports\to-cowork-<YYYY-MM-DD>.md` (the question, what you checked, the files involved) and tell Naoki to open a fresh Cowork chat with it. Never write private restaurant or staff details into this repo (it is public).
+- When a build parks a question as a needs-architect issue, write each choice as:
+  1. What the staff or supervisor would see (plain words, no code).
+  2. Two or three numbered options, your recommendation first, with one line on why.
+  3. What each option changes in the code: a row for each option (up to three), with files, and schema yes or no.
+  4. The spec line or ADR it comes from.
+
+  A recommendation is not permission: the step stays parked, and nothing is built on any option, until Cowork answers the issue.
+
+  Put the points left out of the step (including cubic's findings) in the issue too, so one issue holds everything that waits on Cowork.
+- Git: never amend a pushed commit; add a new commit (the hook blocks force pushes).
 - Old chats: `%USERPROFILE%\Desktop\Naoki\AuditApp-Assets\chat-archive\` holds Naoki's exported claude.ai chats, one Markdown file per chat (`index.md` lists them). Search them with grep for a named question only; never read the folder whole.
