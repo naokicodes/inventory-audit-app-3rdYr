@@ -19,18 +19,35 @@ No supplier names, staff names, live yield figures, or photos.
 <!-- The specific thing that stopped you. Paste real output, not a summary. -->
 
 
-## Both readings
-<!-- State the two (or more) ways this could go, and what each would mean
-     in practice. State them evenly.
+## The choices
+<!-- One block per choice. Write each as:
+     1. What the staff or supervisor would see (plain words, no code).
+     2. Two or three numbered options, your recommendation first, with one
+        line on why.
+     3. What each option changes in the code: files, and schema yes or no.
+     4. The spec line or ADR it comes from.
 
-     Do NOT recommend one. A recommendation is what a hurried person will
-     treat as permission, which defeats the point of stopping. If one
-     reading is obviously wrong, say why it is wrong — that is analysis,
-     not a recommendation. -->
+     Put the points left out of the step (cubic's included) here too, so one
+     issue holds everything that waits on Cowork. -->
 
-**Reading A:**
+### Choice 1: <short name>
 
-**Reading B:**
+**1. What they would see:**
+
+**2. Options** (recommended first):
+1. <option> - why:
+2. <option>
+3. <option, if any>
+
+**3. What each option changes in the code** (files; schema yes or no):
+1.
+2.
+
+**4. Where it comes from** (spec line or ADR):
+
+
+### Points left out of the step
+<!-- Including cubic's. One line each. -->
 
 
 ## Which doc section is silent or contradictory
