@@ -113,13 +113,28 @@
     .grid th.label .tag { margin-left: 0.3rem; font-weight: 400; }
     .field input[type="date"] { max-width: 12rem; }
     .two { display: flex; flex-wrap: wrap; gap: 0 0.8rem; }
+
+    /* Step roster-fill (ADR-096, ADR-130): Fill and Undo Fill by the week bar,
+       the week's steps, what Fill did, and the short cells on the grid. */
+    .fill-bar { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0 0 0.8rem; }
+    .fill-bar:empty { display: none; }
+    .fill-bar button, .fill-panel .actions button { min-height: 48px; padding: 0.4rem 1rem; font-size: 1rem; }
+    .steps .who { justify-content: space-between; align-items: center; }
+    .tag.ok { color: var(--ok); background: var(--ok-tint); border-color: var(--ok-tint); }
+    .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; margin: 0 0 0.6rem; max-width: 26rem; }
+    .tile { padding: 0.6rem 0.8rem; border-radius: 10px; border: 1px solid var(--line); background: var(--card); }
+    .tile .n { display: block; font-size: 1.6rem; font-weight: 700; line-height: 1.2; }
+    .tile.ok { color: var(--ok); background: var(--ok-tint); border-color: var(--ok-tint); }
+    .tile.bad { color: var(--danger); background: var(--danger-tint); border-color: var(--danger-tint); }
+    .grid td.short-cell { background: var(--danger-tint); }
+    .grid .miss { color: var(--danger); font-weight: 600; }
     @media print {
       /* Past the 70% floor the week runs onto a second page, whole rows only. */
       .grid tr { break-inside: avoid; }
       .grid thead { display: table-header-group; }
     }
     @media print {
-      nav, .site-pick, .week-bar, .days, .views, .print-bar, #status, #sheet-holder, h1, .grid-head { display: none !important; }
+      nav, .site-pick, .week-bar, .fill-bar, .fill-panel, .days, .views, .print-bar, #status, #sheet-holder, h1, .grid-head { display: none !important; }
       body { background: #fff; padding: 0; margin: 0; }
       * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
       .table-scroll { overflow: visible !important; max-width: none; }
@@ -146,7 +161,9 @@
        (with its cover), Sick, Leave, Floater, Covering and Swap to the person
        sheet; the day's changes in amber; Leave, Floater and the totals under
        the day and the grids; the month counts and other restaurants' covers
-       on People. -->
+       on People. Step roster-fill (ADR-096, ADR-130) adds Fill the week and
+       Undo Fill by the week bar, the week's steps on an empty week, what Fill
+       did, and the short cells in red on the grids. -->
   <h1>Roster</h1>
   <label class="site-pick">Restaurant <select id="site"></select></label>
   <div class="modes views" id="views" role="group" aria-label="View">
@@ -160,6 +177,7 @@
     <span class="week-label" id="week-label"></span>
     <button type="button" id="next-week" aria-label="Next week">&rsaquo;</button>
   </div>
+  <div class="fill-bar" id="fill-bar"></div>
   <div class="days" id="days" role="tablist" aria-label="Day"></div>
   <div class="print-bar" id="print-bar">
     <label>Paper
@@ -354,8 +372,9 @@
         daysEl.append(tab);
       }
       dayEl.textContent = '';
+      renderFillBar();
       if (view === 'day') {
-        dayEl.append(...[setUpNextWeek(), dayNote(), needsYou(), ...stationCards(), dayOffs(), leaveBlock(), floaterBlock(), totalsBlock(), addPerson()].filter(Boolean));
+        dayEl.append(...[setUpNextWeek(), weekSteps(), fillResult(), dayNote(), needsYou(), ...stationCards(), dayOffs(), leaveBlock(), floaterBlock(), totalsBlock(), addPerson()].filter(Boolean));
       } else if (view === '3days') {
         // Three day columns from the chosen day; Saturday and Sunday show the
         // last three days of this week (the week is what is loaded).
@@ -428,15 +447,20 @@
     function gridStation(body, s, dates, cols, nobody) {
       const here = data.entries.filter((e) => onDutyHere(e) && e.station_id === s.id);
       const rowIds = new Set(s.rows.map((r) => r.id));
-      const lines = s.rows.map((r) => ({ label: r.name, match: (e) => e.station_shift_id === r.id, grey: false }));
+      // shiftId: the short row a line stands for (roster-fill's red cells):
+      // a row's id, null for a station without rows, undefined for none.
+      const lines = s.rows.map((r) => ({ label: r.name, match: (e) => e.station_shift_id === r.id, grey: false, shiftId: r.id }));
       // Entries on no row, or on a switched-off row (greyed, its name shown).
       const loose = new Map();
       for (const e of here) {
         if (rowIds.has(e.station_shift_id)) continue;
         const key = e.station_shift_id ? e.shift_name : '';
-        if (!loose.has(key)) loose.set(key, { label: key, match: (x) => !rowIds.has(x.station_shift_id) && (x.station_shift_id ? x.shift_name : '') === key, grey: Boolean(key) });
+        if (!loose.has(key)) {
+          loose.set(key, { label: key, match: (x) => !rowIds.has(x.station_shift_id) && (x.station_shift_id ? x.shift_name : '') === key, grey: Boolean(key),
+            shiftId: key === '' && !s.rows.length ? null : undefined });
+        }
       }
-      if (!s.rows.length && !loose.has('')) loose.set('', { label: '', match: (x) => !x.station_shift_id, grey: false });
+      if (!s.rows.length && !loose.has('')) loose.set('', { label: '', match: (x) => !x.station_shift_id, grey: false, shiftId: null });
       for (const l of loose.values()) lines.push(l);
       if (s.rows.length) {
         body.append(el('tr', { className: 'station-head' }, el('th', { colSpan: cols, className: s.active ? '' : 'greyed', textContent: s.name })));
@@ -470,6 +494,13 @@
               }
             }
             if (notSet.length) td.append(el('div', { className: 'pcell notset', textContent: `not set: ${notSet.join(', ')}` }));
+          }
+          // A short row that day: the cell in red with how many are missing ("-1").
+          const short = line.shiftId === undefined ? null
+            : (data.short[d] || []).find((x) => x.station_id === s.id && x.station_shift_id === line.shiftId);
+          if (short) {
+            td.classList.add('short-cell');
+            td.append(el('div', { className: 'miss', textContent: `-${short.minimum - short.on_duty}` }));
           }
           if (!td.childNodes.length) td.append(el('span', { className: 'none', textContent: nobody.has(d) ? 'not set' : '-' }));
           tr.append(td);
@@ -654,7 +685,8 @@
       const onDuty = data.entries.some((e) => e.business_date === day && e.status === 'ON_DUTY' && e.site_code === data.site_code);
       if (!onDuty) {
         part.append(el('p', { className: 'empty', textContent: 'Nobody is placed yet' }));
-        if (data.can_edit_all && !weekHasDayOffs()) {
+        // On a week with no placements the week's steps hold Start the week.
+        if (data.can_edit_all && !weekHasDayOffs() && !stepsShown()) {
           part.append(button('Start the week', () => send('POST', '/api/roster/start-week', { site: data.site_code, monday: data.dates[0] },
             (json) => (json.copied ? `Day offs copied from last week: ${json.copied}.` : 'Last week had no day offs to copy.')), 'main'));
         }
@@ -671,6 +703,113 @@
           el('span', { className: 'short-text' }, label, ' ', el('span', { className: 'count', textContent: `${s.on_duty} of ${s.minimum}` })),
           canPlaceAt(s.station_id) ? button('Add someone', () => openSheet({ kind: 'add', short: s }), 'main') : null));
       }
+      return part;
+    }
+
+    // --- Fill (step roster-fill; ADR-096, ADR-130) ---
+    // What the last Fill on this page did, kept while the same week is shown.
+    let lastFill = null; // { site, monday, placed }
+    const fillShown = () => Boolean(lastFill && lastFill.site === data.site_code && lastFill.monday === data.dates[0]);
+    const weekPlaced = () => data.entries.some((e) => e.status === 'ON_DUTY' && e.site_code === data.site_code);
+    const weekFilled = () => data.entries.some((e) => e.filled === 1 && homePeople().some((p) => p.id === e.staff_id));
+    const readyToFill = () => data.stations.some((s) => s.active) && homePeople().length > 0;
+    // The week's steps show on the Day view of a week with no placements yet.
+    const stepsShown = () => view === 'day' && data.can_edit_all && !weekPlaced() && !fillShown();
+    // "Day offs" is checked once pressed: remembered in this browser only, per site and week (2026-12-04).
+    const dayOffsKey = () => `roster.dayoffs.${data.site_code}.${data.dates[0]}`;
+    function dayOffsChecked() {
+      try { return localStorage.getItem(dayOffsKey()) === '1'; } catch (e) { return false; }
+    }
+
+    // Fill / Undo Fill for the week shown: one transaction on the server; a
+    // refusal says nothing changed. The week reloads either way.
+    async function postWeek(url, done) {
+      let res, json;
+      try {
+        res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ site: data.site_code, monday: data.dates[0] }) });
+        json = await res.json().catch(() => ({}));
+      } catch (err) {
+        say('Could not reach the server. Nothing changed.', 'error');
+        return null;
+      }
+      if (!res.ok) {
+        say(`${String(json.error || `Could not save (${res.status})`).replace(/[.!]?$/, '.')} Nothing changed.`, 'error');
+        return null;
+      }
+      say(done(json), 'success');
+      return json;
+    }
+    async function fillTheWeek() {
+      const at = { site: data.site_code, monday: data.dates[0] };
+      const json = await postWeek('/api/roster/fill', (j) => `Placed ${j.placed}, ${j.shorts.length ? `${j.shorts.length} short` : 'none short'}.`);
+      if (json) lastFill = { ...at, placed: json.placed };
+      await load();
+    }
+    async function undoTheFill() {
+      const json = await postWeek('/api/roster/undo-fill', (j) => `Undo Fill: ${j.removed} removed.`);
+      if (json) lastFill = null;
+      await load();
+    }
+
+    // By the week bar (roster_all): Fill the week, and Undo Fill once the
+    // week has Fill's entries. Not while the steps or Fill's result hold them.
+    function renderFillBar() {
+      const bar = document.getElementById('fill-bar');
+      bar.textContent = '';
+      if (!data.can_edit_all || view === 'people' || stepsShown() || (view === 'day' && fillShown())) return;
+      if (readyToFill()) bar.append(button('Fill the week', fillTheWeek));
+      if (weekFilled()) bar.append(button('Undo Fill', undoTheFill));
+    }
+
+    // Next week's steps (ADR-130): Start the week (green once done), Day offs
+    // (amber until pressed), Leave (the number set), and Fill.
+    function weekSteps() {
+      if (!stepsShown()) return null;
+      const part = el('div', { className: 'part fill-panel' }, el('h2', { textContent: 'Set up the week' }));
+      if (!readyToFill()) {
+        part.append(el('p', { className: 'empty' }, 'Add stations and staff first: ', el('a', { href: 'staff.html', textContent: 'Staff' })));
+        return part;
+      }
+      const step = (text, tag, onClick) => {
+        const node = el(onClick ? 'button' : 'div', { className: 'who' }, el('span', { className: 'who-name', textContent: text }), tag);
+        if (onClick) { node.type = 'button'; node.addEventListener('click', onClick); }
+        return el('li', {}, node);
+      };
+      const started = weekHasDayOffs();
+      const checked = dayOffsChecked();
+      const leaves = data.entries.filter((e) => e.slot === 1 && ['LEAVE', 'SICK_LEAVE'].includes(e.status) && homePeople().some((p) => p.id === e.staff_id)).length;
+      part.append(el('ul', { className: 'people steps' },
+        started ? step('1. Start the week', el('span', { className: 'tag ok', textContent: 'done' }))
+          : step('1. Start the week', null, () => send('POST', '/api/roster/start-week', { site: data.site_code, monday: data.dates[0] },
+            (json) => (json.copied ? `Day offs copied from last week: ${json.copied}.` : 'Last week had no day offs to copy.'))),
+        step('2. Day offs', el('span', { className: 'tag ' + (checked ? 'ok' : 'warn'), textContent: checked ? 'checked' : 'check them' }), () => {
+          remember(dayOffsKey(), '1');
+          setView('week');
+        }),
+        step('3. Leave', el('span', { className: 'tag', textContent: `${leaves} set` }), () => openSheet({ kind: 'leave' }))));
+      part.append(el('div', { className: 'actions' }, button('Fill the week', fillTheWeek, 'main')));
+      return part;
+    }
+
+    // After Fill (ADR-130): the places filled, each row still short (opening
+    // that day's Add someone), the covers Fill placed in amber, See the week
+    // and a quiet Undo Fill. Short rows and covers are read live.
+    function fillResult() {
+      if (!fillShown() || !data.can_edit_all) return null;
+      const shorts = data.dates.flatMap((d) => (data.short[d] || []).map((s) => ({ s, d })));
+      const tile = (label, n, kind) => el('div', { className: 'tile' + (kind ? ' ' + kind : '') }, el('span', { className: 'n', textContent: String(n) }), label);
+      const part = el('div', { className: 'part fill-panel' }, el('h2', { textContent: 'Fill' }),
+        el('div', { className: 'tiles' }, tile('Places filled', lastFill.placed, 'ok'), tile('Still short', shorts.length, shorts.length ? 'bad' : '')));
+      for (const { s, d } of shorts) {
+        const label = s.row_name ? `${s.station_name} · ${s.row_name}` : s.station_name;
+        part.append(el('div', { className: 'short' },
+          el('span', { className: 'short-text' }, `${DAY_NAMES[weekdayIndex(d)]} ${dayNum(d)} · ${label} `, el('span', { className: 'count', textContent: `-${s.minimum - s.on_duty}` })),
+          canPlaceAt(s.station_id) ? button('Add someone', () => { day = d; say(''); render(); openSheet({ kind: 'add', short: s }); }) : null));
+      }
+      for (const e of data.entries.filter((x) => x.filled === 1 && x.status === 'ON_DUTY' && x.covering_staff_id)) {
+        part.append(el('div', { className: 'change', textContent: `${DAY_NAMES[weekdayIndex(e.business_date)]} ${dayNum(e.business_date)} · ${nameOf(e.staff_id)} covers ${nameOf(e.covering_staff_id)} · ${jobText(e)}` }));
+      }
+      part.append(el('div', { className: 'actions' }, button('See the week', () => setView('week'), 'main'), button('Undo Fill', undoTheFill)));
       return part;
     }
 
