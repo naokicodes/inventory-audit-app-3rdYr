@@ -4789,7 +4789,7 @@ the title line, the mockup's "Day off / leave 8 / 1" row.
 1. Head count with absent people, and Fill naming who it could not place, are NOT this step: both
    are decided in "Step roster-fill-ii" (its decisions 1 and 2) and build there, after this PR.
    #125 shows head count as the server sends it.
-2. An absent person's cover is found in any slot when the page shows it (issue #126 choice 1):
+2. An absent person's cover is found in any slot when the page shows it (issue #126 question 3, option 1):
    Needs you and the absent chip read "Joy absent · covered by Tia" for a "both" cover (a later
    slot, ADR-131), never "no cover"; the "both" cover's own line stays hidden then (no duplicate).
    The person sheet keeps the slot-1 cover, matching the server, until roster-fill-ii decision 4.
