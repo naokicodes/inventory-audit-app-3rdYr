@@ -83,10 +83,12 @@ used as that staff member would.
   --ink3 #9A9488, --line #E9E5DC, --line2 #D8D3C7, --accent #1B5A72, --accent-ink #0E3D4E,
   --accent-tint #E2EDF1, --danger #A8321E / --danger-tint #F6E4DF, --ok #2C6E49 /
   --ok-tint #E2EFE7, --warn #B26B12 / --warn-tint #F6EAD6.
-- **Dark tokens (for the later dark-mode step):** --paper #17150F, --card #221F18,
-  --ink #F2EEE4, --ink2 #ADA595, --ink3 #726B5C, --line #322E25, --line2 #403A2E,
-  --accent #5AA7BC, --accent-ink #BFE0E8, --accent-tint #17323A, --danger #E08066 / #3A241E,
-  --ok #6FBF92 / #1E3327, --warn #DFA24F / #3A2E17.
+- **Dark tokens (ADR-140, 2026-12-05):** the pages follow the device's own dark setting, screen
+  only (printing stays light). --paper #161411, --card #211E1A, --ink #EEE9DF, --ink2 #B8B1A4,
+  --ink3 #948C7F, --line #36312A, --line2 #57503F, --accent #6DB3CE, --accent-ink #A9D6E6,
+  --accent-tint #1A3540, --danger #FF9A82 / #45201A, --ok #86D1A3 / #173423, --warn #E8A851 /
+  --warn-ink #F2BD6E / #3D2B10. Every text pair keeps 4.5:1 (the 10-19 draft's ink3 was 3.1:1).
+  A page draws no fixed colors outside print: tokens only, so both modes follow.
 - **Type:** Archivo 400-700 (Google Fonts) with a system-ui fallback; tabular figures for every
   number; no all-caps labels; no monospace as decoration.
 - **Shape:** cards 12px radius with a 1px --line border; inputs and buttons 7-8px; pills 20px.
