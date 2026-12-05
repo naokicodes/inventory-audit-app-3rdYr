@@ -179,6 +179,31 @@
       .print-title { font-size: 11pt; font-weight: 600; margin: 0 0 4pt; }
       .print-footer { font-size: 8pt; margin: 4pt 0 0; color: #333; }
     }
+    /* roster-colors (ADR-128, 2026-12-05): each state reads at a glance on a
+       phone in kitchen light. Still the four meanings, no new hues; a shape
+       goes with each color (a bar, a solid or dashed edge) so a state never
+       rests on a pale tint alone. Text that must be read stays at 4.5:1 or
+       more (ink2, not ink3); chip edges use ink3 (3:1). */
+    .card .who, .chip { border-color: var(--ink3); }
+    .card button.who:not(.short-chip):not(.absent):hover { border-color: var(--ink2); }
+    .short, button.short.unplaced { border-left: 6px solid var(--danger); }
+    .who.short-chip { border: 2px dashed var(--danger); background: var(--danger-tint); }
+    .change { border-left: 6px solid var(--warn); }
+    .tag.warn { color: var(--warn-ink); background: var(--warn-tint); border-color: var(--warn); font-weight: 600; }
+    .who.absent, .card .who.absent { border: 2px solid var(--warn); }
+    .chip.off { background: var(--paper); border-style: dashed; color: var(--ink2); }
+    .chip.floater { border: 2px solid var(--ink2); font-weight: 600; }
+    .who.notset { border-style: dashed; }
+    .who.notset .who-sub { font-style: italic; }
+    .who.away, .who.notset .who-sub, .who.away .who-sub { color: var(--ink2); }
+    .empty { font-style: italic; }
+    .tile.warn { border: 2px solid var(--warn); }
+    .tile.bad { border: 2px solid var(--danger); }
+    .grid .away, .grid .notset, .grid .none { color: var(--ink2); }
+    .grid .notset { font-style: italic; }
+    .grid td.short-cell { box-shadow: inset 4px 0 0 var(--danger); }
+    .grid .cover-for { font-weight: 600; }
+    .grid .absent-cell { font-weight: 600; box-shadow: inset 0 0 0 1px var(--warn); }
     @media (min-width: 768px) {
       .sheet { left: 50%; right: auto; bottom: auto; top: 8vh; width: 32rem; transform: translateX(-50%); border: 1px solid var(--line2); border-radius: 14px; max-height: 84vh; }
     }
@@ -973,7 +998,7 @@
 
     function dayOffs() {
       const off = homePeople().filter((p) => (firstJob(p.id, day) || {}).status === 'REST_DAY');
-      const line = el('div', { className: 'dayoff' }, ...off.map((p) => personChip(p, p.name)));
+      const line = el('div', { className: 'dayoff' }, ...off.map((p) => personChip(p, p.name, 'off')));
       if (!off.length) line.append(el('span', { className: 'empty', textContent: 'nobody' }));
       if (data.can_edit_all || data.can_edit_kitchen) {
         const add = button('+', () => openSheet({ kind: 'dayoff' }), 'add');
@@ -984,15 +1009,15 @@
     }
 
     // A chip per person: opens their sheet when the viewer may.
-    function personChip(p, text) {
-      const chip = el(canOpen(p, day) ? 'button' : 'span', { className: 'chip', textContent: text });
+    function personChip(p, text, kind) {
+      const chip = el(canOpen(p, day) ? 'button' : 'span', { className: 'chip' + (kind ? ' ' + kind : ''), textContent: text });
       if (canOpen(p, day)) { chip.type = 'button'; chip.addEventListener('click', () => openSheet({ kind: 'person', staffId: p.id })); }
       return chip;
     }
     // Leave and sick leave that day, with "+" (roster_all) for a leave over dates.
     function leaveBlock() {
       const off = homePeople().filter((p) => ['LEAVE', 'SICK_LEAVE'].includes(statusOn(p, day)));
-      const line = el('div', { className: 'dayoff' }, ...off.map((p) => personChip(p, `${p.name} · ${STATUS_WORDS[statusOn(p, day)]}${leaveUntil(p)}`)));
+      const line = el('div', { className: 'dayoff' }, ...off.map((p) => personChip(p, `${p.name} · ${STATUS_WORDS[statusOn(p, day)]}${leaveUntil(p)}`, 'off')));
       if (!off.length) line.append(el('span', { className: 'empty', textContent: 'nobody' }));
       if (data.can_edit_all || data.can_edit_kitchen) {
         const add = button('+', () => openSheet({ kind: 'leave' }), 'add');
@@ -1011,7 +1036,7 @@
     function floaterBlock() {
       const floaters = homePeople().filter((p) => statusOn(p, day) === 'FLOATER');
       if (!floaters.length) return null;
-      return el('div', { className: 'part' }, el('h2', { textContent: 'Floater' }), el('div', { className: 'dayoff' }, ...floaters.map((p) => personChip(p, p.name))));
+      return el('div', { className: 'part' }, el('h2', { textContent: 'Floater' }), el('div', { className: 'dayoff' }, ...floaters.map((p) => personChip(p, p.name, 'floater'))));
     }
     // The paper's four totals, and Absent as a fifth amber tile when anyone is absent; Floater under them.
     function totalsBlock() {
