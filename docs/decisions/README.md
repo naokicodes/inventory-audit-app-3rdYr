@@ -181,6 +181,8 @@ flight. (ADR-001 explains the split.)
 | ADR-136 | A head chef marks Absent, Sick and Leave on kitchen jobs at their own restaurant | Accepted 2026-12-03 |
 | ADR-137 | The rehearsal's phone screenshots are compared with the mockups | Accepted 2026-12-04; amended by ADR-138 (Claude takes the screenshots) |
 | ADR-138 | One roster seed in the repo, Claude's screenshots, mockups in the looks pass, decisions never on a branch | Accepted 2026-12-05 |
+| ADR-139 | One status script for Code and Cowork; Cowork's answers come back as docs PRs | Accepted 2026-12-05 |
+| ADR-140 | Roster colors and dark mode; Copy for GC; the staff test's logins | Accepted 2026-12-05 |
 
 **Reversal pairs (A14a, recorded 2026-11-12).** ADR-048 to ADR-059 record swings decided before
 these records existed, in pairs: each older record is marked superseded by the one after it, and
