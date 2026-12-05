@@ -297,7 +297,7 @@ test('POST /api/roster/fill and /undo-fill: roster_all at the site only; Fill pl
   const homeRA = db.prepare("SELECT COUNT(*) AS n FROM staff st JOIN stations m ON m.id = st.main_station_id WHERE m.site_code = 'RA' AND st.active = 1 AND m.active = 1").get().n;
   assert.strictEqual(out.body.placed, homeRA * 7, 'each active RA person once a day (no also works here)');
   assert.ok(Array.isArray(out.body.shorts) && out.body.shorts.every(s => s.date && s.missing === s.minimum - s.on_duty));
-  assert.deepStrictEqual(out.body.unplaced, [], 'everyone placed: Fill names nobody (roster-fill-ii)');
+  assert.deepStrictEqual(out.body.unplaced, [], 'everyone Fill tried (main station switched on) was placed: Fill names nobody (roster-fill-ii)');
   const week = (await call('GET', `/api/roster/week?site=RA&date=${monday}`, 'sup')).body;
   const ana = week.entries.find(e => e.staff_id === p.ana && e.business_date === monday);
   assert.deepStrictEqual([ana.filled, ana.station_id, ana.station_shift_id, ana.break_text, ana.changed_by], [1, st.grill, st.opener, '1-2PM', 'U supervisor RA'],
