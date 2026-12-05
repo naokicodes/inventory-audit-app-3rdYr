@@ -4803,6 +4803,7 @@ Thursday's Needs you lists Xia's and Tia's covers; Week shows "1 short", "Joy ab
 columns; 3 days shows three columns at 390px with no sideways scroll; no console errors.
 
 ## Step roster-fill-ii - Fill names who it could not place; absents in the head count (A6)
+**CLOSED 2026-12-05, PR #128 (`95fb8d4`).**
 Decided by Naoki 2026-12-05 (Cowork, "your recs"). Found on `npm run seed:roster`: after a "both"
 cover on Thursday's Dining closer, Tia was left with no entry on Friday (the rest rule bars the
 Cashier's only row, an opener) and Fill said nothing; and a day with Joy absent counted 29, not 30.
