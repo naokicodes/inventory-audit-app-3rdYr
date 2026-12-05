@@ -434,6 +434,22 @@ test('an absent person reopened keeps the cover: the same cover (or none named) 
   assert.strictEqual('warning' in r.setLeave(db, { staff_id: p.ben, from: TUE, reason: 'trip' }, sup), false);
 });
 
+test('a "both" cover in a later slot is the absent person\'s held cover: a second cover is refused and the warning names it (issue #126)', () => {
+  const { db, st, p, users, as } = freshDb();
+  const sup = as(users.sup);
+  onDuty(db, sup, p.ana, st.grill, st.opener);
+  onDuty(db, sup, p.dan, st.grill, st.closer);
+  onDuty(db, sup, p.ben, st.bar, null);
+  r.setAbsent(db, { staff_id: p.ana, date: MON }, sup);
+  r.setEntry(db, { staff_id: p.dan, date: MON, slot: 2, status: 'ON_DUTY', station_id: st.grill, station_shift_id: st.opener, covering_staff_id: p.ana }, sup);
+  const danBefore = entries(db, p.dan, MON);
+  assert.deepStrictEqual(refusal(() => r.setAbsent(db, { staff_id: p.ana, date: MON, cover_staff_id: p.ben }, sup)),
+    { status: 400, message: 'Dan already covers Ana. Change Dan on their own sheet.' });
+  assert.strictEqual(r.setAbsent(db, { staff_id: p.ana, date: MON, reason: 'phoned in' }, sup).cover.staff_id, p.dan, 'the slot-2 cover is the held cover');
+  assert.deepStrictEqual(entries(db, p.dan, MON), danBefore, "Dan's two jobs are untouched");
+  assert.strictEqual(onDuty(db, sup, p.ana, st.grill, st.opener).warning, 'Dan still covers Ana: change Dan on their own sheet');
+});
+
 test('ADR-136: a head chef is refused on a non-kitchen job and at another site; nothing is written', () => {
   const { db, st, p, users, as } = freshDb();
   const sup = as(users.sup);
@@ -548,7 +564,7 @@ test('swap days trades both people\'s entries on both days (day offs too), with 
   assert.strictEqual(refusal(() => r.swapDays(db, { staff_id: p.ana, date: MON, other_staff_id: p.ben }, as(users.chef))).status, 403);
 });
 
-test('present counts ON_DUTY + FLOATER at the site once a person, includes a visitor, excludes absent; the home site does not count a person working elsewhere', () => {
+test('present counts ON_DUTY + FLOATER at the site once a person, includes a visitor, excludes absent; head count keeps absent (roster-fill-ii); the home site does not count a person working elsewhere', () => {
   const { db, st, p, users, as } = freshDb();
   const sup = as(users.sup);
   const admin = as(users.admin);
@@ -560,8 +576,8 @@ test('present counts ON_DUTY + FLOATER at the site once a person, includes a vis
   r.setLeave(db, { staff_id: p.cora, from: MON, type: 'SICK_LEAVE' }, sup);
   r.setEntry(db, { staff_id: p.eve, date: MON, status: 'ON_DUTY', station_id: st.bar }, admin); // FC's Eve works RA
   const ra = r.headCount(db, 'RA', MON);
-  assert.deepStrictEqual(ra, { present: 3, day_off: 0, leave: 1, sick_leave: 1, absent: 1, floater: 1, head_count: 4, roster_set: true });
-  assert.strictEqual(ra.head_count, ra.present + ra.day_off + ra.leave);
+  assert.deepStrictEqual(ra, { present: 3, day_off: 0, leave: 1, sick_leave: 1, absent: 1, floater: 1, head_count: 5, roster_set: true });
+  assert.strictEqual(ra.head_count, ra.present + ra.day_off + ra.leave + ra.absent, 'an absent person is still on the roster');
   const fc = r.headCount(db, 'FC', MON);
   assert.strictEqual(fc.present, 0, 'Ana\'s third job at FC does not count her there (slot 1 is RA); Eve works RA');
   // Slot 1 elsewhere: Ana counts at FC, not at RA.
@@ -678,6 +694,25 @@ test('Fill: yesterday\'s closer never opens (Monday reads last Sunday); after a 
   const short = out.shorts.filter(s => s.station_shift_id === k.Opener).map(s => [s.date, s.missing, s.minimum, s.on_duty, s.row_name]);
   assert.deepStrictEqual(short, [[MON, 1, 1, 0, 'Opener'], [TUE, 1, 1, 0, 'Opener'], [WED, 1, 1, 0, 'Opener']], 'the opener is short while she cannot open');
   assert.strictEqual(out.placed, 6, 'six days placed (Wednesday is her day off)');
+});
+
+test('Fill names who it could not place: the rest rule barred every row, so "closed last night"; nothing else changes (roster-fill-ii)', () => {
+  const { station, person, set, fill, day } = fillDb();
+  const cash = station('Cashier', 1, [['Opener', 'OPENER']]);
+  const dining = station('Dining', 1, [['Closer', 'CLOSER']]);
+  const tia = person('Tia', cash.id);
+  person('Uma', dining.id);
+  set(tia, SUN_BEFORE, { status: 'ON_DUTY', station_id: dining.id, station_shift_id: dining.Closer });
+  set(tia, WED, { status: 'ON_DUTY', station_id: dining.id, station_shift_id: dining.Closer });
+  const out = fill();
+  assert.deepStrictEqual(out.unplaced.map(u => [u.date, u.staff_id, u.name, u.reason]),
+    [[MON, tia, 'Tia', 'closed last night'], [THU, tia, 'Tia', 'closed last night']], 'closed Sunday and Wednesday: no opener on Monday or Thursday');
+  assert.deepStrictEqual(day(tia, MON), [], 'not placed on Monday');
+  assert.deepStrictEqual(day(tia, TUE), [[cash.id, cash.Opener, null, 1]], 'placed on Tuesday');
+  assert.deepStrictEqual(out.shorts.filter(s => s.station_id === cash.id).map(s => s.date), [MON, WED, THU], 'the Cashier is short on those days (Wednesday: Tia works Dining)');
+  const again = fillDb();
+  again.person('Al', again.station('Bar', 1).id);
+  assert.deepStrictEqual(again.fill().unplaced, [], 'everyone placed: an empty list');
 });
 
 test('Fill: yesterday\'s row is kept (two mid rows); its kind when the row is switched off; last week\'s same weekday comes first', () => {
