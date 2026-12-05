@@ -41,12 +41,12 @@
     #command-panel-toggle {
       position: fixed; bottom: 1rem; right: 1rem; z-index: 1000;
       padding: 0.5rem 0.9rem; font-size: 0.85rem; border-radius: 4px;
-      border: 1px solid #ccc; background: #fff; cursor: pointer;
+      border: 1px solid var(--line2); background: var(--card); color: var(--ink); cursor: pointer;
     }
     #command-panel {
       position: fixed; bottom: 3.2rem; right: 1rem; z-index: 1000;
       width: 16rem; max-height: 60vh; overflow-y: auto;
-      border: 1px solid #ccc; border-radius: 4px; background: #fff;
+      border: 1px solid var(--line2); border-radius: 4px; background: var(--card); color: var(--ink);
       box-shadow: 0 2px 8px rgba(0,0,0,0.15); padding: 0.75rem;
       font-size: 0.85rem; display: none;
     }
@@ -54,12 +54,12 @@
     #command-panel h2 { margin: 0 0 0.5rem; font-size: 0.9rem; }
     #command-panel .cmd-row {
       display: flex; justify-content: space-between; align-items: center;
-      gap: 0.5rem; padding: 0.35rem 0; border-bottom: 1px solid #eee;
+      gap: 0.5rem; padding: 0.35rem 0; border-bottom: 1px solid var(--line);
     }
     #command-panel .cmd-row:last-child { border-bottom: none; }
     #command-panel button.run-btn { padding: 0.25rem 0.6rem; font-size: 0.8rem; }
-    #command-panel .cmd-result { font-size: 0.78rem; color: #666; margin-top: 0.5rem; white-space: pre-wrap; }
-    #command-panel .cmd-empty { color: #999; font-style: italic; }
+    #command-panel .cmd-result { font-size: 0.78rem; color: var(--ink2); margin-top: 0.5rem; white-space: pre-wrap; }
+    #command-panel .cmd-empty { color: var(--ink2); font-style: italic; }
   `;
   document.head.appendChild(style);
 

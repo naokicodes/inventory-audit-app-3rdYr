@@ -3,7 +3,9 @@
    ruled lines, tabular numerals, calm surfaces, colour only where action is
    needed. This file is style.css only - no HTML, JS, route or engine change,
    no new dependency, light mode only. Each page still carries its own inline
-   colours in its <style> block; Step ui-pass-ii moves those onto the tokens. */
+   colours in its <style> block; Step ui-pass-ii moves those onto the tokens.
+   dark-mode (2026-12-05): a second set of the same tokens follows the phone's
+   or PC's own dark setting (screen only - printing stays light). */
 
 /* Archivo served from public/fonts/ (Step self-host-font): pages never wait on
    the internet for it. Latin subset from @fontsource/archivo 5.3.0, OFL - see
@@ -34,6 +36,35 @@
   --warn: #B26B12;
   --warn-ink: #94570A;
   --warn-tint: #F6EAD6;
+}
+
+/* dark-mode (2026-12-05): the same meanings in the dark (ADR-128). Every pair
+   the pages draw keeps 4.5:1 for text (ink3 4.9:1 here). Screen only, so a
+   print from a phone in dark mode is still dark ink on white paper. */
+@media screen and (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+
+    --paper: #161411;
+    --card: #211E1A;
+    --ink: #EEE9DF;
+    --ink2: #B8B1A4;
+    --ink3: #948C7F;
+    --line: #36312A;
+    --line2: #57503F;
+    --accent: #6DB3CE;
+    --accent-ink: #A9D6E6;
+    --accent-tint: #1A3540;
+    --danger: #FF9A82;
+    --danger-tint: #45201A;
+    --ok: #86D1A3;
+    --ok-tint: #173423;
+    --warn: #E8A851;
+    --warn-ink: #F2BD6E;
+    --warn-tint: #3D2B10;
+  }
+  /* Plain links in page text; the menu's links have their own colors. */
+  a:not([class]) { color: var(--accent-ink); }
 }
 
 body {
@@ -603,7 +634,7 @@ td.num {
     background: var(--card);
     border-top: 1px solid var(--line);
     border-bottom: 1px solid var(--line2);
-    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.12);
+    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.25);
   }
 
   nav.menu-open .shell-menu {

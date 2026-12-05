@@ -233,6 +233,29 @@ test('roster.html: short, cover, absent, day off, leave and floater each have a 
   assert.ok(html.includes("personChip(p, p.name, 'off')") && html.includes("personChip(p, p.name, 'floater')"), 'day off and floater chips carry their kind');
 });
 
+// dark-mode (2026-12-05): one dark token set follows the device; print stays light.
+test('style.css: a dark set of every color token, for screens only', () => {
+  const css = readFileSync(join(PUBLIC, 'style.css'), 'utf8');
+  const light = css.slice(css.indexOf(':root {'), css.indexOf('}', css.indexOf(':root {')));
+  const tokens = [...light.matchAll(/(--[a-z0-9-]+):/g)].map((m) => m[1]);
+  assert.ok(tokens.length >= 17, `light tokens: ${tokens.join(' ')}`);
+  const start = css.indexOf('@media screen and (prefers-color-scheme: dark)');
+  assert.ok(start > 0, 'the dark block is screen only, so printing stays light');
+  const dark = css.slice(start, css.indexOf('a:not([class])', start));
+  assert.ok(dark.includes('color-scheme: dark'), 'dark form controls');
+  for (const t of tokens) assert.ok(dark.includes(`${t}:`), `dark mode sets ${t}`);
+});
+
+test('pages and scripts draw no fixed colors outside print (dark mode needs the tokens)', () => {
+  const files = [...pages, ...readdirSync(PUBLIC).filter((f) => f.endsWith('.js'))];
+  for (const f of files) {
+    const text = read(f).replace(/@media print \{[\s\S]*?\n    \}/g, '').replace(/<meta name="theme-color"[^>]*>/g, '');
+    const hits = (text.match(/#[0-9A-Fa-f]{6}\b|#[0-9A-Fa-f]{3}\b(?![0-9A-Za-z-])|\b(?:color|background):\s*(?:white|black)\b/g) || [])
+      .filter((h) => !/^#\d{3}$/.test(h) || /[a-f]/i.test(h));
+    assert.deepStrictEqual(hits, [], `${f}: ${hits.join(', ')}`);
+  }
+});
+
 (async () => {
   for (const { name, fn } of tests) {
     try { await fn(); passed++; console.log(`  ok  ${name}`); }
