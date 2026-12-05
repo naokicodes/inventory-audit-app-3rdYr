@@ -617,6 +617,7 @@ minimums first, covers from sub-stations, shorts in red, Undo Fill. Before tonig
 files). PUBLIC -> click-through. Full spec: session-status.md -> "Step roster-fill".
 
 ### Step roster-looks - the roster pages closer to the ADR-130 mockups  [PR #125, built by Cowork]
+**CLOSED 2026-12-05, PR #125 (`e867927`).**
 Touches: public/roster.html
 ADR-137 compare on 2026-12-05: Day names as chips, "+ N short", red short-day tab, total tiles,
 "Leave to <date>", even grids with "1 short" and the absent shown. PUBLIC -> click-through. Full
