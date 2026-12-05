@@ -218,6 +218,21 @@ test('the server serves manifest.webmanifest as application/manifest+json', asyn
   }
 });
 
+// roster-colors (ADR-128, 2026-12-05): each roster state keeps a shape with its color.
+test('roster.html: short, cover, absent, day off, leave and floater each have a shape with their color', () => {
+  const html = read('roster.html');
+  for (const rule of [
+    '.short, button.short.unplaced { border-left: 6px solid var(--danger); }',
+    '.who.short-chip { border: 2px dashed var(--danger);',
+    '.change { border-left: 6px solid var(--warn); }',
+    '.tag.warn { color: var(--warn-ink); background: var(--warn-tint); border-color: var(--warn);',
+    '.who.absent, .card .who.absent { border: 2px solid var(--warn); }',
+    '.chip.off { background: var(--paper); border-style: dashed;',
+    '.chip.floater { border: 2px solid var(--ink2);',
+  ]) assert.ok(html.includes(rule), `roster.html: ${rule}`);
+  assert.ok(html.includes("personChip(p, p.name, 'off')") && html.includes("personChip(p, p.name, 'floater')"), 'day off and floater chips carry their kind');
+});
+
 (async () => {
   for (const { name, fn } of tests) {
     try { await fn(); passed++; console.log(`  ok  ${name}`); }
