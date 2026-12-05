@@ -171,7 +171,7 @@
       .grid thead { display: table-header-group; }
     }
     @media print {
-      nav, .site-pick, .week-bar, .fill-bar, .fill-panel, .days, .views, .print-bar, #status, #sheet-holder, h1, .grid-head { display: none !important; }
+      nav, .site-pick, .week-bar, .fill-bar, .copy-bar, #gc-fallback, .fill-panel, .days, .views, .print-bar, #status, #sheet-holder, h1, .grid-head { display: none !important; }
       body { background: #fff; padding: 0; margin: 0; }
       * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
       .table-scroll { overflow: visible !important; max-width: none; }
@@ -205,6 +205,12 @@
     .grid td.short-cell { box-shadow: inset 4px 0 0 var(--danger); }
     .grid .cover-for { font-weight: 600; }
     .grid .absent-cell { font-weight: 600; box-shadow: inset 0 0 0 1px var(--warn); }
+    /* roster-gc-copy (2026-12-05): Copy for GC, and the text to copy by hand
+       when the phone refuses the clipboard. */
+    .copy-bar { margin: 0 0 0.8rem; }
+    .copy-bar button { min-height: 48px; padding: 0.4rem 1rem; font-size: 1rem; }
+    .gc-text { display: block; width: 100%; max-width: 32rem; box-sizing: border-box; min-height: 14rem; font: inherit; font-size: 0.9rem;
+      color: var(--ink); background: var(--card); border: 1px solid var(--ink3); border-radius: 8px; padding: 0.5rem; margin: 0.4rem 0 0.8rem; }
     @media (min-width: 768px) {
       .sheet { left: 50%; right: auto; bottom: auto; top: 8vh; width: 32rem; transform: translateX(-50%); border: 1px solid var(--line2); border-radius: 14px; max-height: 84vh; }
     }
@@ -213,6 +219,7 @@
 <body class="page-wide">
   <nav></nav>
   <script src="shell.js"></script>
+  <script src="roster-gc.js"></script>
   <!-- Step roster-week (ADR-096, ADR-107, ADR-129, ADR-130, ADR-133): the Day
        view - the week bar and day tabs, "Needs you" (the short rows), the
        stations with their rows and people, the day offs. Tap a person to
@@ -241,6 +248,7 @@
     <button type="button" id="next-week" aria-label="Next week">&rsaquo;</button>
   </div>
   <div class="fill-bar" id="fill-bar"></div>
+  <div class="copy-bar"><button type="button" id="copy-gc">Copy for GC</button></div>
   </div>
   <div class="days" id="days" role="tablist" aria-label="Day"></div>
   <div class="print-bar" id="print-bar">
@@ -254,6 +262,7 @@
     <button type="button" id="print-btn">Print</button>
   </div>
   <p id="status" class="status-message" role="status"></p>
+  <div id="gc-fallback"></div>
   <div id="day"></div>
   <p class="print-only print-footer" id="print-footer"></p>
   <div id="sheet-holder"></div>
@@ -429,6 +438,7 @@
       document.getElementById('week-label').textContent = weekLabel(data.dates);
       document.querySelectorAll('#views button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.view === view)));
       document.getElementById('print-bar').style.display = view === 'week' ? 'flex' : 'none';
+      document.getElementById('copy-gc').textContent = view === 'week' ? 'Copy the week for GC' : view === '3days' ? 'Copy 3 days for GC' : 'Copy for GC';
       daysEl.style.display = view === 'week' ? 'none' : '';
       daysEl.textContent = '';
       for (const d of data.dates) {
@@ -455,6 +465,46 @@
       }
       renderSheet();
     }
+
+    // --- Copy for GC (roster-gc-copy) ---
+    // The days on screen: Week = the seven, 3 days = the three shown, else the day.
+    function shownDates() {
+      if (view === 'week') return data.dates;
+      if (view === '3days') { const start = Math.min(data.dates.indexOf(day), 4); return data.dates.slice(start, start + 3); }
+      return [day];
+    }
+    // The Wi-Fi address (http) is not a "secure" page, so the phone may hide
+    // the clipboard API there: the old copy command is tried next, and if that
+    // fails too the text is shown, selected, to copy by hand.
+    async function copyText(text) {
+      try {
+        if (window.isSecureContext && navigator.clipboard) { await navigator.clipboard.writeText(text); return true; }
+      } catch (e) { /* try the old way */ }
+      const box = el('textarea', { value: text, readOnly: true });
+      box.style.position = 'fixed'; box.style.top = '0'; box.style.opacity = '0';
+      document.body.append(box);
+      box.focus(); box.select(); box.setSelectionRange(0, text.length);
+      let ok = false;
+      try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+      box.remove();
+      return ok;
+    }
+    async function copyForGc() {
+      const holder = document.getElementById('gc-fallback');
+      holder.textContent = '';
+      if (!data) return;
+      const site = restaurants.find((x) => x.code === data.site_code);
+      const dates = shownDates();
+      const text = RosterGc.gcText(data, dates, site ? site.name : data.site_code);
+      const what = dates.length === 1 ? longDay(dates[0]) : `${longDay(dates[0])} to ${longDay(dates[dates.length - 1])}`;
+      if (await copyText(text)) { say(`Copied ${what}. Paste it in the GC.`, 'success'); return; }
+      say('The phone did not allow copying. Press and hold the text below, Select all, then Copy.', 'error');
+      const area = el('textarea', { className: 'gc-text', value: text, readOnly: true });
+      area.setAttribute('aria-label', 'Roster text for the GC');
+      holder.append(area);
+      area.focus(); area.select();
+    }
+    document.getElementById('copy-gc').addEventListener('click', copyForGc);
 
     // The views bar: choosing a view reloads the week (stale-proof).
     function setView(next) {
