@@ -24,8 +24,14 @@ const ASSETS = opt('assets', path.join(HOME, 'Desktop', 'Naoki', 'AuditApp-Asset
 const INBOX = opt('inbox', path.join(HOME, 'Desktop', 'Naoki', 'dropins'));
 const OUT = opt('out');
 if (OUT) {
-  const out = path.resolve(OUT);
-  if (out.startsWith(REPO_DIR + path.sep)) {
+  // Canonicalize through the nearest existing parent, so a link pointing into the repo is caught.
+  let probe = path.resolve(OUT);
+  const tail = [];
+  while (!fs.existsSync(probe) && path.dirname(probe) !== probe) { tail.unshift(path.basename(probe)); probe = path.dirname(probe); }
+  const out = path.join(fs.realpathSync(probe), ...tail);
+  const repoReal = fs.realpathSync(REPO_DIR);
+  const inside = p => { const r = path.relative(repoReal, p); return r === '' || (!r.startsWith('..') && !path.isAbsolute(r)); };
+  if (inside(out) || inside(path.resolve(OUT))) {
     console.error('status-report refused: the report goes outside the repo (ADR-139). Pick another --out.');
     process.exit(1);
   }
@@ -39,7 +45,20 @@ const git = (...a) => run('git', a);
 const remote = git('remote', 'get-url', 'origin') || '';
 const m = remote.match(/github\.com[/:]([^/]+)\/([^/.]+)/i);
 const REPO = opt('repo', m ? `${m[1]}/${m[2]}` : 'naokicodes/inventory-audit-app-3rdYr');
-const api = (p) => { const s = run('gh', ['api', '-H', 'Accept: application/vnd.github+json', `repos/${REPO}/${p}`]); return s ? JSON.parse(s) : null; };
+const GH = process.env.STATUS_REPORT_GH || 'gh';
+const api = (p) => { const s = run(GH, ['api', '-H', 'Accept: application/vnd.github+json', `repos/${REPO}/${p}`]); try { return s ? JSON.parse(s) : null; } catch (e) { return null; } };
+// List endpoints: every page, up to maxPages; null if the first page cannot be read, `partial` if a later one failed.
+const apiAll = (p, maxPages = 10) => {
+  const all = [];
+  for (let page = 1; page <= maxPages; page++) {
+    const got = api(`${p}${p.includes('?') ? '&' : '?'}per_page=100&page=${page}`);
+    if (!Array.isArray(got)) { if (page === 1) return null; all.partial = true; return all; }
+    all.push(...got);
+    if (got.length < 100) return all;
+  }
+  all.partial = true;
+  return all;
+};
 
 const lines = [];
 const say = (...l) => lines.push(...l);
@@ -50,7 +69,9 @@ const now = new Date();
 const stamp = `${now.toISOString().slice(0, 16).replace('T', ' ')} UTC`;
 const missing = [];
 
-if (!flag('no-fetch')) git('fetch', '--quiet', '--tags', '--prune', 'origin');
+let fetchFailed = false;
+if (!flag('no-fetch')) fetchFailed = run('git', ['fetch', '--quiet', '--tags', '--prune', 'origin']) === null;
+if (fetchFailed) missing.push('a fresh git fetch (origin/main and tags below may be out of date)');
 const mainSha = git('rev-parse', '--short', 'origin/main') || '?';
 say(`# Repo status - ${stamp}, origin/main at ${mainSha}`,
   'Made by `node scripts/status-report.js` (ADR-139): every line below is command output from this run.', '');
@@ -75,7 +96,8 @@ if (status) {
 say('- Last commits on main:', ...(git('log', '--oneline', '-10', 'origin/main') || '').split('\n').map(l => `  - ${l}`), '');
 
 // --- Open PRs ---
-const prs = api('pulls?state=open&per_page=100') || (missing.push('open PRs'), []);
+const prs = apiAll('pulls?state=open') || (missing.push('open PRs'), []);
+if (prs.partial) missing.push('some open PRs (too many pages)');
 say(`## Open PRs (${prs.length})`);
 const prDetail = new Map();
 for (const pr of prs.sort((a, b) => a.number - b.number)) {
@@ -85,25 +107,31 @@ for (const pr of prs.sort((a, b) => a.number - b.number)) {
   const failing = runs.filter(r => r.status === 'completed' && !['success', 'neutral', 'skipped'].includes(r.conclusion)).map(r => r.name);
   const ciText = !checks ? 'unknown' : runs.length === 0 ? 'no checks' : failing.length ? `red (${failing.join(', ')})`
     : runs.some(r => r.status !== 'completed') ? 'running' : 'green';
-  const reviews = api(`pulls/${pr.number}/reviews?per_page=100`) || [];
+  const reviewsRaw = apiAll(`pulls/${pr.number}/reviews`);
+  const commentsRaw = apiAll(`issues/${pr.number}/comments`);
+  const filesRaw = apiAll(`pulls/${pr.number}/files`);
+  const unknownParts = [!reviewsRaw && 'reviews', !commentsRaw && 'comments', !filesRaw && 'files'].filter(Boolean);
+  if (unknownParts.length) missing.push(`PR #${pr.number} ${unknownParts.join(', ')}`);
+  const reviews = reviewsRaw || [];
   const lastReview = reviews.filter(r => r.state !== 'COMMENTED').pop();
-  const comments = api(`issues/${pr.number}/comments?per_page=100`) || [];
-  const files = api(`pulls/${pr.number}/files?per_page=100`) || [];
+  const comments = commentsRaw || [];
+  const files = filesRaw || [];
   prDetail.set(pr.number, { pr: full, comments, files });
   const base = pr.base.ref === 'main' ? '' : ` · base ${pr.base.ref}`;
   say(`- #${pr.number} ${pr.title} · ${pr.head.ref} @ ${pr.head.sha.slice(0, 7)}${base}${pr.draft ? ' · DRAFT' : ''}`,
-    `  CI ${ciText} · review ${lastReview ? lastReview.state.toLowerCase() : 'none'} · mergeable ${full.mergeable_state || 'unknown'} · ${files.length} files: ${files.map(f => f.filename).join(', ')}`);
+    `  CI ${ciText} · review ${!reviewsRaw ? 'unknown' : lastReview ? lastReview.state.toLowerCase() : 'none'} · mergeable ${full.mergeable_state || 'unknown'} · ${filesRaw ? `${files.length} files: ${files.map(f => f.filename).join(', ')}` : 'files unknown'}${commentsRaw ? '' : ' · comments unknown'}`);
 }
 if (!prs.length) say('- none');
 say('');
 
 // --- Merged in the last 7 days ---
-const closed = api('pulls?state=closed&sort=updated&direction=desc&per_page=30') || [];
+const closed = apiAll('pulls?state=closed&sort=updated&direction=desc', 3) || (missing.push('merged PRs'), []);
+if (closed.partial) missing.push('some merged PRs (more than 300 recently closed)');
 const week = closed.filter(p => p.merged_at && now - new Date(p.merged_at) < 7 * 864e5).sort((a, b) => b.number - a.number);
 say(`## Merged in the last 7 days (${week.length})`, ...(week.length ? week.map(p => `- #${p.number} ${p.title} (${day(p.merged_at)})`) : ['- none']), '');
 
 // --- Issues ---
-const issues = (api('issues?state=open&per_page=100') || (missing.push('issues'), [])).filter(i => !i.pull_request);
+const issues = (apiAll('issues?state=open') || (missing.push('issues'), [])).filter(i => !i.pull_request);
 const architect = issues.filter(i => i.labels.some(l => l.name === 'needs-architect') || /\[needs-architect\]/i.test(i.title));
 say(`## Issues (${issues.length} open, needs-architect ${architect.length})`,
   ...(issues.length ? issues.map(i => `- #${i.number} ${i.title}${i.labels.length ? ` [${i.labels.map(l => l.name).join(', ')}]` : ''}`) : ['- none']), '');
@@ -144,7 +172,7 @@ say(`- Code -> Cowork notes unanswered: ${unanswered === null ? 'not reachable f
 say('## For Cowork');
 const waits = [];
 for (const i of architect) {
-  const comments = api(`issues/${i.number}/comments?per_page=100`) || [];
+  const comments = apiAll(`issues/${i.number}/comments`) || (missing.push(`issue #${i.number} comments`), []);
   waits.push(`### Issue #${i.number} - ${i.title}`, '', quote(i.body), '',
     ...comments.flatMap(c => [`**${c.user.login}, ${day(c.created_at)}:**`, '', quote(c.body), '']));
 }

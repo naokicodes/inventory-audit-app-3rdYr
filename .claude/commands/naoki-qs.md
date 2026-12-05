@@ -74,7 +74,8 @@ skipping it ("#35 - someone else's draft", "#43 - waiting on issue #44"). The
 report repeats this list, so a skipped claim is always visible.
 
 00. **Cowork's answers first (ADR-139), Naoki's runs only.** Every open PR whose branch starts
-   with `cowork/`: if its files are all under `docs/` (`gh pr view <n> --json files`) and CI is
+   with `cowork/`: if it was opened by `naokicodes` from this repo itself (`gh pr view <n> --json
+   author,isCrossRepository`; never a fork or another author) and its files are all under `docs/` (`gh pr view <n> --json files`) and CI is
    green, `gh pr merge <n> --merge --admin`, then `git pull --ff-only`. Anything else in such a PR
    (a file outside `docs/`, red CI): leave it and name it in the report. These are decisions Cowork
    already made with Naoki; they are not reviewed again. Then go on choosing as below.
@@ -239,7 +240,7 @@ At most eight short lines, no jargon, no file names unless someone must act on o
 
 **A stop that waits on Cowork** (a `needs-architect` issue opened or found, "Waiting on Cowork", a
 domain question): before the report, run
-`node scripts/status-report.js --out "%USERPROFILE%\Downloads\naoki-status-<yyyy-mm-dd-hhmm>.md"`
+`node scripts/status-report.js --out "$env:USERPROFILE\Downloads\naoki-status-<yyyy-mm-dd-hhmm>.md"`
 and copy that file to the clipboard
 (`powershell -NoProfile -Command "Get-Content -Raw -Encoding UTF8 '<file>' | Set-Clipboard"`).
 It carries the issue, the PR's left-out points and any to-cowork note in full (ADR-139), so the
