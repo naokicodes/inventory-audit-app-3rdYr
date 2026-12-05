@@ -209,10 +209,12 @@ function personOf(db, value, label = 'Person') {
   return person;
 }
 
-// The slot-1 entry of whoever covers `staffId` that day (ON_DUTY with
-// covering_staff_id = staffId), or null.
+// The entry of whoever covers `staffId` that day (ON_DUTY with
+// covering_staff_id = staffId), in any slot - a "both" cover sits in a later
+// slot (ADR-131; issue #126, roster-fill-ii decision 4) - lowest slot first,
+// or null.
 const coverEntryOf = (db, staffId, date) => db.prepare(`SELECT * FROM roster_entries WHERE business_date = ? AND covering_staff_id = ?
-  AND slot = 1 AND status = 'ON_DUTY' ORDER BY id`).get(date, staffId) || null;
+  AND status = 'ON_DUTY' ORDER BY slot, id`).get(date, staffId) || null;
 
 // "Dan still covers Ana" for the covers left behind when `person` stops being
 // absent on `dates` (their cover's entry is not changed), or null.
@@ -635,7 +637,8 @@ function shortRows(db, siteCode, date) {
  * placed here counts here and a home person working elsewhere does not.
  *   present - ON_DUTY + FLOATER (the staff-meal prefill, ADR-027);
  *   day_off - REST_DAY; leave - LEAVE + SICK_LEAVE (sick_leave is its part);
- *   absent, floater; head_count - present + day_off + leave.
+ *   absent, floater; head_count - present + day_off + leave + absent
+ *   (roster-fill-ii decision 2: an absent person is still on the roster).
  * roster_set is false when the site has no entry that day ("Roster not set
  * for this day"; all totals 0). A switched-off person counts on past days
  * only. OJT are never on the roster (ADR-037).
@@ -655,7 +658,7 @@ function headCount(db, siteCode, date, today = businessDate(new Date())) {
     absent: n('ABSENT'),
     floater: n('FLOATER'),
   };
-  out.head_count = out.present + out.day_off + out.leave;
+  out.head_count = out.present + out.day_off + out.leave + out.absent;
   out.roster_set = Boolean(db.prepare('SELECT 1 FROM roster_entries WHERE business_date = ? AND site_code = ?').get(day, site));
   return out;
 }
@@ -848,7 +851,8 @@ function fillLayout(db, site) {
 }
 
 /**
- * Plans and writes one day of Fill. Returns the number of entries written.
+ * Plans and writes one day of Fill. Returns { written: entries written,
+ * unplaced: [{ date, staff_id, name, reason }] }.
  * `layout` is fillLayout's; `people` the site's active home people by name.
  */
 function fillDay(db, ctx, layout, people, day) {
@@ -918,6 +922,8 @@ function fillDay(db, ctx, layout, people, day) {
     return same.length ? neediest(same) : null;
   }
 
+  // Who Fill tried and could not place (roster-fill-ii decision 1).
+  const unplaced = [];
   // 1-2. Free people go to their main station: those with a kept row first, then by name.
   const free = people.filter(p => !taken.has(p.id) && stationOf.has(p.main_station_id));
   const keeps = new Set(free.filter(p => preferred(p, stationOf.get(p.main_station_id))).map(p => p.id));
@@ -925,7 +931,11 @@ function fillDay(db, ctx, layout, people, day) {
     const s = stationOf.get(p.main_station_id);
     const kept = preferred(p, s);
     const row = kept || neediest(s.rows.filter(r => allowed(p, r.kind)));
-    if (!row) continue;
+    if (!row) {
+      const barred = s.rows.length > 0 && closed.has(p.id) && s.rows.every(r => !allowed(p, r.kind));
+      unplaced.push({ date: day, staff_id: p.id, name: p.name, reason: barred ? 'closed last night' : 'no open row' });
+      continue;
+    }
     const entry = { person: p, jobs: [{ ...job(row), break_text: p.usual_break || null }], kept: Boolean(kept), moved: false };
     plan.set(p.id, entry);
     add(row.key, p.id);
@@ -1064,7 +1074,7 @@ function fillDay(db, ctx, layout, people, day) {
       written++;
     });
   }
-  return written;
+  return { written, unplaced };
 }
 
 // Fill and Undo Fill need roster_all at the site (the route checks it too).
@@ -1076,7 +1086,10 @@ function checkFillRights(db, user, site) {
 /**
  * Fill the week (step roster-fill). `date` is any date in the week. One
  * transaction: a refusal or an error writes nothing. Returns { monday,
- * placed: entries written, shorts: [shortRows' shape + date, missing] }.
+ * placed: entries written, shorts: [shortRows' shape + date, missing],
+ * unplaced: [{ date, staff_id, name, reason }] } - each person Fill tried and
+ * could not place: "closed last night" when the rest rule barred every row of
+ * their main station, else "no open row" (roster-fill-ii decision 1).
  */
 function fillWeek(db, siteCode, date, ctx = {}) {
   const site = checkSite(db, siteCode);
@@ -1089,9 +1102,14 @@ function fillWeek(db, siteCode, date, ctx = {}) {
   if (layout.length === 0 || people.length === 0) throw bad('Add stations and staff first');
   return withTransaction(db, () => {
     let placed = 0;
-    for (const day of dates) placed += fillDay(db, ctx, layout, people, day);
+    const unplaced = [];
+    for (const day of dates) {
+      const done = fillDay(db, ctx, layout, people, day);
+      placed += done.written;
+      unplaced.push(...done.unplaced);
+    }
     const shorts = dates.flatMap(d => shortRows(db, site, d).map(s => ({ ...s, date: d, missing: s.minimum - s.on_duty })));
-    return { monday, placed, shorts };
+    return { monday, placed, shorts, unplaced };
   });
 }
 

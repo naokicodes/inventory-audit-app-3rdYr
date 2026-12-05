@@ -198,6 +198,12 @@ test('GET /api/roster/head-count: 401 logged out, 403 another restaurant; the da
   await call('PUT', '/api/roster/entry', 'sup', { staff_id: p.ben, date: DAY, status: 'REST_DAY' });
   const day = (await call('GET', `/api/roster/head-count?site=RA&date=${DAY}`, 'checker')).body;
   assert.deepStrictEqual([day.site_code, day.date, day.present, day.day_off, day.leave, day.head_count, day.roster_set], ['RA', DAY, 1, 1, 0, 2, true]);
+  // A day nothing else in this file touches: an absent person stays in the head count (roster-fill-ii).
+  const OWN = '2027-05-05';
+  await call('PUT', '/api/roster/entry', 'sup', { staff_id: p.ben, date: OWN, status: 'REST_DAY' });
+  await call('POST', '/api/roster/absent', 'sup', { staff_id: p.ana, date: OWN, reason: 'no show' });
+  const absent = (await call('GET', `/api/roster/head-count?site=RA&date=${OWN}`, 'checker')).body;
+  assert.deepStrictEqual([absent.present, absent.day_off, absent.absent, absent.head_count], [0, 1, 1, 2], 'Ana absent, Ben off: head count 2');
   assert.strictEqual((await call('GET', '/api/roster/head-count?site=RA&date=2026-02-30', 'sup')).status, 400);
 });
 
@@ -291,6 +297,7 @@ test('POST /api/roster/fill and /undo-fill: roster_all at the site only; Fill pl
   const homeRA = db.prepare("SELECT COUNT(*) AS n FROM staff st JOIN stations m ON m.id = st.main_station_id WHERE m.site_code = 'RA' AND st.active = 1 AND m.active = 1").get().n;
   assert.strictEqual(out.body.placed, homeRA * 7, 'each active RA person once a day (no also works here)');
   assert.ok(Array.isArray(out.body.shorts) && out.body.shorts.every(s => s.date && s.missing === s.minimum - s.on_duty));
+  assert.deepStrictEqual(out.body.unplaced, [], 'everyone placed: Fill names nobody (roster-fill-ii)');
   const week = (await call('GET', `/api/roster/week?site=RA&date=${monday}`, 'sup')).body;
   const ana = week.entries.find(e => e.staff_id === p.ana && e.business_date === monday);
   assert.deepStrictEqual([ana.filled, ana.station_id, ana.station_shift_id, ana.break_text, ana.changed_by], [1, st.grill, st.opener, '1-2PM', 'U supervisor RA'],
