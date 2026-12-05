@@ -625,7 +625,8 @@ spec: session-status.md -> "Step roster-looks".
 ### Step roster-fill-ii - Fill names who it could not place; absents in the head count  [blocked: roster-looks]
 Touches: server/engines/roster.js, server/engines/roster.test.js, server/routes/roster.test.js, public/roster.html
 2026-12-05 decisions: fillWeek returns unplaced people with a reason, shown in red; head count
-counts absent people, Absent a fifth tile. Sonnet, High. PUBLIC -> click-through. Full spec:
+counts absent people, Absent a fifth tile; a "both" cover is the absent person's held cover in
+any slot (issue #126). Sonnet, High. PUBLIC -> click-through. Full spec:
 session-status.md -> "Step roster-fill-ii".
 
 ### 3zp. Step tonight-picks - tonight's kitchen counter and other picks  [blocked: roster-fill]

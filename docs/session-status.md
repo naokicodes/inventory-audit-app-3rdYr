@@ -4785,6 +4785,16 @@ What the supervisor sees:
 After the staff test (polish, ADR-137): the sheet beside the roster on desktop, the site picker on
 the title line, the mockup's "Day off / leave 8 / 1" row.
 
+**Decisions 2026-12-05 (issue #126, Cowork)**
+1. Head count with absent people, and Fill naming who it could not place, are NOT this step: both
+   are decided in "Step roster-fill-ii" (its decisions 1 and 2) and build there, after this PR.
+   #125 shows head count as the server sends it.
+2. An absent person's cover is found in any slot when the page shows it (issue #126 question 3, option 1):
+   Needs you and the absent chip read "Joy absent · covered by Tia" for a "both" cover (a later
+   slot, ADR-131), never "no cover"; the "both" cover's own line stays hidden then (no duplicate).
+   The person sheet keeps the slot-1 cover, matching the server, until roster-fill-ii decision 4.
+   Built on the branch (`4af7431`). No unit test: the page has none; the click-through checks it.
+
 Claude checks (seed:roster, Test Supervisor RA, 390px and desktop): the seed's Wednesday shows the
 Kitchen closer's "+ 1 short" chip and a red Wed tab; Monday shows Joy absent in amber with Gil
 "covers Joy", Max's chip "Leave to" his last leave day, Eli "also Commissary", four tiles;
@@ -4809,6 +4819,10 @@ Cashier's only row, an opener) and Fill said nothing; and a day with Joy absent 
    amber, when anyone is absent; the grids keep their Absent row. Head count on the roster no
    longer drops when someone is absent.
 3. **A cover on a day off keeps its words** ("Xia covers Hal"; 2026-12-04 decision 5 stands).
+4. **A "both" cover is the absent person's cover everywhere** (issue #126): the server's held
+   cover (coverEntryOf: Absent's "already covered", leftCovers' warning) and the person sheet's
+   held cover look in any slot, not slot 1 only, so a person covered by a "both" cover can't get a
+   second cover, and the sheet sends you to the cover's own sheet. A test for each.
 
 Touches: server/engines/roster.js, server/engines/roster.test.js, server/routes/roster.test.js,
 public/roster.html. No schema. After roster-looks (same page).
