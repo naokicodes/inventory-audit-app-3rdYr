@@ -73,6 +73,12 @@ Before choosing, list every candidate you looked at with a one-line reason for
 skipping it ("#35 - someone else's draft", "#43 - waiting on issue #44"). The
 report repeats this list, so a skipped claim is always visible.
 
+00. **Cowork's answers first (ADR-139), Naoki's runs only.** Every open PR whose branch starts
+   with `cowork/`: if it was opened by `naokicodes` from this repo itself (`gh pr view <n> --json
+   author,isCrossRepository`; never a fork or another author) and its files are all under `docs/` (`gh pr view <n> --json files`) and CI is
+   green, `gh pr merge <n> --merge --admin`, then `git pull --ff-only`. Anything else in such a PR
+   (a file outside `docs/`, red CI): leave it and name it in the report. These are decisions Cowork
+   already made with Naoki; they are not reviewed again. Then go on choosing as below.
 0. **Your own unfinished claim**: `gh pr list --author @me --draft`. A run of
    yours stopped part-way. Resume it on its branch from section 4 (or section 5
    if the build is complete).
@@ -125,9 +131,9 @@ those changes: build them on this branch as section 4 does, push, then review.
 
 **Decisions stay on main (ADR-138).** If the PR's diff adds or changes a `**Decisions <date>` or
 `**Added <date>` block in `docs/session-status.md`, or a file in `docs/decisions/`, do not review
-it: those come to main by Cowork's drop-in. Remove them from the branch with a new commit (never an
-amend), write `%USERPROFILE%\Desktop\Naoki\AuditApp-Assets\exports\to-cowork-<date>.md` with the
-block's text and the PR number, and stop with "Waiting on Cowork's drop-in".
+it: those come to main by Cowork (a `cowork/` docs PR or a drop-in, ADR-139). Remove them from the branch
+with a new commit (never an amend), write `%USERPROFILE%\Desktop\Naoki\AuditApp-Assets\exports\to-cowork-<date>.md`
+with the block's text and the PR number, and stop with "Waiting on Cowork".
 
 Run the review with the Agent tool, **subagent_type `pr-reviewer`**, giving it only the PR number.
 Never another type: general-purpose and the rest run on this session's model and re-read the docs
@@ -231,5 +237,14 @@ At most eight short lines, no jargon, no file names unless someone must act on o
 - **Skipped:** for the automatic order, each candidate passed over and why
   (one line each, at most three; "and N more" after that).
 - **Next:** "`/clear`, then `/naoki-qs`" (or `/naoki-qs <n>` for a specific PR).
+
+**A stop that waits on Cowork** (a `needs-architect` issue opened or found, "Waiting on Cowork", a
+domain question): before the report, run
+`node scripts/status-report.js --out "$env:USERPROFILE\Downloads\naoki-status-<yyyy-mm-dd-hhmm>.md"`
+and copy that file to the clipboard
+(`powershell -NoProfile -Command "Get-Content -Raw -Encoding UTF8 '<file>' | Set-Clipboard"`).
+It carries the issue, the PR's left-out points and any to-cowork note in full (ADR-139), so the
+report's **You need to:** line is "Paste the clipboard into a fresh Cowork chat", never a summary
+of the question.
 
 Verify, don't assert: every gate above cites real command output, never a belief.

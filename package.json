@@ -9,6 +9,7 @@
     "seed:test": "node scripts/seed-test-accounts.js",
     "seed:roster": "node scripts/seed-roster-demo.js",
     "shots:roster": "node scripts/roster-shots.js",
+    "status": "node scripts/status-report.js",
     "import:settings": "node scripts/import-settings.js",
     "test":"node scripts/run-tests.js",
     "audit:write-paths": "node scripts/audit-write-paths.js",
