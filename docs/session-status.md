@@ -4765,6 +4765,7 @@ the text above where they differ.
   each; with one "both" cover, the second row stays short.
 
 ## Step roster-looks - the roster pages closer to the ADR-130 mockups (A6, ADR-137)
+**CLOSED 2026-12-05, PR #125 (`e867927`).**
 Built by Cowork in its sandbox: PR #125 (branch claude/roster-looks). public/roster.html only; no
 server, schema or rights change. Found by the 2026-12-05 compare (ADR-137) of the built Day view,
 person sheet and Week view against ADR-130's mockups, on `npm run seed:roster` (ADR-138).
