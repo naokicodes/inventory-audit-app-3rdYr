@@ -31,6 +31,9 @@
     .short { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.5rem 0.75rem; margin: 0 0 0.5rem; border-radius: 10px; color: var(--danger); background: var(--danger-tint); }
     .short-text { flex: 1 1 12rem; font-weight: 600; }
     .short .count { font-weight: 400; }
+    button.short.unplaced { width: 100%; border: 0; font: inherit; text-align: left; cursor: pointer; }
+    .tile.warn { background: var(--warn-tint); border-color: var(--warn-tint); }
+    .tiles.four .tile.warn, .tiles.four .tile.warn .n { color: var(--warn-ink); }
     .station-name { font-weight: 600; font-size: 1.1rem; }
     .row-name { font-size: 0.9rem; color: var(--ink2); margin: 0.55rem 0 0.15rem; }
     .row-name.inactive { color: var(--ink3); }
@@ -128,6 +131,39 @@
     .tile.bad { color: var(--danger); background: var(--danger-tint); border-color: var(--danger-tint); }
     .grid td.short-cell { background: var(--danger-tint); }
     .grid .miss { color: var(--danger); font-weight: 600; }
+
+    /* roster-looks (ADR-130 mockups, ADR-137 compare 2026-12-05): the Day
+       view's names as chips that wrap, as on the mockup; the short row's
+       dashed chip; a short day's tab in red; the four totals as tiles; the
+       grids' columns even, so 3 days fits a phone. */
+    .roster-controls { margin: 0 0 0.2rem; }
+    .card .people { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+    .card .people > li { display: contents; }
+    .card .who { width: auto; min-width: 3rem; border-radius: 24px; padding: 0.3rem 0.9rem; margin: 0; align-items: center; border-color: var(--line2); }
+    .card .who.absent { border-color: var(--warn-ink); }
+    .card .people .empty { display: block; padding: 0.2rem 0; }
+    .note-edit { display: block; width: 100%; max-width: 32rem; min-height: 48px; text-align: left; font: inherit; font-weight: 600; color: inherit; }
+    .who.short-chip { color: var(--danger); border: 1px dashed var(--danger); background: transparent; font-weight: 600; }
+    .days button.has-short { color: var(--danger); }
+    .days button.has-short .dnum::after { content: ' \2022'; }
+    .days button.has-short[aria-selected="true"] { color: var(--card); background: var(--danger); border-color: var(--danger); }
+    .tiles.four { grid-template-columns: repeat(4, 1fr); max-width: 32rem; gap: 0.4rem; }
+    .tiles.four .tile { text-align: center; padding: 0.5rem 0.2rem; font-size: 0.85rem; color: var(--ink2); }
+    .tiles.four .tile .n { color: var(--ink); font-size: 1.4rem; }
+    .tiles.four.five { grid-template-columns: repeat(5, 1fr); max-width: 38rem; gap: 0.3rem; }
+    .tiles.four.five .tile { padding: 0.5rem 0.1rem; font-size: 0.78rem; }
+    .totals-more { font-size: 0.9rem; color: var(--ink2); margin: 0; }
+    .grid { table-layout: fixed; }
+    .grid .corner { width: 7.5rem; }
+    .grid.three { min-width: 0; }
+    .grid.three .corner { width: 5.2rem; }
+    .grid.three th.label { white-space: normal; }
+    .grid .absent-cell { color: var(--warn-ink); background: var(--warn-tint); border-radius: 4px; padding: 0 0.25rem; display: inline-block; }
+    @media (min-width: 768px) {
+      .roster-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; margin: 0 0 0.8rem; }
+      .roster-controls > * { margin: 0 !important; }
+      .roster-controls .week-bar { width: 20rem; }
+    }
     @media print {
       /* Past the 70% floor the week runs onto a second page, whole rows only. */
       .grid tr { break-inside: avoid; }
@@ -166,6 +202,7 @@
        did, and the short cells in red on the grids. -->
   <h1>Roster</h1>
   <label class="site-pick">Restaurant <select id="site"></select></label>
+  <div class="roster-controls">
   <div class="modes views" id="views" role="group" aria-label="View">
     <button type="button" data-view="day">Day</button>
     <button type="button" data-view="3days">3 days</button>
@@ -178,6 +215,7 @@
     <button type="button" id="next-week" aria-label="Next week">&rsaquo;</button>
   </div>
   <div class="fill-bar" id="fill-bar"></div>
+  </div>
   <div class="days" id="days" role="tablist" aria-label="Day"></div>
   <div class="print-bar" id="print-bar">
     <label>Paper
@@ -289,7 +327,10 @@
     }
     // Step roster-day-status: the words for each status, and who covers whom.
     const STATUS_WORDS = { ON_DUTY: 'On duty', REST_DAY: 'Day off', ABSENT: 'Absent', SICK_LEAVE: 'Sick', LEAVE: 'Leave', FLOATER: 'Floater' };
-    const coverOf = (staffId, d) => data.entries.find((e) => e.business_date === d && e.status === 'ON_DUTY' && e.covering_staff_id === staffId && e.slot === 1) || null;
+    // Who covers `staffId` on `d`: the cover in any slot, lowest first, so a "both" cover (a
+    // later slot, ADR-131) is the cover everywhere, as on the server (issue #126; roster-fill-ii).
+    const coverOf = (staffId, d) => data.entries.filter((e) => e.business_date === d && e.status === 'ON_DUTY' && e.covering_staff_id === staffId)
+      .sort((a, b) => a.slot - b.slot)[0] || null;
     const nameOf = (id) => { const p = personById(id); return p ? p.name : 'someone'; };
     const statusOn = (p, d) => (firstJob(p.id, d) || {}).status || null;
 
@@ -368,6 +409,7 @@
         const tab = el('button', { type: 'button' }, el('span', { className: 'dname', textContent: DAY_NAMES[weekdayIndex(d)] }), el('span', { className: 'dnum', textContent: String(dayNum(d)) }));
         tab.setAttribute('role', 'tab');
         tab.setAttribute('aria-selected', d === day ? 'true' : 'false');
+        if ((data.short[d] || []).length) { tab.classList.add('has-short'); tab.setAttribute('aria-label', `${DAY_NAMES[weekdayIndex(d)]} ${dayNum(d)}, short`); }
         tab.addEventListener('click', () => { day = d; say(''); render(); });
         daysEl.append(tab);
       }
@@ -409,14 +451,14 @@
       const table = el('table', { className: 'grid ' + kind });
       const cols = dates.length + 1;
       const head = el('thead', {});
-      if (dates.some((d) => data.day_notes[d])) {
-        head.append(el('tr', { className: 'note-row' }, el('td', { className: 'corner', textContent: 'Note' }), ...dates.map((d) => el('td', { textContent: data.day_notes[d] || '' }))));
-      }
-      head.append(el('tr', {}, el('th', { className: 'corner', textContent: '' }), ...dates.map((d) => {
+      head.append(el('tr', {}, el('th', { className: 'corner', textContent: kind === 'week' ? weekLabel(data.dates) : '' }), ...dates.map((d) => {
         const th = el('th', { textContent: `${DAY_NAMES[weekdayIndex(d)]} ${dayNum(d)}` });
         if (d === data.business_date) th.className = 'today';
         return th;
       })));
+      if (dates.some((d) => data.day_notes[d])) {
+        head.append(el('tr', { className: 'note-row' }, el('td', { textContent: 'Note' }), ...dates.map((d) => el('td', { textContent: data.day_notes[d] || '' }))));
+      }
       table.append(head);
       const nobody = new Set(dates.filter((d) => !data.entries.some((e) => e.business_date === d && onDutyHere(e))));
       const body = el('tbody', {});
@@ -476,12 +518,15 @@
         for (const d of dates) {
           const td = el('td', {});
           for (const e of here.filter((x) => x.business_date === d && line.match(x))) {
+            if (e.covering_staff_id && statusOn({ id: e.covering_staff_id }, d) === 'ABSENT') {
+              td.append(el('div', { className: 'pcell' }, el('span', { className: 'absent-cell', textContent: `${nameOf(e.covering_staff_id)} absent` })));
+            }
             const p = personById(e.staff_id);
             const bits = [shortBreak(e.break_text), e.note].filter(Boolean).join(' ');
             const mark = p.visitor ? ` (${p.home_site})` : '';
             td.append(el('div', { className: 'pcell' + (line.grey || e.shift_active === 0 || !e.station_active ? ' greyed' : '') },
               el('b', { textContent: p.name + mark }), bits ? el('span', { className: 'brk', textContent: ' ' + bits }) : null,
-              e.covering_staff_id ? el('span', { className: 'cover-for', textContent: ` for ${nameOf(e.covering_staff_id)}` }) : null));
+              e.covering_staff_id ? el('span', { className: 'cover-for', textContent: statusOn({ id: e.covering_staff_id }, d) === 'ABSENT' ? ', covering' : ` for ${nameOf(e.covering_staff_id)}` }) : null));
           }
           // The station's own people (first line only): at another restaurant, or not set.
           if (i === 0) {
@@ -495,12 +540,12 @@
             }
             if (notSet.length) td.append(el('div', { className: 'pcell notset', textContent: `not set: ${notSet.join(', ')}` }));
           }
-          // A short row that day: the cell in red with how many are missing ("-1").
+          // A short row that day: the cell in red with how many are missing ("1 short").
           const short = line.shiftId === undefined ? null
             : (data.short[d] || []).find((x) => x.station_id === s.id && x.station_shift_id === line.shiftId);
           if (short) {
             td.classList.add('short-cell');
-            td.append(el('div', { className: 'miss', textContent: `-${short.minimum - short.on_duty}` }));
+            td.append(el('div', { className: 'miss', textContent: `${short.minimum - short.on_duty} short` }));
           }
           if (!td.childNodes.length) td.append(el('span', { className: 'none', textContent: nobody.has(d) ? 'not set' : '-' }));
           tr.append(td);
@@ -649,10 +694,14 @@
       const note = data.day_notes[day] || '';
       if (!note && !data.can_edit_all) return null;
       const part = el('div', { className: 'part' });
-      if (note) part.append(el('div', { className: 'note-day', textContent: note }));
-      if (data.can_edit_all) {
-        part.append(el('div', { className: 'actions' }, button(note ? 'Change the note' : 'Note for the day', () => openSheet({ kind: 'note' }))));
-      }
+      // A set note is itself the button that changes it (the mockup's one line).
+      if (note && data.can_edit_all) {
+        const b = button(`${note}  \u270E`, () => openSheet({ kind: 'note' }));
+        b.className = 'note-day note-edit';
+        b.setAttribute('aria-label', `Change the note: ${note}`);
+        part.append(b);
+      } else if (note) part.append(el('div', { className: 'note-day', textContent: note }));
+      else part.append(el('div', { className: 'actions' }, button('Note for the day', () => openSheet({ kind: 'note' }))));
       return part;
     }
 
@@ -672,6 +721,11 @@
         else if (e.status === 'ON_DUTY' && e.covering_staff_id && statusOn({ id: e.covering_staff_id }, day) !== 'ABSENT') {
           lines.push(`${name} covers ${nameOf(e.covering_staff_id)} · ${jobText(e)}`);
         }
+      }
+      // A cover worked on top of the person's own job ("both", ADR-131) is a later slot.
+      for (const e of data.entries.filter((x) => x.business_date === day && x.slot > 1 && x.site_code === data.site_code
+        && x.status === 'ON_DUTY' && x.covering_staff_id && statusOn({ id: x.covering_staff_id }, day) !== 'ABSENT')) {
+        lines.push(`${nameOf(e.staff_id)} covers ${nameOf(e.covering_staff_id)} · ${jobText(e)}`);
       }
       // A swap shows on both people's affected days (the server reads it from the history).
       // The record is kept for each person, so a pair shows once.
@@ -708,7 +762,7 @@
 
     // --- Fill (step roster-fill; ADR-096, ADR-130) ---
     // What the last Fill on this page did, kept while the same week is shown.
-    let lastFill = null; // { site, monday, placed }
+    let lastFill = null; // { site, monday, placed, unplaced: [{ date, staff_id, name, reason }] }
     const fillShown = () => Boolean(lastFill && lastFill.site === data.site_code && lastFill.monday === data.dates[0]);
     const weekPlaced = () => data.entries.some((e) => e.status === 'ON_DUTY' && e.site_code === data.site_code);
     const weekFilled = () => data.entries.some((e) => e.filled === 1 && homePeople().some((p) => p.id === e.staff_id));
@@ -741,8 +795,10 @@
     }
     async function fillTheWeek() {
       const at = { site: data.site_code, monday: data.dates[0] };
-      const json = await postWeek('/api/roster/fill', (j) => `Placed ${j.placed}, ${j.shorts.length ? `${j.shorts.length} short` : 'none short'}.`);
-      if (json) lastFill = { ...at, placed: json.placed };
+      // "Placed 181, 1 short, 1 not placed." (roster-fill-ii decision 1)
+      const json = await postWeek('/api/roster/fill', (j) => `Placed ${j.placed}, ${j.shorts.length ? `${j.shorts.length} short` : 'none short'}`
+        + `${(j.unplaced || []).length ? `, ${j.unplaced.length} not placed` : ''}.`);
+      if (json) lastFill = { ...at, placed: json.placed, unplaced: json.unplaced || [] };
       await load();
     }
     async function undoTheFill() {
@@ -803,8 +859,20 @@
       for (const { s, d } of shorts) {
         const label = s.row_name ? `${s.station_name} · ${s.row_name}` : s.station_name;
         part.append(el('div', { className: 'short' },
-          el('span', { className: 'short-text' }, `${DAY_NAMES[weekdayIndex(d)]} ${dayNum(d)} · ${label} `, el('span', { className: 'count', textContent: `-${s.minimum - s.on_duty}` })),
+          el('span', { className: 'short-text' }, `${DAY_NAMES[weekdayIndex(d)]} ${dayNum(d)} · ${label} `, el('span', { className: 'count', textContent: `${s.minimum - s.on_duty} short` })),
           canPlaceAt(s.station_id) ? button('Add someone', () => { day = d; say(''); render(); openSheet({ kind: 'add', short: s }); }) : null));
+      }
+      // Who Fill could not place, in red: tapping opens that person's sheet on that day.
+      for (const u of lastFill.unplaced) {
+        const p = personById(u.staff_id);
+        const text = `${DAY_NAMES[weekdayIndex(u.date)]} ${dayNum(u.date)} · ${p ? p.name : u.name} not placed - ${u.reason}`;
+        const open = p && canOpen(p, u.date);
+        const line = el(open ? 'button' : 'div', { className: 'short unplaced' }, el('span', { className: 'short-text', textContent: text }));
+        if (open) {
+          line.type = 'button';
+          line.addEventListener('click', () => { day = u.date; say(''); render(); openSheet({ kind: 'person', staffId: p.id }); });
+        }
+        part.append(line);
       }
       for (const e of data.entries.filter((x) => x.filled === 1 && x.status === 'ON_DUTY' && x.covering_staff_id)) {
         part.append(el('div', { className: 'change', textContent: `${DAY_NAMES[weekdayIndex(e.business_date)]} ${dayNum(e.business_date)} · ${nameOf(e.staff_id)} covers ${nameOf(e.covering_staff_id)} · ${jobText(e)}` }));
@@ -834,9 +902,27 @@
         e.covering_staff_id ? el('span', { className: 'tag warn', textContent: `covers ${nameOf(e.covering_staff_id)}` }) : null,
         ...swapsOn(day, p.id).map((s) => el('span', { className: 'tag warn', textContent: `swapped with ${nameOf(s.with_staff_id)}` })),
         e.closed_yesterday ? el('span', { className: 'tag warn', textContent: 'Closed yesterday' }) : null,
+        ...alsoTags(e),
       ];
       const off = !e.station_active || e.shift_active === 0;
       return who(p, bits, tags, off ? 'greyed' : '');
+    }
+
+    // Their other jobs that day at another station, on their first job's chip ("also Commissary").
+    function alsoTags(e) {
+      if (e.slot !== 1) return [];
+      return data.entries.filter((x) => x.staff_id === e.staff_id && x.business_date === e.business_date && x.slot > 1
+        && x.status === 'ON_DUTY' && x.station_id !== e.station_id && !x.covering_staff_id)
+        .map((x) => el('span', { className: 'tag', textContent: `also ${x.site_code === data.site_code ? stationName(x.station_id) : jobText(x)}` }));
+    }
+    // A row below its minimum that day: a dashed red chip ("+1 short") that opens Add someone.
+    function shortChip(s, shiftId) {
+      const short = (data.short[day] || []).find((x) => x.station_id === s.id && x.station_shift_id === shiftId);
+      if (!short) return null;
+      const text = `+ ${short.minimum - short.on_duty} short`;
+      const chip = el(canPlaceAt(s.id) ? 'button' : 'div', { className: 'who short-chip', textContent: text });
+      if (canPlaceAt(s.id)) { chip.type = 'button'; chip.addEventListener('click', () => openSheet({ kind: 'add', short })); }
+      return el('li', {}, chip);
     }
 
     function stationCards() {
@@ -848,7 +934,9 @@
         for (const r of s.rows) {
           card.append(el('div', { className: 'row-name', textContent: r.name }));
           const list = el('ul', { className: 'people' }, ...atStation.filter((e) => e.station_shift_id === r.id).map(entryLine));
-          if (!list.children.length) list.append(el('li', { className: 'empty', textContent: 'nobody' }));
+          const gap = shortChip(s, r.id);
+          if (!list.children.length && !gap) list.append(el('li', { className: 'empty', textContent: 'nobody' }));
+          if (gap) list.append(gap);
           card.append(list);
         }
         // Entries on no row, or on a switched-off row (greyed, its name shown).
@@ -876,6 +964,7 @@
             rest.append(who(p, `absent · ${c ? `covered by ${nameOf(c.staff_id)}` : 'no cover'}`, null, 'absent'));
           }
         }
+        if (!s.rows.length) { const gap = shortChip(s, null); if (gap) rest.append(gap); }
         if (rest.children.length) card.append(rest);
         if (!s.rows.length && !atStation.length && !rest.children.length) card.append(el('p', { className: 'empty', textContent: 'nobody' }));
         return card;
@@ -903,7 +992,7 @@
     // Leave and sick leave that day, with "+" (roster_all) for a leave over dates.
     function leaveBlock() {
       const off = homePeople().filter((p) => ['LEAVE', 'SICK_LEAVE'].includes(statusOn(p, day)));
-      const line = el('div', { className: 'dayoff' }, ...off.map((p) => personChip(p, `${p.name} · ${STATUS_WORDS[statusOn(p, day)]}`)));
+      const line = el('div', { className: 'dayoff' }, ...off.map((p) => personChip(p, `${p.name} · ${STATUS_WORDS[statusOn(p, day)]}${leaveUntil(p)}`)));
       if (!off.length) line.append(el('span', { className: 'empty', textContent: 'nobody' }));
       if (data.can_edit_all || data.can_edit_kitchen) {
         const add = button('+', () => openSheet({ kind: 'leave' }), 'add');
@@ -912,26 +1001,32 @@
       }
       return el('div', { className: 'part' }, el('h2', { textContent: 'Leave' }), line);
     }
+    // " to Dec 9" when the same leave runs past today in the week shown.
+    function leaveUntil(p) {
+      const status = statusOn(p, day);
+      let last = day;
+      for (let d = addDays(day, 1); data.dates.includes(d) && statusOn(p, d) === status; d = addDays(d, 1)) last = d;
+      return last === day ? '' : ` to ${MONTHS[Number(last.slice(5, 7)) - 1]} ${dayNum(last)}`;
+    }
     function floaterBlock() {
       const floaters = homePeople().filter((p) => statusOn(p, day) === 'FLOATER');
       if (!floaters.length) return null;
       return el('div', { className: 'part' }, el('h2', { textContent: 'Floater' }), el('div', { className: 'dayoff' }, ...floaters.map((p) => personChip(p, p.name))));
     }
-    // The paper's four totals; Absent and Floater under them when any.
+    // The paper's four totals, and Absent as a fifth amber tile when anyone is absent; Floater under them.
     function totalsBlock() {
       const t = data.totals[day];
       const part = el('div', { className: 'part' }, el('h2', { textContent: 'Totals' }));
       if (!t) return null;
       if (!t.roster_set) part.append(el('p', { className: 'empty', textContent: 'Roster not set for this day' }));
-      const list = el('dl', { className: 'totals' });
-      const row = (label, n, cls) => list.append(el('dt', { className: cls || '', textContent: label }), el('dd', { className: cls || '', textContent: String(n) }));
-      row('Present', t.present);
-      row('Day offs', t.day_off);
-      row('Leave', t.leave);
-      row('Head count', t.head_count, 'head');
-      if (t.absent) row('Absent', t.absent, 'sub');
-      if (t.floater) row('Floater', t.floater, 'sub');
-      part.append(list);
+      const tile = (label, n) => el('div', { className: 'tile' }, el('span', { className: 'n', textContent: String(n) }), label);
+      // Absent is a fifth tile, in amber, when anyone is absent; head count keeps them (roster-fill-ii).
+      const tiles = [tile('Present', t.present), tile('Day off', t.day_off), tile('Leave', t.leave)];
+      if (t.absent) { const a = tile('Absent', t.absent); a.classList.add('warn'); tiles.push(a); }
+      tiles.push(tile('Head count', t.head_count));
+      part.append(el('div', { className: 'tiles four' + (t.absent ? ' five' : '') }, ...tiles));
+      const more = [t.floater ? `Floater ${t.floater}` : ''].filter(Boolean);
+      if (more.length) part.append(el('p', { className: 'totals-more', textContent: more.join(' · ') }));
       return part;
     }
 

@@ -4765,6 +4765,7 @@ the text above where they differ.
   each; with one "both" cover, the second row stays short.
 
 ## Step roster-looks - the roster pages closer to the ADR-130 mockups (A6, ADR-137)
+**CLOSED 2026-12-05, PR #125 (`e867927`).**
 Built by Cowork in its sandbox: PR #125 (branch claude/roster-looks). public/roster.html only; no
 server, schema or rights change. Found by the 2026-12-05 compare (ADR-137) of the built Day view,
 person sheet and Week view against ADR-130's mockups, on `npm run seed:roster` (ADR-138).
@@ -4785,6 +4786,16 @@ What the supervisor sees:
 After the staff test (polish, ADR-137): the sheet beside the roster on desktop, the site picker on
 the title line, the mockup's "Day off / leave 8 / 1" row.
 
+**Decisions 2026-12-05 (issue #126, Cowork)**
+1. Head count with absent people, and Fill naming who it could not place, are NOT this step: both
+   are decided in "Step roster-fill-ii" (its decisions 1 and 2) and build there, after this PR.
+   #125 shows head count as the server sends it.
+2. An absent person's cover is found in any slot when the page shows it (issue #126 question 3, option 1):
+   Needs you and the absent chip read "Joy absent · covered by Tia" for a "both" cover (a later
+   slot, ADR-131), never "no cover"; the "both" cover's own line stays hidden then (no duplicate).
+   The person sheet keeps the slot-1 cover, matching the server, until roster-fill-ii decision 4.
+   Built on the branch (`4af7431`). No unit test: the page has none; the click-through checks it.
+
 Claude checks (seed:roster, Test Supervisor RA, 390px and desktop): the seed's Wednesday shows the
 Kitchen closer's "+ 1 short" chip and a red Wed tab; Monday shows Joy absent in amber with Gil
 "covers Joy", Max's chip "Leave to" his last leave day, Eli "also Commissary", four tiles;
@@ -4792,6 +4803,7 @@ Thursday's Needs you lists Xia's and Tia's covers; Week shows "1 short", "Joy ab
 columns; 3 days shows three columns at 390px with no sideways scroll; no console errors.
 
 ## Step roster-fill-ii - Fill names who it could not place; absents in the head count (A6)
+**CLOSED 2026-12-05, PR #128 (`95fb8d4`).**
 Decided by Naoki 2026-12-05 (Cowork, "your recs"). Found on `npm run seed:roster`: after a "both"
 cover on Thursday's Dining closer, Tia was left with no entry on Friday (the rest rule bars the
 Cashier's only row, an opener) and Fill said nothing; and a day with Joy absent counted 29, not 30.
@@ -4809,6 +4821,10 @@ Cashier's only row, an opener) and Fill said nothing; and a day with Joy absent 
    amber, when anyone is absent; the grids keep their Absent row. Head count on the roster no
    longer drops when someone is absent.
 3. **A cover on a day off keeps its words** ("Xia covers Hal"; 2026-12-04 decision 5 stands).
+4. **A "both" cover is the absent person's cover everywhere** (issue #126): the server's held
+   cover (coverEntryOf: Absent's "already covered", leftCovers' warning) and the person sheet's
+   held cover look in any slot, not slot 1 only, so a person covered by a "both" cover can't get a
+   second cover, and the sheet sends you to the cover's own sheet. A test for each.
 
 Touches: server/engines/roster.js, server/engines/roster.test.js, server/routes/roster.test.js,
 public/roster.html. No schema. After roster-looks (same page).
