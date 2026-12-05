@@ -6,6 +6,8 @@
 // at the pictures. Seed first with scripts/seed-roster-demo.js.
 //
 //   node scripts/roster-shots.js --url http://localhost:3100 --out "%USERPROFILE%\Desktop\Naoki\AuditApp-Assets\exports\screens\roster"
+//   add --scheme dark for the same pictures as a phone in dark mode sees them
+//   (file names end -dark).
 //
 // Needs Playwright (the ui-checks step adds it to the repo; until then, once:
 // `npm i --no-save playwright` and `npx playwright install chromium`).
@@ -16,6 +18,7 @@ const fs = require('fs');
 const args = process.argv.slice(2);
 const opt = (name, fallback) => { const i = args.indexOf(`--${name}`); return i >= 0 && args[i + 1] ? args[i + 1] : fallback; };
 const BASE = opt('url', 'http://localhost:3100').replace(/\/$/, '');
+const SCHEME = opt('scheme', 'light') === 'dark' ? 'dark' : 'light';
 const OUT = path.resolve(opt('out', path.join(require('os').homedir(), 'roster-screens')));
 const REPO = path.resolve(__dirname, '..');
 if (OUT === REPO || OUT.startsWith(REPO + path.sep)) {
@@ -50,7 +53,7 @@ const WIDTHS = [['390', 390, 844], ['desktop', 1440, 900]];
   let problems = 0;
   for (const [wName, w, h] of WIDTHS) {
     for (const [name, steps, viewportOnly] of STATES) {
-      const context = await browser.newContext({ viewport: { width: w, height: h } });
+      const context = await browser.newContext({ viewport: { width: w, height: h }, colorScheme: SCHEME });
       const page = await context.newPage();
       const errors = [];
       page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
@@ -70,7 +73,7 @@ const WIDTHS = [['390', 390, 844], ['desktop', 1440, 900]];
         await page.waitForLoadState('networkidle');
         await page.waitForTimeout(300);
       }
-      const file = path.join(OUT, `roster-${name}-${wName}.png`);
+      const file = path.join(OUT, `roster-${name}-${wName}${SCHEME === 'dark' ? '-dark' : ''}.png`);
       await page.screenshot({ path: file, fullPage: !viewportOnly });
       const sideways = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
       const bad = sideways > 0 || errors.length > 0;

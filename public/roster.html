@@ -63,6 +63,7 @@
     .changed { font-size: 0.85rem; color: var(--ink2); margin: 0.5rem 0 0; }
     /* The sheet: over the page, from the bottom on a phone. */
     .backdrop { position: fixed; inset: 0; background: rgba(35, 32, 25, 0.35); z-index: 20; }
+    @media screen and (prefers-color-scheme: dark) { .backdrop { background: rgba(0, 0, 0, 0.6); } }
     .sheet { position: fixed; left: 0; right: 0; bottom: 0; max-height: 88vh; overflow-y: auto; z-index: 21; background: var(--card); border-top: 1px solid var(--line2); border-radius: 14px 14px 0 0; padding: 1rem 1rem 1.5rem; box-sizing: border-box; }
     .sheet h2 { font-size: 1.15rem; margin: 0 0 0.2rem; }
     .sheet .sheet-sub { color: var(--ink2); margin: 0 0 0.3rem; }
