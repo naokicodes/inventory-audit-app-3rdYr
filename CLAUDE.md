@@ -12,7 +12,7 @@ Rules:
 
 If the answer is in the repo, the work happens here in Code. If it needs the restaurant, the staff, the Excel workbooks or a design choice across areas, it belongs in Naoki's Cowork (claude.ai Project) chat.
 
-- When a build or check hits such a question: stop, write `%USERPROFILE%\Desktop\Naoki\AuditApp-Assets\exports\to-cowork-<YYYY-MM-DD>-<topic or PR>.md` (e.g. `-pr132`; never overwrite an earlier note; the question, what you checked, the files involved) and tell Naoki to open a fresh Cowork chat with it. Never write private restaurant or staff details into this repo (it is public).
+- When a build or check hits such a question: stop, write `%USERPROFILE%\Desktop\Naoki\AuditApp-Assets\exports\to-cowork-<YYYY-MM-DD>-<topic or PR>.md` (e.g. `-pr132`; letters, numbers and hyphens only; if the path exists, add `-2`, `-3` until it is unused: never overwrite an earlier note; the question, what you checked, the files involved) and tell Naoki to open a fresh Cowork chat with it. Never write private restaurant or staff details into this repo (it is public).
 - When a build parks a question as a needs-architect issue, write each choice as:
   1. What the staff or supervisor would see (plain words, no code).
   2. Two or three numbered options, your recommendation first, with one line on why.
