@@ -132,7 +132,7 @@ those changes: build them on this branch as section 4 does, push, then review.
 **Decisions stay on main (ADR-138).** If the PR's diff adds or changes a `**Decisions <date>` or
 `**Added <date>` block in `docs/session-status.md`, or a file in `docs/decisions/`, do not review
 it: those come to main by Cowork (a `cowork/` docs PR or a drop-in, ADR-139). Remove them from the branch
-with a new commit (never an amend), write `%USERPROFILE%\Desktop\Naoki\AuditApp-Assets\exports\to-cowork-<date>.md`
+with a new commit (never an amend), write `%USERPROFILE%\Desktop\Naoki\AuditApp-Assets\exports\to-cowork-<date>-pr<n>.md` (never overwrite an earlier note)
 with the block's text and the PR number, and stop with "Waiting on Cowork".
 
 Run the review with the Agent tool, **subagent_type `pr-reviewer`**, giving it only the PR number.

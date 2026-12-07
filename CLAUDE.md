@@ -12,7 +12,7 @@ Rules:
 
 If the answer is in the repo, the work happens here in Code. If it needs the restaurant, the staff, the Excel workbooks or a design choice across areas, it belongs in Naoki's Cowork (claude.ai Project) chat.
 
-- When a build or check hits such a question: stop, write `%USERPROFILE%\Desktop\Naoki\AuditApp-Assets\exports\to-cowork-<YYYY-MM-DD>.md` (the question, what you checked, the files involved) and tell Naoki to open a fresh Cowork chat with it. Never write private restaurant or staff details into this repo (it is public).
+- When a build or check hits such a question: stop, write `%USERPROFILE%\Desktop\Naoki\AuditApp-Assets\exports\to-cowork-<YYYY-MM-DD>-<topic or PR>.md` (e.g. `-pr132`; never overwrite an earlier note; the question, what you checked, the files involved) and tell Naoki to open a fresh Cowork chat with it. Never write private restaurant or staff details into this repo (it is public).
 - When a build parks a question as a needs-architect issue, write each choice as:
   1. What the staff or supervisor would see (plain words, no code).
   2. Two or three numbered options, your recommendation first, with one line on why.
@@ -22,6 +22,7 @@ If the answer is in the repo, the work happens here in Code. If it needs the res
   A recommendation is not permission: the step stays parked, and nothing is built on any option, until Cowork answers the issue.
 
   Put the points left out of the step (including cubic's findings) in the issue too, so one issue holds everything that waits on Cowork.
+- One PR per step, on `main`: never stack a step's PR on another open PR. A step that needs another PR's code waits for that merge. A step with no section in `docs/dispatch-queue.md` is not built: stop and ask for the Cowork drop-in.
 - Git: never amend a pushed commit; add a new commit (the hook blocks force pushes).
 - Decisions never ride in a code PR (ADR-138): a `**Decisions <date>` or `**Added <date>` block in `docs/session-status.md`, or an ADR, reaches main by Cowork, never on a step's branch: a docs-only PR on a `cowork/` branch (merged first by Naoki's `/naoki-qs`) or a drop-in (ADR-139). A build that needs one parks (needs-architect issue), and the PR is rebuilt on top of main once it lands.
 - Where the repo stands: `node scripts/status-report.js` (ADR-139), never a summary from memory. A stop that waits on Cowork saves it and copies it to the clipboard (`/naoki-qs` section 8).

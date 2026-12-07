@@ -44,6 +44,19 @@ try {
   const text2 = fs.readFileSync(out, 'utf8');
   check('unanswered note carried in full', text2.includes('OPEN QUESTION TEXT'));
   check('answered note left out', !text2.includes('DONE QUESTION TEXT'));
+
+  // A note rewritten after its marker counts as unanswered again, and says why.
+  const stale = path.join(tmp, 'exports', 'to-cowork-2026-01-03-pr9.md');
+  fs.writeFileSync(stale, 'REWRITTEN QUESTION TEXT');
+  fs.writeFileSync(stale + '.answered', '');
+  const past = new Date(Date.now() - 60000), now = new Date();
+  fs.utimesSync(stale + '.answered', past, past);
+  fs.utimesSync(stale, now, now);
+  r = run(['--no-fetch', '--assets', tmp, '--inbox', tmp, '--out', out]);
+  const text3 = fs.readFileSync(out, 'utf8');
+  check('note newer than its marker is carried in full', text3.includes('REWRITTEN QUESTION TEXT'));
+  check('note newer than its marker is flagged', text3.includes('to-cowork-2026-01-03-pr9.md (newer than its marker)'));
+  check('note with a newer marker stays answered', !text3.includes('DONE QUESTION TEXT'));
 } finally {
   try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (e) { /* ignore */ }
 }
