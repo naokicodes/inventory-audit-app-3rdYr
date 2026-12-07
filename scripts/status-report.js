@@ -165,8 +165,22 @@ const failed = ls(path.join(INBOX, 'failed'), /\.py$/);
 say(`- Drop-ins waiting: ${waiting === null ? 'not reachable from here' : waiting.join(', ') || 'none'} · failed/: ${failed === null ? '-' : failed.join(', ') || 'none'}`);
 const exportsDir = path.join(ASSETS, 'exports');
 const notes = ls(exportsDir, /^to-cowork-.*\.md$/);
-const unanswered = notes === null ? null : notes.filter(n => !fs.existsSync(path.join(exportsDir, `${n}.answered`)));
-say(`- Code -> Cowork notes unanswered: ${unanswered === null ? 'not reachable from here' : unanswered.join(', ') || 'none'}`, '');
+// A note is unanswered with no .answered marker, or when the note is newer than its marker
+// (it was rewritten after the answer, so the old marker belongs to an older question).
+const mtime = f => { try { return fs.statSync(path.join(exportsDir, f)).mtimeMs; } catch (e) { return null; } };
+const noteState = n => {
+  const marker = `${n}.answered`;
+  const mine = mtime(n);
+  if (mine === null) return null; // the note vanished after the listing
+  const theirs = mtime(marker);
+  if (theirs === null) return 'no marker';
+  return mine > theirs ? 'newer than its marker' : null;
+};
+const unansweredNotes = notes === null ? null : notes.map(n => ({ n, state: noteState(n) })).filter(x => x.state);
+const unanswered = unansweredNotes && unansweredNotes.map(x => x.n);
+const unansweredLabel = unansweredNotes === null ? 'not reachable from here'
+  : unansweredNotes.map(x => x.state === 'newer than its marker' ? `${x.n} (newer than its marker)` : x.n).join(', ') || 'none';
+say(`- Code -> Cowork notes unanswered: ${unansweredLabel}`, '');
 
 // --- For Cowork: everything that waits on a decision, in full ---
 say('## For Cowork');
