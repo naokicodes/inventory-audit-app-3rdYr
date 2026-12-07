@@ -638,6 +638,7 @@ board; doubles; Schedule off; Leave needs a reason. Ships as beta-5.1. Opus, Hig
 click-through. Full spec: session-status.md -> "Step roster-dayoffs".
 
 ### Step workflow-notes - a note to Cowork never hides; no stacked PRs  [runnable]
+**CLOSED 2026-12-07, PR #135 (`e4963e9`).**
 Touches: scripts/status-report.js (and its test), CLAUDE.md, .claude/commands/naoki-qs.md
 2026-12-07: notes named by date and topic; the status script flags a note newer than its marker;
 one PR per step on main. Sonnet, Medium. Full spec: session-status.md -> "Step workflow-notes".

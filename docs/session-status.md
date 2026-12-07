@@ -4899,6 +4899,7 @@ back to People removes. A day off on a Filled day shows the amber note. Leave wi
 be saved. As Test Head Chef RA there is no Day offs view. No sideways scroll, no console errors.
 
 ## Step workflow-notes - a note to Cowork never hides; no stacked PRs (2026-12-07)
+**CLOSED 2026-12-07, PR #135 (`e4963e9`).**
 
 Decided 2026-12-07 (Naoki, Cowork). Found: on 12-05 a second note to Cowork reused
 `to-cowork-2026-12-05.md`, so the first note was lost and the old `.answered` marker now sits beside
