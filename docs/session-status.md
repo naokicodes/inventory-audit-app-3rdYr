@@ -136,6 +136,15 @@ to ADR-137; the index, and a map from handoff item numbers to records, is in
 `docs/decisions/README.md`. If an entry here and an ADR
 disagree, that is a bug: ask Naoki and fix both the same day.
 
+### 2026-12-07 Cowork (the supervisor's beta-5 test; the end-of-week check) - decided (in the steps)
+
+- From the supervisor's beta-5 test: day offs are slow to set day by day. His week: day offs and
+  leave first, then he places the openers by hand, then tries Fill once last week has data. New step
+  roster-dayoffs (one screen, one Save), shipped as beta-5.1. Leave there needs a reason (the server
+  already requires one); reasons stay out of Copy for GC (ADR-140).
+- New step workflow-notes: a note to Cowork never hides behind an older answer; no stacked PRs.
+- Forequarter: 0.3 kg a portion for now (the kitchen's latest data), in the step's 2026-12-07 block.
+
 ### 2026-12-05 Cowork (#122: roster-fill's three open choices) - decided (in the step)
 
 - Who moves first: as built. A "both" cover: at most one extra job a day from Fill. Start the
@@ -4834,6 +4843,79 @@ message says "1 not placed" and Fill's result lists the seed's Friday Tia "close
 red; tapping it opens Tia's sheet on that day. Monday's tiles read Present 20, Day off 8, Leave 1,
 Head count 30, and an amber Absent 1; the Week's Head count row reads 30 on Monday.
 
+## Step roster-dayoffs - the Day offs view: the week's day offs and leave on one screen, one Save (A6)
+
+Decided 2026-12-07 (Naoki, Cowork), from the supervisor's beta-5 test: setting day offs day by day
+is slow, and he wants them in before Fill or printing. His week: day offs and leave first, then the
+openers by hand, then Fill (it works best once last week has data). Fill keeps hand placements (as
+built). No schema change: REST_DAY and LEAVE rows exist. Ships as beta-5.1. Opus, High (a new
+engine function and route).
+
+What the supervisor sees: a fifth view, **Day offs**, after People (only when the week's
+`can_edit_all`; head chefs keep marking kitchen day offs on the day, ADR-136). "2. Day offs" in
+Set up the week opens it and marks the step checked (the same device key as now).
+
+- **Staged, one Save.** Every move is kept on the page until a sticky "Save" at the top (always
+  visible, "Save N changes") writes them all in one request. Leaving with unsaved changes warns.
+- **Phone (<768px):** 7 day rows (Mon-Sun) and an "Unassigned" row: the site's home people with no
+  day off or leave this week. Tap a day: pick someone from Unassigned. Tap a person (any row): pick
+  their day, or "Remove". A **double** (a second day off in the same week) only from a day: "Add a
+  double" lists people who already have a day off this week, then asks Day off or Leave.
+- **Computer (>=768px):** 7 day columns and a pinned "People" column on the right (= Unassigned).
+  Drag a person to a day, between days, or back to People to remove. Dropping someone who already
+  has a day off on another day is a double: the same Day off / Leave question.
+- **Leave needs a reason** (setEntry refuses LEAVE without one): picking Leave (a double or
+  Schedule off) shows a short required reason box. Reasons never show in Copy for GC (ADR-140).
+- **Schedule off:** pick a person, a start date on a calendar and a number of days in a row, Day off
+  or Leave, OK (staged; may run past this week). At most 366 days (MAX_LEAVE_DAYS); past 31 days the
+  page asks "Leave for N days, right?" as the Leave sheet does (#120).
+- **Chips:** ADR-140 shapes (dashed muted = day off or leave); nicknames only.
+- **After Fill:** a saved day off or leave that replaced an on-duty day (Fill's or by hand) shows
+  in amber after Save, with "Fill again or add a cover" and the days it hit.
+
+Server (server/engines/roster.js `setDayOffs`, route `POST /api/roster/day-offs`): body
+`{ site, monday, changes: [{ staff_id, date, status: REST_DAY | LEAVE | null, reason }] }`.
+- One withTransaction (nested calls join it): each change in order through the existing rules -
+  REST_DAY / LEAVE as setEntry slot 1 (it replaces the day's jobs), null as deleteEntry slot 1, and
+  only when that day is REST_DAY or LEAVE (refused on an on-duty day). Any refusal saves nothing.
+- Refused: an empty list, more than 500 changes, the same person and date twice, a person who is
+  not one of the site's home people, LEAVE without a reason. Rights per entry as setEntry checks
+  them; logged out 401.
+- Returns getWeek(site, monday) and `replaced: [{ date, staff_id, name }]` (on-duty days replaced),
+  plus leftCovers' warning when an absent day with a cover was replaced.
+
+Tests (server/engines/roster.test.js, server/routes/roster.test.js; made-up names): all or nothing
+(one bad change, nothing saved); a double; LEAVE without a reason refused; null on an on-duty day
+refused; duplicates refused; a range across two weeks; `replaced` after Fill; a head chef refused
+for a bar person; 401 logged out; the cap.
+
+Touches: server/engines/roster.js, server/engines/roster.test.js, server/routes/roster.js,
+server/routes/roster.test.js, public/roster.html. After roster-fill-ii (same page).
+
+Claude checks (seed:roster, Test Supervisor RA, light and dark, 390 and 1280): at 390, three people
+onto days by tapping, a double as Leave with a reason, Schedule off 3 days into next week, Save
+("Save 5 changes"), reload shows them; leaving unsaved warns. At 1280 the same by dragging, and
+back to People removes. A day off on a Filled day shows the amber note. Leave with no reason cannot
+be saved. As Test Head Chef RA there is no Day offs view. No sideways scroll, no console errors.
+
+## Step workflow-notes - a note to Cowork never hides; no stacked PRs (2026-12-07)
+
+Decided 2026-12-07 (Naoki, Cowork). Found: on 12-05 a second note to Cowork reused
+`to-cowork-2026-12-05.md`, so the first note was lost and the old `.answered` marker now sits beside
+a new question; the status script counts any note with a marker as answered. Stacked PRs made
+/naoki-qs stop one after another (#132-#134).
+
+- Notes are named `to-cowork-<YYYY-MM-DD>-<topic or PR>.md` (e.g. `-pr132`); never overwrite a
+  note. CLAUDE.md and .claude/commands/naoki-qs.md say so.
+- scripts/status-report.js: a note is unanswered when it has no `.answered` marker or the note is
+  newer (mtime) than its marker; list both kinds. A test for each.
+- CLAUDE.md: one PR per step, on main; never stack a step's PR on another open PR. A step needing
+  another PR's code waits for that merge. A step with no section in docs/dispatch-queue.md is not
+  built: stop and ask for the Cowork drop-in.
+
+Touches: scripts/status-report.js and its test, CLAUDE.md, .claude/commands/naoki-qs.md. Sonnet,
+Medium. No public/ change.
+
 ## Step tonight-picks - tonight's kitchen counter and other picks, with reassignment (A6)
 
 Decided ADR-014, ADR-017 and ADR-037. DEPENDS ON roster-day-status.
@@ -6855,6 +6937,11 @@ Touches: server/db/seed-data.json, server/db/commissary-seed-data.json, server/d
 and each test that reads M05 from the seed files. Data only: no click-through.
 
 Not in scope: changing an existing database (Settings, ADR-116); carrying Shortplate stock over.
+
+**Added 2026-12-07 (Naoki).** Portions: **0.3 kg (300 g) per serving** for the braised beef, the
+nilaga and Kare-Kare, from the kitchen's latest data (replaces 0.2 kg above); a later real figure
+replaces it. The kitchen has used Forequarter for all three since 2026-12-01; the step still waits
+for Naoki's word that the switch is official.
 
 ## Step token-diet - the click-through in its own subagent; the rules digest (A17, 2026-11-23)
 **CLOSED 2026-11-23, PR #96 (`12b5e65`).**

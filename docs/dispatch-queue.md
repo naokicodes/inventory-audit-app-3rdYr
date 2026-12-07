@@ -631,6 +631,17 @@ counts absent people, Absent a fifth tile; a "both" cover is the absent person's
 any slot (issue #126). Sonnet, High. PUBLIC -> click-through. Full spec:
 session-status.md -> "Step roster-fill-ii".
 
+### Step roster-dayoffs - the Day offs view: the week's day offs and leave on one screen, one Save  [runnable]
+Touches: server/engines/roster.js, server/engines/roster.test.js, server/routes/roster.js, server/routes/roster.test.js, public/roster.html
+2026-12-07, from the supervisor's beta-5 test: day offs first, one Save; phone rows / computer
+board; doubles; Schedule off; Leave needs a reason. Ships as beta-5.1. Opus, High. PUBLIC ->
+click-through. Full spec: session-status.md -> "Step roster-dayoffs".
+
+### Step workflow-notes - a note to Cowork never hides; no stacked PRs  [runnable]
+Touches: scripts/status-report.js (and its test), CLAUDE.md, .claude/commands/naoki-qs.md
+2026-12-07: notes named by date and topic; the status script flags a note newer than its marker;
+one PR per step on main. Sonnet, Medium. Full spec: session-status.md -> "Step workflow-notes".
+
 ### 3zp. Step tonight-picks - tonight's kitchen counter and other picks  [blocked: roster-fill]
 Touches: server/db/schema.sql, server/engines/tonightPicks.js, server/engines/tonightPicks.test.js, server/routes/roster.js, server/routes/roster.test.js, public/roster.html
 PUBLIC -> click-through. Full spec: session-status.md -> "Step tonight-picks".
