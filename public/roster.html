@@ -1399,7 +1399,8 @@
         say(`${String(json.error || `Could not save (${res.status})`).replace(/[.!]?$/, '.')} Nothing was saved.`, 'error');
         return;
       }
-      staged.clear();
+      // Only what was sent is dropped: a change staged while the request was out stays.
+      for (const c of changes) if (staged.get(offKey(c.staff_id, c.date)) === c) staged.delete(offKey(c.staff_id, c.date));
       lastDayOffs = { site: data.site_code, monday: data.dates[0], replaced: json.replaced || [] };
       say(`Saved ${changes.length} day${changes.length === 1 ? '' : 's'}.${json.warning ? ` ${json.warning}.` : ''}`, 'success');
       await load();
