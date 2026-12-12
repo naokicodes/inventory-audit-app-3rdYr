@@ -164,7 +164,7 @@ test('landing-sales: pos=fc returns the landing body, no money field, token not 
     nameMap: MAP_LS, env: { LOYVERSE_SILINGAN_TOKEN: 's', LOYVERSE_LIKOD_TOKEN: 'l', LOYVERSE_FC_TOKEN: 'f' }, fetchImpl: fetchFc(),
   });
   assert.strictEqual(r.status, 200);
-  assert.deepStrictEqual(Object.keys(r.body), ['date', 'group', 'accounts', 'landing', 'pizza', 'other', 'fetchedAt']);
+  assert.deepStrictEqual(Object.keys(r.body), ['date', 'group', 'accounts', 'landing', 'pizza', 'trays', 'groups', 'other', 'fetchedAt']);
   assert.strictEqual(r.body.group, 'fc');
   assert.deepStrictEqual(r.body.accounts.map(a => a.label), ['FC']);
   assert.deepStrictEqual(r.body.landing, [
@@ -187,6 +187,62 @@ test('landing-sales: pos=fc with the committed map lists its 27 lines in order; 
   assert.strictEqual(r.body.landing[26].line, 'QUARTER');
   const leftSide = await handlePreview({ date: '2026-10-03' }, { env, fetchImpl: fetchFc() });
   assert.deepStrictEqual(leftSide.body.pizza.columns, ['silingan', 'likod']);
+});
+
+// Step kitchen-sales-groups (ADR-141), through the route with the committed
+// map: a Likod beer rung on Silingan's POS shows under Likod menu, Silingan
+// column; a tray is listed, never counted; nothing of it in Unmatched.
+test('kitchen-sales-groups: the committed map sorts trays and groups on both sides; no money field', async () => {
+  const sale = (lines) => [{ receipt_date: '2026-10-03T03:00:00Z', receipt_type: 'SALE', cancelled_at: null,
+    line_items: lines.map(([item_name, quantity, item_id]) => ({ item_name, quantity, item_id, variant_id: 'v', price: 450, total_money: 1800 })) }];
+  const receipts = {
+    s: sale([['Red Horse', 2, 's-rh'], ['Kare-Kare Trays', 1, 's-kt'], ['Kare-Kare', 1, 's-kk']]),
+    l: sale([['Beef Kare-Kare', 3, 'l-bk'], ['Mango Shake', 1, 'l-ms']]),
+    f: sale([['AGLIO OLIO - Old Price', 2, 'f-ao'], ['Iced Tea Pitcher', 1, 'f-it']]),
+  };
+  const catalogs = {
+    s: { items: [{ id: 's-rh', item_name: 'Red Horse', category_id: 'rtd' }, { id: 's-kt', item_name: 'Kare-Kare Trays', category_id: 'ft' }],
+      categories: [{ id: 'rtd', name: 'A.LIKOD RTD' }, { id: 'ft', name: 'FOOD TRAYS' }] },
+    l: { items: [{ id: 'l-ms', item_name: 'Mango Shake', category_id: 'sh' }], categories: [{ id: 'sh', name: 'Shake' }] },
+    f: { items: [{ id: 'f-ao', item_name: 'AGLIO OLIO - Old Price', category_id: 'ft' }, { id: 'f-it', item_name: 'Iced Tea Pitcher', category_id: 'pt' }],
+      categories: [{ id: 'ft', name: 'FOOD TRAYS' }, { id: 'pt', name: 'PITCHERS' }] },
+  };
+  const fetchImpl = async (url, opts) => {
+    const token = opts.headers.Authorization.replace('Bearer ', '');
+    const u = new URL(url);
+    const kind = u.pathname.split('/').pop();
+    const list = kind === 'receipts' ? receipts[token] : catalogs[token][kind];
+    return { status: 200, text: async () => '', json: async () => ({ [kind]: list, cursor: null }) };
+  };
+  const env = { LOYVERSE_SILINGAN_TOKEN: 's', LOYVERSE_LIKOD_TOKEN: 'l', LOYVERSE_FC_TOKEN: 'f' };
+
+  const left = await handlePreview({ date: '2026-10-03' }, { env, fetchImpl, cache: createCache() });
+  assert.strictEqual(left.status, 200);
+  assert.deepStrictEqual(Object.keys(left.body), ['date', 'accounts', 'dishes', 'unmatched', 'idCandidates', 'pizza', 'trays', 'groups', 'fetchedAt']);
+  const kk = left.body.dishes.find(d => d.dish_code === 'D044');
+  assert.deepStrictEqual([kk.silingan, kk.likod, kk.total], [1, 3, 4]);
+  assert.deepStrictEqual(left.body.trays.rows, [{ name: 'Kare-Kare Trays', silingan: 1, likod: 0, total: 1 }]);
+  assert.deepStrictEqual(left.body.groups.map(g => [g.label, g.rows]), [
+    ['Silingan drinks & cakes', [{ name: 'Mango Shake', silingan: 0, likod: 1, total: 1 }]],
+    ['Likod menu', [{ name: 'Red Horse', silingan: 2, likod: 0, total: 2 }]],
+  ]);
+  assert.deepStrictEqual(left.body.unmatched, []);
+
+  const fc = await handlePreview({ date: '2026-10-03', pos: 'fc' }, { env, fetchImpl, cache: createCache() });
+  assert.deepStrictEqual(fc.body.trays.rows, [{ name: 'AGLIO OLIO - Old Price', fc: 2, total: 2 }]);
+  assert.deepStrictEqual(fc.body.groups.map(g => [g.label, g.rows]), [['Drinks', [{ name: 'Iced Tea Pitcher', fc: 1, total: 1 }]]]);
+  assert.deepStrictEqual(fc.body.other, []);
+  // Keys, not text: FC's "AGLIO OLIO - Old Price" is an item name.
+  for (const body of [left.body, fc.body]) {
+    const keys = new Set();
+    (function walk(v) {
+      if (Array.isArray(v)) v.forEach(walk);
+      else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) { keys.add(k); walk(x); }
+    })(body);
+    for (const k of keys) assert.ok(!/price|money|cost/i.test(k), `money key in a body: ${k}`);
+    const text = JSON.stringify(body);
+    assert.ok(!text.includes('450') && !text.includes('1800'), 'a money value leaked');
+  }
 });
 
 test('loyverse-fc: an unset FC token fails only FC; the left side is untouched', async () => {

@@ -2,7 +2,10 @@
 // of the Loyverse port (docs/loyverse-sync.md -> "Dry-run sync for a date").
 // Per-dish sales from the Silingan + Likod Loyverse accounts for one business
 // date, and (Step landing-sales, ADR-094) FC's side by FC's landing lines.
-// Both sides add a Pizza table from each account's pizza list.
+// Both sides add a Pizza table from each account's pizza list, and (Step
+// kitchen-sales-groups, ADR-141) Trays and the map's category groups. A receipt
+// line lands in one place only: tray, dish, pizza, group, else Unmatched (FC:
+// "other", shown as Not on the landing).
 //
 // WRITES NOTHING: no table, no migration, not on the audit engine's path
 // (rule 14). Pure logic plus an injected fetch, so tests never touch the
@@ -10,7 +13,8 @@
 // same module.
 //
 // Only item_name, quantity, item_id, variant_id and variant_name are read
-// from a line item (and id, item_name, category_id, deleted_at from /items) -
+// from a line item (and id, item_name, category_id, deleted_at from /items;
+// id and name from /categories) -
 // never a price or money field - and the token never appears in any output or
 // error text.
 
@@ -145,14 +149,17 @@ function num(q) {
   return Number.isFinite(n) ? n : 0;
 }
 
-// One account: fetch, keep, resolve. Never throws - a failure comes back as
-// { ok:false, error }. With a pizza list in the map (`rule`), it also reads
-// the account's /items and /categories for the Pizza table (Step
-// landing-sales): `pizza` is the account's rows, or null with catalogError when
-// that read fails; undefined when the map lists no pizza for the account.
-async function previewAccount({ account, date, dishes, env, fetchImpl, rule = null }) {
+// One account: fetch, keep, sort. Never throws - a failure comes back as
+// { ok:false, error }. `rules` (accountRules) says what the account's lines
+// sort into; when one needs a category, the account's /items and /categories
+// are read once (readCatalog). If that read fails, `catalogError` is set, the
+// pizza part is null (as before), trays by name still sort, and the lines of a
+// FOOD TRAYS or group category fall to Unmatched, so nothing hides. `pizza` is
+// the account's rows, null when its catalog failed, undefined when the map
+// lists no pizza for the account.
+async function previewAccount({ account, date, dishes, env, fetchImpl, rules }) {
   const status = { label: account.label, ok: false, receiptsScanned: 0, receiptsKept: 0, receiptTypes: {}, lastReceiptAt: null };
-  const noPizza = rule ? null : undefined;
+  const noPizza = rules.pizza ? null : undefined;
   const token = env[account.tokenEnv];
   if (!token) {
     status.error = 'token not set';
@@ -167,15 +174,11 @@ async function previewAccount({ account, date, dishes, env, fetchImpl, rule = nu
     return { status, pizza: noPizza };
   }
 
-  let pizzaItems = null;
-  if (rule) {
-    try {
-      pizzaItems = await fetchPizzaItems({ rule, token, fetchImpl });
-    } catch (err) {
-      status.catalogError = redact(err, token);
-    }
-  }
+  const catalog = await readCatalog({ rules, token, fetchImpl, status });
+  const pizzaItems = rules.pizza && catalog ? pizzaList(catalog, rules.pizza) : null;
   const pizzaSold = new Map(); // item_id -> net quantity
+  const trays = new Map(); // normalized name -> { name, quantity } (net)
+  const groups = new Map(rules.groups.map(g => [g.key, new Map()]));
 
   const resolve = buildResolver(dishes, account.key);
   const quantities = new Map(); // dish_code -> qty
@@ -190,24 +193,33 @@ async function previewAccount({ account, date, dishes, env, fetchImpl, rule = nu
     if (receipt.cancelled_at) continue;
     if (businessDate(receipt.receipt_date) !== date) continue;
     status.receiptsKept++;
-    // Diagnostic only: REFUND receipts are still counted like sales (GAS
-    // behaviour); the real port decides how refunds subtract.
+    // Diagnostic only: REFUND receipts are still counted like sales in the
+    // dish table (GAS behaviour); the real port decides how refunds subtract.
     if (receipt.receipt_type) {
       status.receiptTypes[receipt.receipt_type] = (status.receiptTypes[receipt.receipt_type] || 0) + 1;
     }
-    // The Pizza table subtracts a REFUND's lines; the dish table keeps
-    // counting them like sales (above).
-    const pizzaSign = receipt.receipt_type === 'REFUND' ? -1 : 1;
+    // Pizza, Trays and the groups subtract a REFUND's lines; the dish table
+    // keeps counting them like sales (above).
+    const sign = receipt.receipt_type === 'REFUND' ? -1 : 1;
     let hasKitchenLine = false;
     for (const line of receipt.line_items || []) {
       const { item_name, quantity, item_id, variant_id, variant_name } = line;
       const qty = num(quantity);
-      if (pizzaItems && pizzaItems.has(item_id)) {
-        pizzaSold.set(item_id, (pizzaSold.get(item_id) || 0) + pizzaSign * qty);
+      const name = item_name == null ? '' : String(item_name);
+      const category = categoryOf(catalog, item_id);
+      // 1. A tray: listed, never counted.
+      if (isTray(rules.tray, name, category)) {
+        addNamed(trays, name, sign * qty);
+        continue;
       }
+      // 2. A dish (below). 3. Pizza. 4. A group, by the item's category in
+      // this account. 5. Unmatched.
       const match = resolve(item_name);
       if (!match) {
-        unmatched.set(item_name, (unmatched.get(item_name) || 0) + qty);
+        const group = groupOf(rules.groups, category);
+        if (pizzaItems && pizzaItems.has(item_id)) pizzaSold.set(item_id, (pizzaSold.get(item_id) || 0) + sign * qty);
+        else if (group) addNamed(groups.get(group.key), name, sign * qty);
+        else unmatched.set(item_name, (unmatched.get(item_name) || 0) + qty);
         continue;
       }
       hasKitchenLine = true;
@@ -247,7 +259,10 @@ async function previewAccount({ account, date, dishes, env, fetchImpl, rule = nu
     quantities,
     unmatched: [...unmatched].map(([item_name, quantity]) => ({ account: account.label, item_name, quantity })),
     idCandidates: [...candidates.values()],
-    pizza: rule ? (pizzaItems ? pizzaRows(pizzaItems, pizzaSold) : null) : undefined,
+    pizza: rules.pizza ? (pizzaItems ? pizzaRows(pizzaItems, pizzaSold) : null) : undefined,
+    trays,
+    groups,
+    catalogOk: catalog !== null || !needsCatalog(rules),
   };
 }
 
@@ -260,14 +275,15 @@ function groupAccounts(nameMap, group) {
 // The full preview for one business date. `env` holds the tokens (normally
 // process.env); `fetchImpl` is injected (normally global fetch). Reads only
 // the silingan-likod accounts, so FC's token (set or not) never touches it.
-// `pizza` (Step landing-sales) is the two accounts' Pizza table, or null.
+// `pizza` (Step landing-sales) is the two accounts' Pizza table, or null;
+// `trays` and `groups` (Step kitchen-sales-groups) the side's sold-only tables.
 async function computePreview({ date, nameMap = loadNameMap(), env = process.env, fetchImpl = fetch }) {
   if (!isValidDate(date)) throw new Error('date must be YYYY-MM-DD');
   const dishes = nameMap.dishes || [];
   const accounts = groupAccounts(nameMap, DISH_GROUP);
 
   const results = await Promise.all(accounts.map(account =>
-    previewAccount({ account, date, dishes, env, fetchImpl, rule: pizzaRule(nameMap, account.key) })
+    previewAccount({ account, date, dishes, env, fetchImpl, rules: accountRules(nameMap, account.key) })
   ));
 
   const byKey = {};
@@ -290,6 +306,8 @@ async function computePreview({ date, nameMap = loadNameMap(), env = process.env
     unmatched: results.flatMap(r => r.unmatched || []),
     idCandidates: results.flatMap(r => r.idCandidates || []),
     pizza: pizzaTable(accounts, results),
+    trays: traysTable(nameMap, accounts, results),
+    groups: groupTables(nameMap, DISH_GROUP, accounts, results),
   };
 }
 
@@ -326,10 +344,11 @@ function pizzaRule(nameMap, key) {
   };
 }
 
-// The account's pizza items from its /items and /categories: item_id ->
-// { name, deleted }. Deleted items and categories are asked for too: an item
-// sold that day may have been deleted since. Throws on a failed call.
-async function fetchPizzaItems({ rule, token, fetchImpl }) {
+// The account's catalog from its /items and /categories: item_id -> { name,
+// category (normalized category name, undefined when none), deleted }.
+// Deleted items and categories are asked for too: an item sold that day may
+// have been deleted since. Throws on a failed call.
+async function fetchCatalog({ token, fetchImpl }) {
   const [items, categories] = await Promise.all([
     fetchPaged({ url: ITEMS_URL, query: { show_deleted: 'true' }, listKey: 'items', token, fetchImpl }),
     fetchPaged({ url: CATEGORIES_URL, query: { show_deleted: 'true' }, listKey: 'categories', token, fetchImpl }),
@@ -337,10 +356,22 @@ async function fetchPizzaItems({ rule, token, fetchImpl }) {
   const catName = new Map(categories.map(c => [c.id, normalize(c.name)]));
   const out = new Map();
   for (const item of items) {
-    const cat = item.category_id != null ? catName.get(item.category_id) : undefined;
-    const name = item.item_name == null ? '' : String(item.item_name);
-    if ((cat !== undefined && rule.categories.has(cat)) || rule.matchName(name)) {
-      out.set(item.id, { name, deleted: !!item.deleted_at });
+    out.set(item.id, {
+      name: item.item_name == null ? '' : String(item.item_name),
+      category: item.category_id != null ? catName.get(item.category_id) : undefined,
+      deleted: !!item.deleted_at,
+    });
+  }
+  return out;
+}
+
+// The pizza items of a catalog (the map's categories or item names):
+// item_id -> { name, deleted }.
+function pizzaList(catalog, rule) {
+  const out = new Map();
+  for (const [id, item] of catalog) {
+    if ((item.category !== undefined && rule.categories.has(item.category)) || rule.matchName(item.name)) {
+      out.set(id, { name: item.name, deleted: item.deleted });
     }
   }
   return out;
@@ -393,6 +424,124 @@ function pizzaTable(accounts, results) {
   return { columns: cols.map(c => c.key), rows };
 }
 
+// --- Trays and groups (Step kitchen-sales-groups, ADR-141) ---
+// The map's `trays` (every account): `words` - a name holding one of them as
+// a whole word, any capitals, is a tray - and `categories`. null when the map
+// has none.
+function trayRule(nameMap) {
+  const t = nameMap.trays;
+  if (!t) return null;
+  const words = (t.words || []).map(normalize).filter(Boolean)
+    .map(w => w.replace(/[.*+?^${}()|[\]\\\/-]/g, '\\$&'));
+  const re = words.length ? new RegExp(`(^|[^a-z0-9])(${words.join('|')})($|[^a-z0-9])`) : null;
+  return { re, categories: new Set((t.categories || []).map(normalize)) };
+}
+
+function isTray(rule, name, category) {
+  if (!rule) return false;
+  if (rule.re && rule.re.test(normalize(name))) return true;
+  return category !== undefined && rule.categories.has(category);
+}
+
+// Does group `g` of the map list categories for account `key`?
+function groupLists(g, key) {
+  const cats = g.categories && g.categories[key];
+  return Array.isArray(cats) && cats.length > 0;
+}
+
+// One account's groups (those listing categories for it), names normalized.
+function accountGroups(nameMap, key) {
+  return (nameMap.groups || []).filter(g => groupLists(g, key))
+    .map(g => ({ key: g.key, categories: new Set(g.categories[key].map(normalize)) }));
+}
+
+function groupOf(groups, category) {
+  if (category === undefined) return null;
+  return groups.find(g => g.categories.has(category)) || null;
+}
+
+// What one account's lines sort into, from the map.
+function accountRules(nameMap, key) {
+  return { pizza: pizzaRule(nameMap, key), tray: trayRule(nameMap), groups: accountGroups(nameMap, key) };
+}
+
+// The catalog is read only when a rule needs an item's category.
+function needsCatalog(rules) {
+  return !!rules.pizza || !!(rules.tray && rules.tray.categories.size) || rules.groups.length > 0;
+}
+
+// The catalog when the rules need it; null when not needed or when it failed
+// (then status.catalogError says why, never with the token).
+async function readCatalog({ rules, token, fetchImpl, status }) {
+  if (!needsCatalog(rules)) return null;
+  try {
+    return await fetchCatalog({ token, fetchImpl });
+  } catch (err) {
+    status.catalogError = redact(err, token);
+    return null;
+  }
+}
+
+function categoryOf(catalog, itemId) {
+  const item = catalog ? catalog.get(itemId) : undefined;
+  return item ? item.category : undefined;
+}
+
+// A sold-only table of one side. `cols` is [{ key, named }]: `named` is the
+// account's normalized name -> { name, quantity } (net), or null when that
+// account's part is unknown. Rows join by normalized name and list only a
+// name with a non-zero net; an unknown cell is null and the total sums the
+// known ones (dishTotal's rule). Biggest total first, then by name. `rows` is
+// null when every column is unknown.
+function soldTable(cols) {
+  const columns = cols.map(c => c.key);
+  if (cols.every(c => !c.named)) return { columns, rows: null };
+  const joined = new Map(); // normalized name -> { name, counts }
+  for (const { key, named } of cols) {
+    if (!named) continue;
+    for (const [norm, { name, quantity }] of named) {
+      if (quantity === 0) continue;
+      if (!joined.has(norm)) joined.set(norm, { name, counts: {} });
+      joined.get(norm).counts[key] = quantity;
+    }
+  }
+  const rows = [...joined.values()].map(({ name, counts }) => {
+    const row = { name };
+    let total = 0;
+    for (const { key, named } of cols) {
+      row[key] = named ? (counts[key] || 0) : null;
+      if (row[key] !== null) total += row[key];
+    }
+    row.total = total;
+    return row;
+  });
+  rows.sort((a, b) => b.total - a.total || byName(a.name.toLowerCase(), b.name.toLowerCase()));
+  return { columns, rows };
+}
+
+// The side's Trays table, or null when the map has no trays or every account
+// of the side failed. A failed catalog keeps the account's trays by name.
+function traysTable(nameMap, accounts, results) {
+  if (!nameMap.trays || results.every(r => !r.status.ok)) return null;
+  return soldTable(accounts.map((account, i) => ({
+    key: account.key, named: results[i].status.ok ? results[i].trays : null,
+  })));
+}
+
+// The side's groups in the map's order: [{ key, label, columns, rows }]. An
+// account's cell is null when its receipts failed, or when the group lists
+// categories for it and its catalog failed (those lines went to Unmatched).
+function groupTables(nameMap, posGroup, accounts, results) {
+  return (nameMap.groups || []).filter(g => g.group === posGroup).map(g => {
+    const { columns, rows } = soldTable(accounts.map((account, i) => {
+      const r = results[i];
+      const known = r.status.ok && (r.catalogOk || !groupLists(g, account.key));
+      return { key: account.key, named: known ? (r.groups.get(g.key) || new Map()) : null };
+    }));
+    return { key: g.key, label: g.label, columns, rows };
+  });
+}
+
 function byName(a, b) {
   return a < b ? -1 : a > b ? 1 : 0;
 }
@@ -432,14 +581,15 @@ function landingRule(nameMap) {
 
 // One FC account. The receipt pass of the old category view (loyverse-fc):
 // the window, cancelled skipped, the business date, a REFUND's lines subtract
-// (ADR-076), never a money field. Each line's item_name resolves against
-// fcLanding first, then the account's pizza list (by item_id), else "other".
-// If /items or /categories fails, the landing still counts (it needs names
-// only), pizza is null with catalogError, and pizza sales fall into other.
-// Never throws.
-async function fcAccount({ account, date, env, fetchImpl, rule, landing }) {
+// (ADR-076), never a money field. Each line lands in one place (ADR-141): a
+// tray, else fcLanding by item_name, else the account's pizza list (by
+// item_id), else a group by the item's category, else "other". If /items or
+// /categories fails, the landing still counts (it needs names only), trays by
+// name still sort, pizza is null with catalogError, and pizza, FOOD TRAYS and
+// group sales fall into other. Never throws.
+async function fcAccount({ account, date, env, fetchImpl, rules, landing }) {
   const status = { label: account.label, ok: false, receiptsScanned: 0, receiptsKept: 0, receiptTypes: {}, lastReceiptAt: null };
-  const noPizza = rule ? null : undefined;
+  const noPizza = rules.pizza ? null : undefined;
   const token = env[account.tokenEnv];
   if (!token) {
     status.error = 'token not set';
@@ -454,17 +604,13 @@ async function fcAccount({ account, date, env, fetchImpl, rule, landing }) {
     return { status, pizza: noPizza };
   }
 
-  let pizzaItems = null;
-  if (rule) {
-    try {
-      pizzaItems = await fetchPizzaItems({ rule, token, fetchImpl });
-    } catch (err) {
-      status.catalogError = redact(err, token);
-    }
-  }
+  const catalog = await readCatalog({ rules, token, fetchImpl, status });
+  const pizzaItems = rules.pizza && catalog ? pizzaList(catalog, rules.pizza) : null;
 
   const landed = []; // { entry, name, quantity }
   const pizzaSold = new Map(); // item_id -> net quantity
+  const trays = new Map(); // normalized name -> { name, quantity }
+  const groups = new Map(rules.groups.map(g => [g.key, new Map()]));
   const other = new Map(); // normalized name -> { name, quantity }
   let lastReceiptAtMs = -Infinity;
   status.receiptsScanned = receipts.length;
@@ -482,9 +628,13 @@ async function fcAccount({ account, date, env, fetchImpl, rule, landing }) {
       hasLine = true;
       const name = item_name == null ? '' : String(item_name);
       const qty = sign * num(quantity);
+      const category = categoryOf(catalog, item_id);
+      if (isTray(rules.tray, name, category)) { addNamed(trays, name, qty); continue; }
       const entry = landing.entryFor(name);
+      const group = groupOf(rules.groups, category);
       if (entry) landed.push({ entry, name, quantity: qty });
       else if (pizzaItems && pizzaItems.has(item_id)) pizzaSold.set(item_id, (pizzaSold.get(item_id) || 0) + qty);
+      else if (group) addNamed(groups.get(group.key), name, qty);
       else addNamed(other, name, qty);
     }
     if (hasLine) {
@@ -500,7 +650,10 @@ async function fcAccount({ account, date, env, fetchImpl, rule, landing }) {
   return {
     status,
     landed,
-    pizza: rule ? (pizzaItems ? pizzaRows(pizzaItems, pizzaSold) : null) : undefined,
+    pizza: rules.pizza ? (pizzaItems ? pizzaRows(pizzaItems, pizzaSold) : null) : undefined,
+    trays,
+    groups,
+    catalogOk: catalog !== null || !needsCatalog(rules),
     other,
   };
 }
@@ -508,14 +661,15 @@ async function fcAccount({ account, date, env, fetchImpl, rule, landing }) {
 // FC's side of Kitchen Sales (ADR-094): every landing line in the sheet's
 // order (0s included) with the portions sold (quantity x portions) and the
 // amount other dishes took (quantity x amount); the line's items and takers
-// (non-zero only, biggest first); FC's Pizza table; and "other" - everything
-// else sold, biggest first. Plain numbers: the page formats halves.
+// (non-zero only, biggest first); FC's Pizza table; its Trays and groups (Step
+// kitchen-sales-groups); and "other" - everything else sold, biggest first.
+// Plain numbers: the page formats halves.
 async function computeFcLanding({ date, nameMap = loadNameMap(), env = process.env, fetchImpl = fetch }) {
   if (!isValidDate(date)) throw new Error('date must be YYYY-MM-DD');
   const accounts = groupAccounts(nameMap, FC_GROUP);
   const landing = landingRule(nameMap);
   const results = await Promise.all(accounts.map(account =>
-    fcAccount({ account, date, env, fetchImpl, rule: pizzaRule(nameMap, account.key), landing })
+    fcAccount({ account, date, env, fetchImpl, rules: accountRules(nameMap, account.key), landing })
   ));
 
   const perLine = new Map(landing.lines.map(line => [line, { items: new Map(), takenBy: new Map() }]));
@@ -556,6 +710,8 @@ async function computeFcLanding({ date, nameMap = loadNameMap(), env = process.e
     accounts: results.map(r => r.status),
     landing: landingRows,
     pizza: pizzaTable(accounts, results),
+    trays: traysTable(nameMap, accounts, results),
+    groups: groupTables(nameMap, FC_GROUP, accounts, results),
     other: listed(other).map(({ name, quantity }) => ({ name, quantity })),
   };
 }

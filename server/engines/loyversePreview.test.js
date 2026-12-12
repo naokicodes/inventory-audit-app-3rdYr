@@ -6,6 +6,7 @@
 const assert = require('assert');
 const {
   computePreview, computeFcLanding, loadNameMap, isValidDate, manilaDate, businessDate, receiptWindow, normalize, buildResolver,
+  POS_GROUPS,
 } = require('./loyversePreview.js');
 
 let passed = 0, failed = 0;
@@ -473,8 +474,10 @@ test('every map row present in map order, zeros included; no price/total-money k
   assert.deepStrictEqual(r.dishes.map(d => d.dish_code), ['D001', 'D002', 'D003', 'D004', 'D005']);
   assert.deepStrictEqual(row(r, 'D005'), { dish_code: 'D005', name: 'Never Sold', silingan: 0, likod: 0, total: 0 });
   assert.deepStrictEqual(row(r, 'D001'), { dish_code: 'D001', name: 'Meatball Pasta', silingan: 2, likod: 0, total: 2 });
-  assert.deepStrictEqual(Object.keys(r), ['date', 'accounts', 'dishes', 'unmatched', 'idCandidates', 'pizza']);
+  assert.deepStrictEqual(Object.keys(r), ['date', 'accounts', 'dishes', 'unmatched', 'idCandidates', 'pizza', 'trays', 'groups']);
   assert.strictEqual(r.pizza, null, 'no pizza list in this map');
+  assert.strictEqual(r.trays, null, 'no trays in this map');
+  assert.deepStrictEqual(r.groups, [], 'no groups in this map');
   const keys = new Set();
   (function walk(v) {
     if (Array.isArray(v)) v.forEach(walk);
@@ -509,6 +512,16 @@ test('the committed name map loads with 44 dishes and resolves the October renam
   assert.strictEqual(s('Crispy Kare-Kare'), null);
   assert.strictEqual(s('Kare-Kare Trays'), null);
   assert.strictEqual(l('Kare-Kare'), null);
+  // kitchen-sales-groups (ADR-141): the dishes Likod's catalog sells now.
+  assert.strictEqual(l('Beef Kare-Kare').dish_code, 'D044');
+  assert.strictEqual(l('Crispy Kare-Kare'), null);
+  assert.strictEqual(l('Lomi Daw').dish_code, 'D031');
+  assert.strictEqual(l('Lomi Daw Pork').dish_code, 'D031');
+  assert.strictEqual(l('Lomi Daw Chicken').dish_code, 'D030');
+  assert.strictEqual(l('French Pork Chop 350g').dish_code, 'D014');
+  assert.strictEqual(l('French Cut Pork Chop 500g').dish_code, 'D014');
+  assert.strictEqual(l('Fil-Amatriciana').dish_code, 'D040');
+  assert.strictEqual(l('Breakfast Pork Steak').dish_code, 'D041');
 });
 
 test('malformed date is rejected', async () => {
@@ -728,7 +741,7 @@ test('site-picker: FC failing -> every landing line sold and taken null; working
 
 test('landing-sales: FC body shape; the Pizza table lists every pizza item, unsold at 0, sorted by name', async () => {
   const r = await fc([receipt(D, [['Pepperoni', 2], ['Extra Cheese', 1], ['Gone Veggie', 1]])]);
-  assert.deepStrictEqual(Object.keys(r), ['date', 'group', 'accounts', 'landing', 'pizza', 'other']);
+  assert.deepStrictEqual(Object.keys(r), ['date', 'group', 'accounts', 'landing', 'pizza', 'trays', 'groups', 'other']);
   assert.strictEqual(r.group, 'fc');
   assert.deepStrictEqual(Object.keys(r.landing[0]), ['line', 'sold', 'taken', 'items', 'takenBy']);
   assert.deepStrictEqual(r.pizza, {
@@ -793,7 +806,7 @@ test("landing-sales: the left Pizza table puts one name's Silingan and Likod cou
     'secret-s': [[receipt(D, [['Margherita', 2], ['Meatball Pasta', 1]])]],
     'secret-l': [[receipt(D, [['margherita ', 3], ['Decoy', 4]])]],
   });
-  assert.deepStrictEqual(Object.keys(r), ['date', 'accounts', 'dishes', 'unmatched', 'idCandidates', 'pizza']);
+  assert.deepStrictEqual(Object.keys(r), ['date', 'accounts', 'dishes', 'unmatched', 'idCandidates', 'pizza', 'trays', 'groups']);
   assert.deepStrictEqual(r.pizza, {
     columns: ['silingan', 'likod'],
     rows: [
@@ -803,7 +816,8 @@ test("landing-sales: the left Pizza table puts one name's Silingan and Likod cou
     ],
   });
   assert.strictEqual(row(r, 'D001').total, 1, 'the dish table is unchanged');
-  assert.ok(r.unmatched.some(u => u.item_name === 'Margherita'), 'pizza still unmatched in the dish table');
+  // kitchen-sales-groups (ADR-141): a pizza line counts in Pizza only.
+  assert.deepStrictEqual(r.unmatched, [{ account: 'Likod', item_name: 'Decoy', quantity: 4 }]);
 });
 
 test('landing-sales: Likod failing gives null in its column and Silingan\'s count as the total', async () => {
@@ -871,10 +885,169 @@ test('landing-sales: the committed map - lines unique, every pos/takes key a lin
     }
   }
   assert.deepStrictEqual(REAL.pizza, {
-    silingan: { categories: ['PIZZA'] },
-    likod: { categories: ['Likod Pizza'] },
+    silingan: { categories: ['PIZZA'], items: ['French Loaf Large', 'BREAD N BUTTER FREE', 'Complementary Bread'] },
+    likod: { categories: ['Likod Pizza'], items: ['Bread for Sale', 'Complementary Bread', 'Add Cheese', 'Pepperoni'] },
     fc: { categories: ['PIZZA', 'ADD-ONS PIZZA'], items: ['FREE * PIZZA'] },
   });
+});
+
+// --- Step kitchen-sales-groups: Trays and the category groups (ADR-141) ---
+
+// The committed trays and groups on the test accounts and dishes.
+const MAP_G = { ...MAP_LS, trays: REAL.trays, groups: REAL.groups };
+const G_CAT = {
+  ...cat('secret-s',
+    [{ id: 's-pz', name: 'PIZZA' }, { id: 's-bev', name: 'Beverages' }, { id: 's-rtd', name: 'A.LIKOD  RTD' },
+      { id: 's-ft', name: 'FOOD TRAYS' }, { id: 's-k', name: 'Kitchen' }],
+    [['Margherita', 's-pz'], ['French Loaf Large', 's-k'], ['Iced Tea', 's-bev'], ['San Mig Light', 's-rtd'],
+      ['Kare-Kare Trays', 's-ft'], ['Old Lasagna', 's-ft'], ['Mixed Fruit Tray', 's-bev'], ['Meatball Pasta', 's-bev'],
+      ['Pan Fry Pork Steak Tray', 's-k']]),
+  ...cat('secret-l',
+    [{ id: 'l-pz', name: 'Likod Pizza' }, { id: 'l-dr', name: 'Drinks' }, { id: 'l-beer', name: 'Beer' }],
+    [['Quattro', 'l-pz'], ['Iced Tea', 'l-dr'], ['San Mig Light', 'l-beer'], ['Pepperoni', null]]),
+};
+function grouped(pages, catalog = G_CAT, env = ENV_FC) {
+  return computePreview({ date: '2026-10-03', nameMap: MAP_G, env, fetchImpl: stubFetchFc(pages, catalog) });
+}
+function grp(r, key) { return r.groups.find(g => g.key === key); }
+
+test('kitchen-sales-groups: a pizza or bread line shows in Pizza and not in Unmatched (the bug)', async () => {
+  const r = await grouped({
+    'secret-s': [[receipt(D, [['Margherita', 2], ['French Loaf Large', 1]])]],
+    'secret-l': [[receipt(D, [['Pepperoni', 1]])]],
+  });
+  assert.deepStrictEqual(r.pizza.rows.filter(p => p.total !== 0), [
+    { name: 'French Loaf Large', silingan: 1, likod: 0, total: 1 },
+    { name: 'Margherita', silingan: 2, likod: 0, total: 2 },
+    { name: 'Pepperoni', silingan: 0, likod: 1, total: 1 },
+  ]);
+  assert.deepStrictEqual(r.unmatched, []);
+});
+
+test('kitchen-sales-groups: FOOD TRAYS and "tray" names land in Trays, before a dish rule; never in the dish table', async () => {
+  const r = await grouped({
+    'secret-s': [[receipt(D, [['Kare-Kare Trays', 1], ['Mixed Fruit Tray', 2], ['Old Lasagna', 1], ['Pan Fry Pork Steak Tray', 3]])]],
+  });
+  assert.deepStrictEqual(r.trays, {
+    columns: ['silingan', 'likod'],
+    rows: [
+      { name: 'Pan Fry Pork Steak Tray', silingan: 3, likod: 0, total: 3 },
+      { name: 'Mixed Fruit Tray', silingan: 2, likod: 0, total: 2 },
+      { name: 'Kare-Kare Trays', silingan: 1, likod: 0, total: 1 },
+      { name: 'Old Lasagna', silingan: 1, likod: 0, total: 1 },
+    ],
+  });
+  assert.strictEqual(row(r, 'D002').total, 0, 'a tray never counts on its dish');
+  assert.ok(r.dishes.every(d => d.total === 0));
+  assert.deepStrictEqual(r.unmatched, []);
+  assert.deepStrictEqual(grp(r, 'silingan-drinks-cakes').rows, [], 'a tray in Beverages stays a tray');
+  assert.strictEqual(r.accounts[0].lastReceiptAt, null, 'a tray is not a kitchen line');
+});
+
+test("kitchen-sales-groups: FC's old-price tray (FOOD TRAYS) lands in FC's Trays; FC's Drinks group; the landing unchanged", async () => {
+  const catalog = cat('secret-fc',
+    [{ id: 'c-pz', name: 'Pizza' }, { id: 'c-ft', name: 'FOOD TRAYS' }, { id: 'c-dr', name: 'UPGRADE DRINKS' }, { id: 'c-k', name: 'Kitchen' }],
+    [['Margherita', 'c-pz'], ['AGLIO OLIO - Old Price', 'c-ft'], ['Bottomless Iced Tea', 'c-dr'], ['PORK BAGNET - SOLO', 'c-k']]);
+  const r = await computeFcLanding({
+    date: '2026-10-03', nameMap: MAP_G, env: ENV_FC,
+    fetchImpl: stubFetchFc({ 'secret-fc': [[receipt(D, [
+      ['AGLIO OLIO - Old Price', 2], ['Bottomless Iced Tea', 4], ['PORK BAGNET - SOLO', 1], ['Margherita', 1], ['Rice', 3],
+    ])]] }, catalog),
+  });
+  assert.deepStrictEqual(Object.keys(r), ['date', 'group', 'accounts', 'landing', 'pizza', 'trays', 'groups', 'other']);
+  assert.deepStrictEqual(r.trays, { columns: ['fc'], rows: [{ name: 'AGLIO OLIO - Old Price', fc: 2, total: 2 }] });
+  assert.deepStrictEqual(r.groups, [{ key: 'fc-drinks', label: 'Drinks', columns: ['fc'], rows: [{ name: 'Bottomless Iced Tea', fc: 4, total: 4 }] }]);
+  assert.strictEqual(line(r, 'BAGNET').sold, 1);
+  assert.deepStrictEqual(r.pizza.rows, [{ name: 'Margherita', fc: 1, total: 1 }]);
+  assert.deepStrictEqual(r.other, [{ name: 'Rice', quantity: 3 }]);
+});
+
+test('kitchen-sales-groups: the account sets the column, its category the dropdown; one name on both accounts is one row', async () => {
+  const r = await grouped({
+    'secret-s': [[receipt(D, [['San Mig Light', 3], ['Iced Tea', 1]])]],
+    'secret-l': [[receipt(D, [['Iced Tea', 2], ['San Mig Light', 1]])]],
+  });
+  assert.deepStrictEqual(r.groups.map(g => [g.key, g.label, g.columns]), [
+    ['silingan-drinks-cakes', 'Silingan drinks & cakes', ['silingan', 'likod']],
+    ['likod-menu', 'Likod menu', ['silingan', 'likod']],
+  ]);
+  assert.deepStrictEqual(grp(r, 'likod-menu').rows, [{ name: 'San Mig Light', silingan: 3, likod: 1, total: 4 }]);
+  assert.deepStrictEqual(grp(r, 'silingan-drinks-cakes').rows, [{ name: 'Iced Tea', silingan: 1, likod: 2, total: 3 }]);
+  assert.deepStrictEqual(r.unmatched, []);
+});
+
+test('kitchen-sales-groups: a dish-rule match never moves to a group, even when its category is listed', async () => {
+  const r = await grouped({ 'secret-s': [[receipt(D, [['Meatball Pasta', 2]])]] });
+  assert.strictEqual(row(r, 'D001').silingan, 2);
+  assert.ok(r.groups.every(g => g.rows.length === 0));
+});
+
+test("kitchen-sales-groups: Likod's Beef Kare-Kare, Lomi Daw and French Pork Chop 350g count on their dishes", async () => {
+  const env = { LOYVERSE_SILINGAN_TOKEN: 'secret-s', LOYVERSE_LIKOD_TOKEN: 'secret-l' };
+  const r = await computePreview({
+    date: '2026-10-03', nameMap: REAL, env,
+    fetchImpl: stubFetchFc({ 'secret-l': [[receipt(D, [
+      ['Beef Kare-Kare', 2], ['Lomi Daw', 1], ['Lomi Daw Pork', 2], ['French Pork Chop 350g', 1], ['Crispy Kare-Kare', 1],
+    ])]] }, {}),
+  });
+  assert.strictEqual(row(r, 'D044').likod, 2);
+  assert.strictEqual(row(r, 'D031').likod, 3);
+  assert.strictEqual(row(r, 'D014').likod, 1);
+  assert.deepStrictEqual(r.unmatched, [{ account: 'Likod', item_name: 'Crispy Kare-Kare', quantity: 1 }]);
+});
+
+test('kitchen-sales-groups: a refund subtracts in Trays and the groups; an unsold group item is not listed', async () => {
+  const r = await grouped({
+    'secret-s': [[
+      receipt(D, [['Kare-Kare Trays', 3], ['Iced Tea', 1], ['San Mig Light', 2]]),
+      receipt(D, [['Kare-Kare Trays', 1], ['Iced Tea', 1]], { receipt_type: 'REFUND' }),
+    ]],
+  });
+  assert.deepStrictEqual(r.trays.rows, [{ name: 'Kare-Kare Trays', silingan: 2, likod: 0, total: 2 }]);
+  assert.deepStrictEqual(grp(r, 'silingan-drinks-cakes').rows, [], 'refunded to 0: not listed');
+  assert.deepStrictEqual(grp(r, 'likod-menu').rows.map(x => x.name), ['San Mig Light'], 'only the sold name is listed');
+});
+
+test("kitchen-sales-groups: a failed catalog sends a listed category's line to Unmatched and keeps a tray by name", async () => {
+  const catalog = { ...G_CAT, 'secret-s': { ...G_CAT['secret-s'], itemsStatus: 500 } };
+  const r = await grouped({
+    'secret-s': [[receipt(D, [['San Mig Light', 3], ['Mixed Fruit Tray', 1], ['Old Lasagna', 2], ['Margherita', 1]])]],
+    'secret-l': [[receipt(D, [['San Mig Light', 1]])]],
+  }, catalog);
+  assert.ok(/500/.test(r.accounts[0].catalogError));
+  assert.strictEqual(r.accounts[0].ok, true);
+  assert.ok(!JSON.stringify(r).includes('secret-s'), 'token leaked');
+  assert.deepStrictEqual(r.trays.rows, [{ name: 'Mixed Fruit Tray', silingan: 1, likod: 0, total: 1 }]);
+  assert.deepStrictEqual(r.unmatched, [
+    { account: 'Silingan', item_name: 'San Mig Light', quantity: 3 },
+    { account: 'Silingan', item_name: 'Old Lasagna', quantity: 2 },
+    { account: 'Silingan', item_name: 'Margherita', quantity: 1 },
+  ]);
+  assert.deepStrictEqual(grp(r, 'likod-menu').rows, [{ name: 'San Mig Light', silingan: null, likod: 1, total: 1 }]);
+  const bothDown = await grouped({ 'secret-s': { status: 500 }, 'secret-l': { status: 500 } });
+  assert.strictEqual(bothDown.trays, null);
+  assert.ok(bothDown.groups.every(g => g.rows === null));
+});
+
+test('kitchen-sales-groups: the committed trays and groups - real POS groups and accounts, unique keys, lists', () => {
+  const { trays, groups, accounts } = REAL;
+  assert.deepStrictEqual(trays, { words: ['tray', 'trays'], categories: ['FOOD TRAYS'] });
+  assert.ok(Array.isArray(groups) && groups.length > 0);
+  assert.strictEqual(new Set(groups.map(g => g.key)).size, groups.length, 'a group key appears twice');
+  for (const g of groups) {
+    assert.ok(POS_GROUPS.includes(g.group), `${g.key}: "${g.group}" is not a POS group`);
+    assert.ok(typeof g.label === 'string' && g.label.trim(), `${g.key}: no label`);
+    const keys = Object.keys(g.categories || {});
+    assert.ok(keys.length > 0, `${g.key}: no categories`);
+    for (const k of keys) {
+      const account = accounts.find(a => a.key === k);
+      assert.ok(account && account.group === g.group, `${g.key}: "${k}" is not an account of ${g.group}`);
+      assert.ok(Array.isArray(g.categories[k]) && g.categories[k].every(c => typeof c === 'string' && c.trim()), `${g.key}.${k}`);
+    }
+  }
+  assert.deepStrictEqual(groups.map(g => [g.key, g.group]), [
+    ['silingan-drinks-cakes', 'silingan-likod'], ['likod-menu', 'silingan-likod'], ['fc-drinks', 'fc'],
+  ]);
 });
 
 (async () => {

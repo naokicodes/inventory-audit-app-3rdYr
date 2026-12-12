@@ -1,5 +1,5 @@
 {
-  "_about": "Loyverse item name -> dish map for the read-only Kitchen Sales page. Copied 2026-10-30 from the Google Sheet Name_Map (the Apps Script's map, with the October renames). '*' is a wildcard; '|' separates several names for one account (e.g. an item's old and new name - receipts keep the name from the time of sale); an empty string means that account does not sell the dish. Tokens are NEVER stored here; they live in .env (gitignored). `pizza` (Step landing-sales, ADR-094) lists each account's pizza items for Kitchen Sales' Pizza tables: Loyverse category names (matched ignoring capitals and extra spaces) and optional item names (the dish cells' rules); temporary until Naoki picks the pizzas in effect. `fcLanding` (Step landing-sales, ADR-094) is FC's landing: `lines` are the sheet's lines in the sheet's order; each item (the dish cells' rules) counts `pos` portions on a line per one sold, and `takes` an amount from another line's stock (shown as \"also taken\"); copied from docs/areas/meat-landing.md -> \"FC's map (ADR-094)\".",
+  "_about": "Loyverse item name -> dish map for the read-only Kitchen Sales page. Copied 2026-10-30 from the Google Sheet Name_Map (the Apps Script's map, with the October renames). '*' is a wildcard; '|' separates several names for one account (e.g. an item's old and new name - receipts keep the name from the time of sale); an empty string means that account does not sell the dish. Tokens are NEVER stored here; they live in .env (gitignored). `pizza` (Step landing-sales, ADR-094) lists each account's pizza items for Kitchen Sales' Pizza tables: Loyverse category names (matched ignoring capitals and extra spaces) and optional item names (the dish cells' rules); temporary until Naoki picks the pizzas in effect. `fcLanding` (Step landing-sales, ADR-094) is FC's landing: `lines` are the sheet's lines in the sheet's order; each item (the dish cells' rules) counts `pos` portions on a line per one sold, and `takes` an amount from another line's stock (shown as \"also taken\"); copied from docs/areas/meat-landing.md -> \"FC's map (ADR-094)\". `trays` (Step kitchen-sales-groups, ADR-141, every account) marks a tray: a name with one of `words` as a whole word (any capitals) or an item in one of `categories`; trays are listed, never counted. `groups` (ADR-141) are Kitchen Sales' dropdowns in page order: `group` is the POS group (the side of the page) and `categories` maps each account key to its Loyverse category names (matched ignoring capitals and extra spaces); the account that rang the sale sets the column. A receipt line lands in one place only: tray, dish, pizza, group, else Unmatched (FC: Not on the landing).",
   "lookbackDays": 7,
   "timezone": "Asia/Manila",
   "accounts": [
@@ -118,8 +118,8 @@
       "dish_code": "D014",
       "name": "French Pork Chop",
       "silingan": "French Pork Chop*",
-      "likod": "French Cut Pork Chop | Grilled French Chop*",
-      "note": "Includes Likod Grill \"Grilled French Chop\" - remove that part if it is a separate dish"
+      "likod": "French Cut Pork Chop* | French Pork Chop* | Grilled French Chop*",
+      "note": "Likod sells \"French Cut Pork Chop 500g\" and \"French Pork Chop 350g\" (2026-12-12 export); the exact name missed them, so both are wildcards. Includes Likod Grill \"Grilled French Chop\" - remove that part if it is a separate dish"
     },
     {
       "dish_code": "D015",
@@ -230,15 +230,15 @@
       "dish_code": "D030",
       "name": "Lomi Daw - Chicken",
       "silingan": "Lomi Daw Chicken",
-      "likod": "",
-      "note": "Likod sells one \"Lomi Daw\" with no chicken/pork split - not mapped"
+      "likod": "Lomi Daw Chicken",
+      "note": "Likod added \"Lomi Daw Chicken\" on 2026-12-12 (Naoki)"
     },
     {
       "dish_code": "D031",
       "name": "Lomi Daw - Pork",
       "silingan": "Lomi Daw Pork",
-      "likod": "",
-      "note": "See D030"
+      "likod": "Lomi Daw Pork | Lomi Daw",
+      "note": "Likod's one \"Lomi Daw\" was pork, renamed \"Lomi Daw Pork\" in Loyverse 2026-12-12; older receipts keep the old name"
     },
     {
       "dish_code": "D032",
@@ -266,7 +266,7 @@
       "name": "Above Pounder",
       "silingan": "Above Pounder",
       "likod": "",
-      "note": "No Likod version"
+      "note": "No Likod version. Not on sale yet (2026-12-12)"
     },
     {
       "dish_code": "D036",
@@ -300,22 +300,22 @@
       "dish_code": "D040",
       "name": "Fil-Amatriciana",
       "silingan": "Fil-Amatriciana",
-      "likod": "",
-      "note": "Seen at Silingan only"
+      "likod": "Fil-Amatriciana",
+      "note": "Likod sells it under the same name (2026-12-12 export)"
     },
     {
       "dish_code": "D041",
       "name": "Breakfast Pork Steak",
       "silingan": "Breakfast Pork Steak",
-      "likod": "",
-      "note": "Seen at Silingan only"
+      "likod": "Breakfast Pork Steak",
+      "note": "Likod sells it under the same name (2026-12-12 export)"
     },
     {
       "dish_code": "D042",
       "name": "Con Tapa",
       "silingan": "Pork Steak Con Tapa | Pork Steak Tapa",
       "likod": "Pork Steak Tapa",
-      "note": "Old | new name. \"Pork Steak Tapa\" is the current name"
+      "note": "Silingan's current name is \"Pork Steak Con Tapa\", Likod's \"Pork Steak Tapa\" (2026-12-12 export)"
     },
     {
       "dish_code": "D043",
@@ -328,19 +328,30 @@
       "dish_code": "D044",
       "name": "Kare-Kare",
       "silingan": "Kare-Kare",
-      "likod": "",
-      "note": "New 2026-11-22; Crispy Kare-Kare and the trays are not counted (head chef)"
+      "likod": "Beef Kare-Kare",
+      "note": "New 2026-11-22; Likod sells it as \"Beef Kare-Kare\" (2026-12-12 export). Crispy Kare-Kare and the trays are not counted (head chef)"
     }
   ],
   "pizza": {
     "silingan": {
       "categories": [
         "PIZZA"
+      ],
+      "items": [
+        "French Loaf Large",
+        "BREAD N BUTTER FREE",
+        "Complementary Bread"
       ]
     },
     "likod": {
       "categories": [
         "Likod Pizza"
+      ],
+      "items": [
+        "Bread for Sale",
+        "Complementary Bread",
+        "Add Cheese",
+        "Pepperoni"
       ]
     },
     "fc": {
@@ -353,6 +364,68 @@
       ]
     }
   },
+  "trays": {
+    "words": [
+      "tray",
+      "trays"
+    ],
+    "categories": [
+      "FOOD TRAYS"
+    ]
+  },
+  "groups": [
+    {
+      "key": "silingan-drinks-cakes",
+      "label": "Silingan drinks & cakes",
+      "group": "silingan-likod",
+      "categories": {
+        "silingan": [
+          "BEVERAGES",
+          "DESSERT"
+        ],
+        "likod": [
+          "Drinks",
+          "Shake",
+          "Dessert",
+          "Cakes & Pastries",
+          "Bar Silingan"
+        ]
+      }
+    },
+    {
+      "key": "likod-menu",
+      "label": "Likod menu",
+      "group": "silingan-likod",
+      "categories": {
+        "silingan": [
+          "A.LIKOD BAR/COFFEE",
+          "A.LIKOD RTD",
+          "A.LIKOD GRILL"
+        ],
+        "likod": [
+          "Likod Grill",
+          "Liquor/Wine",
+          "Beer",
+          "Cocktails",
+          "Mocktails",
+          "Hot Coffee",
+          "Iced Coffee"
+        ]
+      }
+    },
+    {
+      "key": "fc-drinks",
+      "label": "Drinks",
+      "group": "fc",
+      "categories": {
+        "fc": [
+          "DRINKS",
+          "PITCHERS",
+          "UPGRADE DRINKS"
+        ]
+      }
+    }
+  ],
   "fcLanding": {
     "lines": [
       "PORK JOWL",
