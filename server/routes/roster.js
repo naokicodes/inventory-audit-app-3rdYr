@@ -152,6 +152,15 @@ router.post('/roster/swap', (req, res) => {
   answer(res, () => roster.swapDays(db, pick(req.body, ['staff_id', 'date', 'other_staff_id', 'other_date']), ctx(req)));
 });
 
+// Step roster-dayoffs. Body { site, monday, changes: [{ staff_id, date,
+// status: REST_DAY | LEAVE | null, reason }] }: the Day offs view's one Save,
+// all or nothing. The engine checks each entry's rights as setEntry does.
+router.post('/roster/day-offs', (req, res) => {
+  if (!req.user) return res.status(401).json({ error: 'Log in first' });
+  const body = req.body || {};
+  answer(res, () => roster.setDayOffs(db, { site: body.site, monday: body.monday, changes: body.changes }, ctx(req)));
+});
+
 // Answers 401 / 403 and returns false unless the person has roster_all at site.
 function rosterAll(req, res, site) {
   if (!req.user) { res.status(401).json({ error: 'Log in first' }); return false; }

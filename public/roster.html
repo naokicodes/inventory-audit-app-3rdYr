@@ -214,6 +214,31 @@
     @media (min-width: 768px) {
       .sheet { left: 50%; right: auto; bottom: auto; top: 8vh; width: 32rem; transform: translateX(-50%); border: 1px solid var(--line2); border-radius: 14px; max-height: 84vh; }
     }
+    /* roster-dayoffs (2026-12-07): the Day offs view - every move is kept on
+       the page until the sticky Save. Phone: 7 day rows and Unassigned;
+       computer: 7 day columns and a pinned People column on the right. */
+    .do-bar { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 0.5rem; padding: 0.5rem 0; margin: 0 0 0.6rem; background: var(--paper); border-bottom: 1px solid var(--line2); }
+    .do-bar button { min-height: 48px; padding: 0.4rem 1rem; font-size: 1rem; }
+    .do-bar button:disabled { opacity: 0.55; }
+    .do-board { display: flex; flex-direction: column; gap: 0.5rem; }
+    .do-col { padding: 0.5rem 0.6rem; border: 1px solid var(--line); border-radius: 12px; background: var(--card); min-width: 0; }
+    .do-col.drop { border-color: var(--accent); box-shadow: inset 0 0 0 2px var(--accent); }
+    .do-head { display: block; width: 100%; min-height: 48px; margin: 0 0 0.3rem; padding: 0.3rem 0.5rem; text-align: left; font: inherit; font-weight: 600; font-size: 1rem; color: inherit; background: var(--paper); border: 1px solid var(--line2); border-radius: 8px; }
+    h2.do-head { background: transparent; border-color: transparent; display: flex; align-items: center; }
+    .do-head .plus { float: right; color: var(--ink2); font-weight: 400; }
+    .do-chips { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+    .do-chips .chip { min-height: 44px; cursor: pointer; }
+    .do-chips .chip[draggable="true"] { cursor: grab; }
+    .wide-only { display: none; }
+    @media (min-width: 768px) {
+      .do-board { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)) minmax(9rem, 1.3fr); gap: 0.4rem; align-items: start; }
+      .do-col { min-height: 12rem; padding: 0.4rem; }
+      .do-col.do-people { position: sticky; right: 0; top: 4.5rem; }
+      .do-chips { flex-direction: column; align-items: stretch; }
+      .do-chips .chip { justify-content: flex-start; padding: 0.2rem 0.6rem; overflow-wrap: anywhere; }
+      .phone-only { display: none; }
+      .wide-only { display: inline; }
+    }
   </style>
 </head>
 <body class="page-wide">
@@ -241,6 +266,7 @@
     <button type="button" data-view="3days">3 days</button>
     <button type="button" data-view="week">Week</button>
     <button type="button" data-view="people">People</button>
+    <button type="button" data-view="dayoffs" hidden>Day offs</button>
   </div>
   <div class="week-bar">
     <button type="button" id="prev-week" aria-label="Last week">&lsaquo;</button>
@@ -297,6 +323,8 @@
       try { localStorage.setItem(key, value); } catch (e) { /* not remembered */ }
     }
     let view = remembered(VIEW_KEY, ['day', '3days', 'week', 'people'], 'day');
+    // roster-dayoffs: Day offs is remembered too (render falls back to Day without the week's can_edit_all).
+    if (remembered(VIEW_KEY, ['dayoffs'], null) === 'dayoffs') view = 'dayoffs';
     let peopleStation = 'all';  // the People tab: 'all' or a station id
 
     function el(tag, props, ...children) {
@@ -435,11 +463,14 @@
     // --- the views ---
     function render() {
       if (!data) return;
+      // Day offs (roster-dayoffs) only for roster_all at the site; head chefs mark day offs on the day (ADR-136).
+      if (view === 'dayoffs' && !data.can_edit_all) view = 'day';
+      document.querySelector('#views button[data-view="dayoffs"]').hidden = !data.can_edit_all;
       document.getElementById('week-label').textContent = weekLabel(data.dates);
       document.querySelectorAll('#views button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.view === view)));
       document.getElementById('print-bar').style.display = view === 'week' ? 'flex' : 'none';
       document.getElementById('copy-gc').textContent = view === 'week' ? 'Copy the week for GC' : view === '3days' ? 'Copy 3 days for GC' : 'Copy for GC';
-      daysEl.style.display = view === 'week' ? 'none' : '';
+      daysEl.style.display = view === 'week' || view === 'dayoffs' ? 'none' : '';
       daysEl.textContent = '';
       for (const d of data.dates) {
         const tab = el('button', { type: 'button' }, el('span', { className: 'dname', textContent: DAY_NAMES[weekdayIndex(d)] }), el('span', { className: 'dnum', textContent: String(dayNum(d)) }));
@@ -460,6 +491,8 @@
         dayEl.append(gridView(data.dates.slice(start, start + 3), 'three'));
       } else if (view === 'week') {
         dayEl.append(gridView(data.dates, 'week'));
+      } else if (view === 'dayoffs') {
+        dayEl.append(...dayOffsView());
       } else {
         dayEl.append(...peopleView());
       }
@@ -507,11 +540,15 @@
     document.getElementById('copy-gc').addEventListener('click', copyForGc);
 
     // The views bar: choosing a view reloads the week (stale-proof).
+    // Leaving Day offs with unsaved changes asks first (roster-dayoffs).
     function setView(next) {
-      view = next;
-      remember(VIEW_KEY, next);
-      say('');
-      load();
+      if (next === view) { load(); return; }
+      unsavedGuard(() => {
+        view = next;
+        remember(VIEW_KEY, next);
+        say('');
+        load();
+      });
     }
 
     // --- the paper grid (3 days, Week) ---
@@ -916,7 +953,7 @@
             (json) => (json.copied ? `Day offs copied from last week: ${json.copied}.` : 'Last week had no day offs to copy.'))),
         step('2. Day offs', el('span', { className: 'tag ' + (checked ? 'ok' : 'warn'), textContent: checked ? 'checked' : 'check them' }), () => {
           remember(dayOffsKey(), '1');
-          setView('week');
+          setView('dayoffs');
         }),
         step('3. Leave', el('span', { className: 'tag', textContent: `${leaves} set` }), () => openSheet({ kind: 'leave' }))));
       part.append(el('div', { className: 'actions' }, button('Fill the week', fillTheWeek, 'main')));
@@ -1111,6 +1148,264 @@
       return el('div', { className: 'part' }, button('Add person', () => openSheet({ kind: 'new-person' })));
     }
 
+    // --- the Day offs view (step roster-dayoffs, 2026-12-07) ---
+    // Every move is kept here until Save, which sends them all in one request
+    // (POST /api/roster/day-offs: all or nothing). Key `${staff_id}|${date}`;
+    // status REST_DAY, LEAVE or null (removed). A change may fall past this
+    // week (Schedule off runs on).
+    const OFF = ['REST_DAY', 'LEAVE'];
+    const staged = new Map();
+    let dragging = null;     // { id, from: date | null (People) } while a chip is dragged
+    let lastDayOffs = null;  // { site, monday, replaced: [{ date, staff_id, name }] } after a Save
+    const offKey = (id, d) => `${id}|${d}`;
+    // What is saved for the person that day, as the view counts it (this week only).
+    function savedOff(id, d) {
+      const f = data.dates.includes(d) ? firstJob(id, d) : null;
+      return f && OFF.includes(f.status) ? { status: f.status, reason: f.reason || '' } : { status: null, reason: '' };
+    }
+    // Day off or leave that day, counting what is staged.
+    function offOn(id, d) {
+      const s = staged.get(offKey(id, d));
+      return s ? s.status : savedOff(id, d).status;
+    }
+    const reasonOn = (id, d) => { const s = staged.get(offKey(id, d)); return s ? s.reason || '' : savedOff(id, d).reason; };
+    // Stage one change; staging what is already saved drops it (nothing to send).
+    function stage(id, d, status, reason) {
+      const saved = savedOff(id, d);
+      const why = status === 'LEAVE' ? String(reason || '').trim() : '';
+      const same = data.dates.includes(d) && saved.status === status && (status !== 'LEAVE' || saved.reason === why);
+      if (same) staged.delete(offKey(id, d));
+      else staged.set(offKey(id, d), { staff_id: id, date: d, status, reason: why || null });
+    }
+    const offThisWeek = (p) => data.dates.some((d) => offOn(p.id, d));
+    // The site's home people with no day off or leave this week.
+    const unassigned = () => homePeople().filter((p) => !offThisWeek(p));
+    // A double (a second day off in the week): those who already have one, but not on `d`.
+    const doubleChoices = (d) => homePeople().filter((p) => offThisWeek(p) && !offOn(p.id, d));
+
+    // Leaving with unsaved changes asks first; "Leave" drops them.
+    function unsavedGuard(go) {
+      if (!staged.size) return go();
+      openSheet({ kind: 'do-unsaved', go });
+      return null;
+    }
+    function doUnsavedSheet() {
+      const n = staged.size;
+      return [el('h2', { textContent: 'Day offs not saved' }),
+        el('p', { className: 'notice', textContent: `${n} day${n === 1 ? '' : 's'} not saved. Leave without saving?` }),
+        el('div', { className: 'actions' },
+          button('Stay', closeSheet, 'main'),
+          button('Leave', () => { const go = sheet.go; staged.clear(); closeSheet(); go(); }))];
+    }
+
+    function dayOffsView() {
+      const n = staged.size;
+      const save = button(n ? `Save ${n} day${n === 1 ? '' : 's'}` : 'Save', saveDayOffs, 'main');
+      save.disabled = !n;
+      const out = [el('div', { className: 'do-bar' }, save, button('Schedule off', () => openSheet({ kind: 'do-schedule' })))];
+      out.push(...dayOffsReplaced());
+      const board = el('div', { className: 'do-board' });
+      for (const d of data.dates) board.append(doColumn(d));
+      board.append(doColumn(null));
+      out.push(board);
+      return out;
+    }
+
+    // After Save: a day off or leave that replaced an on-duty day (Fill's or by hand), in amber.
+    function dayOffsReplaced() {
+      if (!lastDayOffs || lastDayOffs.site !== data.site_code || lastDayOffs.monday !== data.dates[0]) return [];
+      const byPerson = new Map();
+      for (const r of lastDayOffs.replaced) {
+        if (!byPerson.has(r.staff_id)) byPerson.set(r.staff_id, { name: r.name, days: [] });
+        byPerson.get(r.staff_id).days.push(r.date);
+      }
+      return [...byPerson.values()].map(({ name, days }) => el('div', { className: 'change',
+        textContent: `${name} was on duty ${days.sort().map((d) => `${DAY_NAMES[weekdayIndex(d)]} ${dayNum(d)}`).join(', ')} · Fill again or add a cover` }));
+    }
+
+    // One day (a row on a phone, a column on a computer), or People (null).
+    function doColumn(d) {
+      const people = d ? homePeople().filter((p) => offOn(p.id, d)) : unassigned();
+      const col = el('section', { className: 'do-col' + (d ? '' : ' do-people') });
+      let head;
+      if (d) {
+        head = button('', () => openSheet({ kind: 'do-day', date: d }), 'do-head');
+        head.append(`${DAY_NAMES[weekdayIndex(d)]} ${dayNum(d)}`, el('span', { className: 'plus', textContent: '+' }));
+        head.setAttribute('aria-label', `${longDay(d)}: add a day off`);
+      } else {
+        head = el('h2', { className: 'do-head' }, el('span', { className: 'phone-only', textContent: 'Unassigned' }), el('span', { className: 'wide-only', textContent: 'People' }));
+      }
+      const chips = el('div', { className: 'do-chips' }, ...people.map((p) => doChip(p, d)));
+      if (!people.length) chips.append(el('span', { className: 'empty', textContent: 'nobody' }));
+      col.append(head, chips);
+      // A computer drags chips (a phone taps); the server checks every change on Save.
+      col.addEventListener('dragover', (ev) => { if (dragging) { ev.preventDefault(); col.classList.add('drop'); } });
+      col.addEventListener('dragleave', () => col.classList.remove('drop'));
+      col.addEventListener('drop', (ev) => { ev.preventDefault(); col.classList.remove('drop'); dropOn(d); });
+      return col;
+    }
+    function doChip(p, d) {
+      const status = d ? offOn(p.id, d) : null;
+      const chip = button(status === 'LEAVE' ? `${p.name} · Leave` : p.name, () => openSheet({ kind: 'do-person', staffId: p.id, from: d }), 'chip' + (d ? ' off' : ''));
+      chip.draggable = true;
+      chip.addEventListener('dragstart', (ev) => {
+        dragging = { id: p.id, from: d };
+        try { ev.dataTransfer.setData('text/plain', String(p.id)); ev.dataTransfer.effectAllowed = 'move'; } catch (e) { /* the drag still works */ }
+      });
+      chip.addEventListener('dragend', () => { dragging = null; });
+      return chip;
+    }
+    // A drop: People -> a day is a day off; a day -> People removes it.
+    // A day -> another day moves it (issue #137): the old day is cleared and the
+    // same status (and a leave's reason) lands on the new one. A double is made
+    // from the day's "Add a double", never by dragging.
+    function dropOn(to) {
+      const drag = dragging;
+      dragging = null;
+      if (!drag || drag.from === to) return;
+      if (to === null) stage(drag.id, drag.from, null);
+      else if (drag.from === null) stage(drag.id, to, 'REST_DAY');
+      else if (offOn(drag.id, to)) return;
+      else { const status = offOn(drag.id, drag.from); const why = reasonOn(drag.id, drag.from); stage(drag.id, drag.from, null); stage(drag.id, to, status, why); }
+      say('');
+      render();
+    }
+
+    // Tap a day: someone from Unassigned, or "Add a double" (Day off or Leave).
+    function doDaySheet() {
+      const d = sheet.date;
+      const out = [el('h2', { textContent: 'Day off' }), el('p', { className: 'sheet-sub', textContent: longDay(d) })];
+      if (sheet.pick) {
+        const p = personById(sheet.pick);
+        out.push(el('p', { className: 'sheet-sub', textContent: `${p.name}: a second day off this week` }), ...offKindFields(sheet.draft),
+          el('div', { className: 'actions' },
+            button('OK', () => stageAndClose(() => { checkReason(sheet.draft); stage(p.id, d, sheet.draft.status, sheet.draft.reason); }), 'main'),
+            button('Back', () => { sheet.pick = null; sheet.refusal = null; renderSheet(); })));
+        return out;
+      }
+      const list = el('ul', { className: 'pick-list' });
+      const people = sheet.double ? doubleChoices(d) : unassigned();
+      for (const p of people) {
+        const b = el('button', { type: 'button', className: 'who' },
+          el('span', { className: 'who-name', textContent: p.name }),
+          el('span', { className: 'who-sub', textContent: sheet.double ? offDaysText(p) : statusText(p, d) }));
+        b.addEventListener('click', () => {
+          if (sheet.double) { sheet.pick = p.id; sheet.draft = { status: 'REST_DAY', reason: '' }; sheet.refusal = null; return renderSheet(); }
+          return stageAndClose(() => stage(p.id, d, 'REST_DAY'));
+        });
+        list.append(el('li', {}, b));
+      }
+      if (!people.length) list.append(el('li', { className: 'empty', textContent: sheet.double ? 'Nobody has a day off yet this week.' : 'Everyone has a day off this week.' }));
+      out.push(list);
+      out.push(el('div', { className: 'actions' },
+        sheet.double ? button('Back', () => { sheet.double = false; renderSheet(); })
+          : (doubleChoices(d).length ? button('Add a double', () => { sheet.double = true; renderSheet(); }) : null),
+        button('Cancel', closeSheet)));
+      return out;
+    }
+    // "Mon, Thu (leave)" - the person's days off this week, as staged.
+    const offDaysText = (p) => data.dates.filter((d) => offOn(p.id, d))
+      .map((d) => `${DAY_NAMES[weekdayIndex(d)]}${offOn(p.id, d) === 'LEAVE' ? ' (leave)' : ''}`).join(', ');
+    // Day off or Leave, and Leave's required reason.
+    function offKindFields(d) {
+      const modes = el('div', { className: 'modes' });
+      for (const [status, text] of [['REST_DAY', 'Day off'], ['LEAVE', 'Leave']]) {
+        const b = button(text, () => { d.status = status; sheet.refusal = null; renderSheet(); });
+        b.setAttribute('aria-pressed', d.status === status ? 'true' : 'false');
+        modes.append(b);
+      }
+      return [modes, d.status === 'LEAVE' ? field('Reason (needed)', textInput(d.reason, (v) => { d.reason = v; })) : null];
+    }
+    function checkReason(d) {
+      if (d.status === 'LEAVE' && !String(d.reason || '').trim()) throw new Error('Leave needs a reason.');
+    }
+    // Runs a staging step; a refusal stays in the sheet, else the sheet closes and the view redraws.
+    function stageAndClose(fn) {
+      try { fn(); } catch (err) { sheet.refusal = err.message; renderSheet(); return; }
+      closeSheet();
+      say('');
+      render();
+    }
+
+    // Tap a person: pick their day (a move, from a day), or Remove.
+    function doPersonSheet() {
+      const p = personById(sheet.staffId);
+      const from = sheet.from;
+      const status = from ? offOn(p.id, from) : null;
+      const out = [el('h2', { textContent: p.name }),
+        el('p', { className: 'sheet-sub', textContent: from ? `${STATUS_WORDS[status]} on ${longDay(from)}` : 'No day off this week' })];
+      const row = el('div', { className: 'jobs' });
+      for (const d of data.dates) {
+        const b = button(`${DAY_NAMES[weekdayIndex(d)]} ${dayNum(d)}`, () => stageAndClose(() => {
+          if (from) { const why = reasonOn(p.id, from); stage(p.id, from, null); stage(p.id, d, status, why); } else stage(p.id, d, 'REST_DAY');
+        }));
+        b.setAttribute('aria-pressed', d === from ? 'true' : 'false');
+        b.disabled = d === from || Boolean(offOn(p.id, d));
+        row.append(b);
+      }
+      // A div, not field()'s label: a label would pass a tap on its words to the first day.
+      out.push(el('div', { className: 'field' }, from ? 'Move to' : 'Day off on', row));
+      out.push(el('div', { className: 'actions' },
+        from ? button('Remove', () => stageAndClose(() => stage(p.id, from, null))) : null,
+        button('Cancel', closeSheet)));
+      return out;
+    }
+
+    // Schedule off: a person, a start date, days in a row, Day off or Leave (staged; may run past this week).
+    const MAX_OFF_DAYS = 366; // the server's MAX_LEAVE_DAYS
+    function doScheduleSheet() {
+      if (sheet.askLeave) return leaveAsk();
+      if (!sheet.draft) sheet.draft = { staff_id: null, start: day, days: 1, status: 'REST_DAY', reason: '' };
+      const d = sheet.draft;
+      const days = el('input', { type: 'number', min: '1', max: String(MAX_OFF_DAYS), step: '1', value: String(d.days), inputMode: 'numeric' });
+      days.addEventListener('input', () => { d.days = days.value; });
+      const out = [el('h2', { textContent: 'Schedule off' }),
+        field('Person', select([[null, 'Pick a person'], ...homePeople().map((p) => [p.id, p.name])], d.staff_id, (v) => { d.staff_id = v; sheet.refusal = null; })),
+        el('div', { className: 'two' }, field('Start', dateInput(d.start, (v) => { d.start = v; })), field('Days in a row', days)),
+        ...offKindFields(d),
+        el('div', { className: 'actions' }, button('OK', scheduleOff, 'main'), button('Cancel', closeSheet))];
+      return out;
+    }
+    function scheduleOff() {
+      const d = sheet.draft;
+      const n = Number(d.days);
+      if (!d.staff_id) return fail('Pick a person.');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(d.start || '')) return fail('Pick the start date.');
+      if (!Number.isInteger(n) || n < 1) return fail('Days in a row: a whole number from 1.');
+      if (n > MAX_OFF_DAYS) return fail(`That is more than ${MAX_OFF_DAYS} days. Check the number.`);
+      if (d.status === 'LEAVE' && !String(d.reason || '').trim()) return fail('Leave needs a reason.');
+      const go = () => stageAndClose(() => { for (let i = 0; i < n; i++) stage(d.staff_id, addDays(d.start, i), d.status, d.reason); });
+      // Past 31 days it asks first, as the Leave sheet does (issue #120).
+      if (n <= LEAVE_ASK_DAYS) return go();
+      sheet.askLeave = { name: nameOf(d.staff_id), n, word: d.status === 'LEAVE' ? 'Leave' : 'Day off', go };
+      renderSheet();
+      return null;
+    }
+
+    // Save: every staged change in one request; a refusal saves nothing and keeps them here.
+    async function saveDayOffs() {
+      if (!staged.size) return;
+      const changes = [...staged.values()];
+      let res, json;
+      try {
+        res = await fetch('/api/roster/day-offs', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ site: data.site_code, monday: data.dates[0], changes }) });
+        json = await res.json().catch(() => ({}));
+      } catch (err) {
+        say('Could not reach the server. Nothing was saved.', 'error');
+        return;
+      }
+      if (!res.ok) {
+        say(`${String(json.error || `Could not save (${res.status})`).replace(/[.!]?$/, '.')} Nothing was saved.`, 'error');
+        return;
+      }
+      // Only what was sent is dropped: a change staged while the request was out stays.
+      for (const c of changes) if (staged.get(offKey(c.staff_id, c.date)) === c) staged.delete(offKey(c.staff_id, c.date));
+      lastDayOffs = { site: data.site_code, monday: data.dates[0], replaced: json.replaced || [] };
+      say(`Saved ${changes.length} day${changes.length === 1 ? '' : 's'}.${json.warning ? ` ${json.warning}.` : ''}`, 'success');
+      await load();
+    }
+
     // --- the sheet ---
     // sheet = { kind: 'person' | 'add' | 'dayoff' | 'note' | 'new-person', ...,
     //   refusal, notice, draft }. One open at a time.
@@ -1212,7 +1507,8 @@
       const box = el('div', { className: 'sheet' });
       box.setAttribute('role', 'dialog');
       box.setAttribute('aria-modal', 'true');
-      const body = { person: personSheet, add: addSomeoneSheet, dayoff: dayOffSheet, leave: leaveSheet, note: noteSheet, 'new-person': newPersonSheet }[sheet.kind]();
+      const body = { person: personSheet, add: addSomeoneSheet, dayoff: dayOffSheet, leave: leaveSheet, note: noteSheet, 'new-person': newPersonSheet,
+        'do-day': doDaySheet, 'do-person': doPersonSheet, 'do-schedule': doScheduleSheet, 'do-unsaved': doUnsavedSheet }[sheet.kind]();
       box.append(...body.filter(Boolean));
       if (sheet.refusal) box.append(el('p', { className: 'refusal', role: 'alert', textContent: sheet.refusal }));
       sheetHolder.append(backdrop, box);
@@ -1506,14 +1802,21 @@
 
     document.querySelectorAll('#views button').forEach((b) => b.addEventListener('click', () => setView(b.dataset.view)));
     document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && sheet) closeSheet(); });
-    document.getElementById('prev-week').addEventListener('click', () => { if (!data) return; weekDate = addDays(data.dates[0], -7); day = null; say(''); load(); });
-    document.getElementById('next-week').addEventListener('click', () => { if (!data) return; weekDate = addDays(data.dates[0], 7); day = null; say(''); load(); });
+    document.getElementById('prev-week').addEventListener('click', () => { if (!data) return; unsavedGuard(() => { weekDate = addDays(data.dates[0], -7); day = null; say(''); load(); }); });
+    document.getElementById('next-week').addEventListener('click', () => { if (!data) return; unsavedGuard(() => { weekDate = addDays(data.dates[0], 7); day = null; say(''); load(); }); });
+    // Closing the tab or following a link with unsaved Day offs changes: the browser asks.
+    window.addEventListener('beforeunload', (ev) => { if (staged.size) { ev.preventDefault(); ev.returnValue = ''; } });
 
     (async () => {
       const rows = await AppShell.setupRestaurants(siteSelect);
       if (!rows) return;
       restaurants = rows;
-      siteSelect.addEventListener('change', () => { sheet = null; say(''); load(); });
+      let shownSite = siteSelect.value;
+      siteSelect.addEventListener('change', () => {
+        const next = siteSelect.value;
+        if (staged.size) siteSelect.value = shownSite; // until the person says leave
+        unsavedGuard(() => { siteSelect.value = next; shownSite = next; sheet = null; say(''); load(); });
+      });
       load();
     })();
   </script>

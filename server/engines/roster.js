@@ -530,6 +530,71 @@ function deleteEntry(db, fields = {}, ctx = {}) {
   });
 }
 
+// --- the Day offs view (step roster-dayoffs, 2026-12-07) ---
+
+// What the Day offs view sets, and the most changes one Save sends.
+const DAY_OFF_STATUSES = ['REST_DAY', 'LEAVE'];
+const MAX_DAY_OFF_CHANGES = 500;
+
+/**
+ * The Day offs view's one Save (POST /api/roster/day-offs). fields: { site,
+ * monday (any date in the week shown), changes: [{ staff_id, date, status:
+ * REST_DAY | LEAVE | null, reason }] }. Each change, in order, through the
+ * existing rules: REST_DAY / LEAVE as setEntry slot 1 (it replaces the day's
+ * jobs; LEAVE needs a reason), null as deleteEntry slot 1, only when that day
+ * is REST_DAY or LEAVE. One transaction (setEntry and deleteEntry join it):
+ * any refusal saves nothing. Refused: an empty list, more than 500 changes,
+ * the same person and date twice, a person who is not one of the site's home
+ * people. Rights per entry, as setEntry and deleteEntry check them. A change
+ * may fall outside the week (Schedule off runs on).
+ * Returns getWeek(site, monday) with replaced: [{ date, staff_id, name }] (the
+ * on-duty days a day off or leave replaced) and, when an absent day with a
+ * cover was replaced, leftCovers' warning.
+ */
+function setDayOffs(db, fields = {}, ctx = {}) {
+  const site = checkSite(db, fields.site);
+  const monday = mondayOf(checkDate(fields.monday, 'monday'));
+  if (!ctx.user) throw fail(401, 'Log in first');
+  const changes = fields.changes;
+  if (!Array.isArray(changes) || changes.length === 0) throw bad('Nothing to save');
+  if (changes.length > MAX_DAY_OFF_CHANGES) throw bad(`At most ${MAX_DAY_OFF_CHANGES} changes in one Save`);
+  const seen = new Set();
+  const plan = changes.map((change) => {
+    if (!change || typeof change !== 'object' || Array.isArray(change)) throw bad('Each change needs a person and a date');
+    const person = personOf(db, change.staff_id);
+    const date = checkDate(change.date);
+    const status = isBlank(change.status) ? null : String(change.status).trim().toUpperCase();
+    if (status !== null && !DAY_OFF_STATUSES.includes(status)) throw bad('Pick Day off or Leave');
+    if (homeSiteOf(db, person) !== site) throw bad(`${person.name} is not one of ${site}'s people`);
+    const key = `${person.id}|${date}`;
+    if (seen.has(key)) throw bad(`${person.name} is in this Save twice for ${date}`);
+    seen.add(key);
+    const reason = textOrNull(change.reason);
+    if (status === 'LEAVE' && !reason) throw bad(`Leave needs a reason (${person.name}, ${date})`);
+    return { person, date, status, reason };
+  });
+  return withTransaction(db, () => {
+    const replaced = [];
+    const warnings = new Set();
+    for (const { person, date, status, reason } of plan) {
+      const first = dayRows(db, person.id, date).find(r => r.slot === 1) || null;
+      if (status === null) {
+        if (!first) throw bad(`${person.name} has nothing set on ${date}`);
+        if (!DAY_OFF_STATUSES.includes(first.status)) {
+          throw bad(`${person.name} is ${first.status === 'ON_DUTY' ? 'on duty' : LOWER_WORD[first.status]} on ${date}: only a day off or leave is removed here`);
+        }
+        deleteEntry(db, { staff_id: person.id, date, slot: 1 }, ctx);
+      } else {
+        const out = setEntry(db, { staff_id: person.id, date, slot: 1, status, reason }, ctx);
+        if (first && first.status === 'ON_DUTY') replaced.push({ date, staff_id: person.id, name: person.name });
+        if (out.warning) warnings.add(out.warning);
+      }
+    }
+    const warning = [...warnings].join('. ');
+    return { ...getWeek(db, site, monday), replaced, ...(warning ? { warning } : {}) };
+  });
+}
+
 // --- the week ---
 
 /**
@@ -1148,7 +1213,7 @@ module.exports = {
   STATUSES,
   addDays, weekDates,
   checkRights,
-  setEntry, deleteEntry, setLeave, setAbsent, swapDays,
+  setEntry, deleteEntry, setLeave, setAbsent, swapDays, setDayOffs,
   startWeek, setDayNote,
   fillWeek, undoFill,
   shortRows, headCount, monthCounts, getWeek, nextWeekHasEntries,
