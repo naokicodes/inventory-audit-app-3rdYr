@@ -1192,7 +1192,7 @@
     function doUnsavedSheet() {
       const n = staged.size;
       return [el('h2', { textContent: 'Day offs not saved' }),
-        el('p', { className: 'notice', textContent: `${n} change${n === 1 ? '' : 's'} not saved. Leave without saving?` }),
+        el('p', { className: 'notice', textContent: `${n} day${n === 1 ? '' : 's'} not saved. Leave without saving?` }),
         el('div', { className: 'actions' },
           button('Stay', closeSheet, 'main'),
           button('Leave', () => { const go = sheet.go; staged.clear(); closeSheet(); go(); }))];
@@ -1200,7 +1200,7 @@
 
     function dayOffsView() {
       const n = staged.size;
-      const save = button(n ? `Save ${n} change${n === 1 ? '' : 's'}` : 'Save', saveDayOffs, 'main');
+      const save = button(n ? `Save ${n} day${n === 1 ? '' : 's'}` : 'Save', saveDayOffs, 'main');
       save.disabled = !n;
       const out = [el('div', { className: 'do-bar' }, save, button('Schedule off', () => openSheet({ kind: 'do-schedule' })))];
       out.push(...dayOffsReplaced());
@@ -1256,14 +1256,17 @@
       return chip;
     }
     // A drop: People -> a day is a day off; a day -> People removes it.
-    // A day -> another day is parked (move or a double? issue #137): nothing happens yet.
+    // A day -> another day moves it (issue #137): the old day is cleared and the
+    // same status (and a leave's reason) lands on the new one. A double is made
+    // from the day's "Add a double", never by dragging.
     function dropOn(to) {
       const drag = dragging;
       dragging = null;
       if (!drag || drag.from === to) return;
       if (to === null) stage(drag.id, drag.from, null);
       else if (drag.from === null) stage(drag.id, to, 'REST_DAY');
-      else return;
+      else if (offOn(drag.id, to)) return;
+      else { const status = offOn(drag.id, drag.from); const why = reasonOn(drag.id, drag.from); stage(drag.id, drag.from, null); stage(drag.id, to, status, why); }
       say('');
       render();
     }
@@ -1398,7 +1401,7 @@
       }
       staged.clear();
       lastDayOffs = { site: data.site_code, monday: data.dates[0], replaced: json.replaced || [] };
-      say(`Saved ${changes.length} change${changes.length === 1 ? '' : 's'}.${json.warning ? ` ${json.warning}.` : ''}`, 'success');
+      say(`Saved ${changes.length} day${changes.length === 1 ? '' : 's'}.${json.warning ? ` ${json.warning}.` : ''}`, 'success');
       await load();
     }
 
