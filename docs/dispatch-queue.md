@@ -643,6 +643,14 @@ Touches: scripts/status-report.js (and its test), CLAUDE.md, .claude/commands/na
 2026-12-07: notes named by date and topic; the status script flags a note newer than its marker;
 one PR per step on main. Sonnet, Medium. Full spec: session-status.md -> "Step workflow-notes".
 
+### Step kitchen-sales-groups - Kitchen Sales: pizza, trays, drinks and Likod's menu as dropdowns; Likod's names  [runnable]
+Touches: server/db/loyverse-name-map.json, server/engines/loyversePreview.js, server/engines/loyversePreview.test.js, server/routes/loyverse.test.js, public/kitchen-sales.html
+2026-12-12 (ADR-141): pizza no longer also in Unmatched; closed dropdowns for Pizza, Trays (never
+counted), Silingan drinks & cakes and Likod menu; FC's Pizza, Trays and Drinks; Likod counts Beef
+Kare-Kare, French pork chops, Fil-Amatriciana, Breakfast Pork Steak and Lomi Daw. Build after
+roster-dayoffs. Opus, Medium. PUBLIC -> click-through. Full spec: session-status.md -> "Step
+kitchen-sales-groups".
+
 ### 3zp. Step tonight-picks - tonight's kitchen counter and other picks  [blocked: roster-fill]
 Touches: server/db/schema.sql, server/engines/tonightPicks.js, server/engines/tonightPicks.test.js, server/routes/roster.js, server/routes/roster.test.js, public/roster.html
 PUBLIC -> click-through. Full spec: session-status.md -> "Step tonight-picks".

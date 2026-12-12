@@ -136,7 +136,7 @@ flight. (ADR-001 explains the split.)
 | ADR-091 | Site lists stay open; each row says whether you can use it | Accepted 2026-11-15; its pages widened by ADR-124 |
 | ADR-092 | Meat requests: where they come from, and a quick request | Accepted 2026-11-15 |
 | ADR-093 | No browser pop-ups | Accepted 2026-11-15 |
-| ADR-094 | FC's sales follow its landing sheet | Accepted 2026-11-15 |
+| ADR-094 | FC's sales follow its landing sheet | Accepted 2026-11-15; amended by ADR-141 (the Pizza tables become dropdowns) |
 | ADR-095 | Roles page: switch wording, removing extra roles, the copy default | Accepted 2026-11-15 |
 | ADR-096 | Roster: shift rows, day offs first, and Fill | Accepted 2026-11-16; superseded in part by ADR-107 (any number of placements a day), ADR-129 (the views at every width; the print paper) and ADR-131 (Fill's covers and row choice) |
 | ADR-097 | The app runs without a coder | Accepted 2026-11-16 |
@@ -183,6 +183,7 @@ flight. (ADR-001 explains the split.)
 | ADR-138 | One roster seed in the repo, Claude's screenshots, mockups in the looks pass, decisions never on a branch | Accepted 2026-12-05 |
 | ADR-139 | One status script for Code and Cowork; Cowork's answers come back as docs PRs | Accepted 2026-12-05 |
 | ADR-140 | Roster colors and dark mode; Copy for GC; the staff test's logins | Accepted 2026-12-05 |
+| ADR-141 | Kitchen Sales: pizza, trays, drinks and Likod's menu as dropdowns; Likod's names | Accepted 2026-12-12 |
 
 **Reversal pairs (A14a, recorded 2026-11-12).** ADR-048 to ADR-059 record swings decided before
 these records existed, in pairs: each older record is marked superseded by the one after it, and

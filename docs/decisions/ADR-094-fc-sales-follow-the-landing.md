@@ -1,6 +1,6 @@
 # ADR-094 FC's sales follow its landing sheet
 
-- Status: Accepted 2026-11-15
+- Status: Accepted 2026-11-15; amended by ADR-141 (the Pizza tables become dropdowns)
 - Decided by: Naoki
 - Supersedes: ADR-066 in part (FC's side "grouped by FC's own Loyverse categories")
 
