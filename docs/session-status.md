@@ -132,9 +132,22 @@ the runner reads the last count line in each file.
 **Decision records - from 2026-10-20 (ADR-001).** New and harvested decisions live in
 `docs/decisions/` (one file each, with the why); retired handoffs live in
 `docs/archive/handoffs/` (history, not current). Recorded so far: ADR-001
-to ADR-137; the index, and a map from handoff item numbers to records, is in
+to ADR-141; the index, and a map from handoff item numbers to records, is in
 `docs/decisions/README.md`. If an entry here and an ADR
 disagree, that is a bug: ask Naoki and fix both the same day.
+
+### 2026-12-12 Cowork (Kitchen Sales: dropdowns, trays, Likod's names) - decided (ADR-141, in the step)
+
+- Kitchen Sales: pizza and bread no longer also land in Unmatched. Pizza, Trays, Silingan drinks &
+  cakes and Likod menu become closed dropdowns with Silingan, Likod and Total columns; FC gets
+  Pizza, Trays and Drinks dropdowns before Not on the landing. Trays are listed, never counted.
+- Likod's catalog sells Kare-Kare (as Beef Kare-Kare), French pork chops by weight,
+  Fil-Amatriciana, Breakfast Pork Steak and Lomi Daw: the map counts them for Likod. Likod's one
+  Lomi Daw is renamed Lomi Daw Pork in Loyverse and a Lomi Daw Chicken added.
+- No rename finder until SPOS (items by id); renames stay manual (old | new in the map). Above
+  Pounder is not on sale yet; its row stays. Step kitchen-sales-groups, after roster-dayoffs.
+- roster-dayoffs (#137): a day-to-day drag on a computer moves the day off; doubles through "Add a
+  double" only; the button reads "Save N days" (person-days written). In the step.
 
 ### 2026-12-07 Cowork (the supervisor's beta-5 test; the end-of-week check) - decided (in the steps)
 
@@ -4856,19 +4869,23 @@ What the supervisor sees: a fifth view, **Day offs**, after People (only when th
 Set up the week opens it and marks the step checked (the same device key as now).
 
 - **Staged, one Save.** Every move is kept on the page until a sticky "Save" at the top (always
-  visible, "Save N changes") writes them all in one request. Leaving with unsaved changes warns.
+  visible, "Save N days": N counts the person-days the request will write; #137) writes them all
+  in one request. Unsaved changes: changing view, week or restaurant asks "N days not saved. Leave
+  without saving?" (Stay / Leave); closing the tab gets the browser's own warning.
 - **Phone (<768px):** 7 day rows (Mon-Sun) and an "Unassigned" row: the site's home people with no
   day off or leave this week. Tap a day: pick someone from Unassigned. Tap a person (any row): pick
   their day, or "Remove". A **double** (a second day off in the same week) only from a day: "Add a
-  double" lists people who already have a day off this week, then asks Day off or Leave.
+  double" lists people who already have a day off or a leave this week, then asks Day off or Leave.
 - **Computer (>=768px):** 7 day columns and a pinned "People" column on the right (= Unassigned).
-  Drag a person to a day, between days, or back to People to remove. Dropping someone who already
-  has a day off on another day is a double: the same Day off / Leave question.
+  Drag a person from People to a day, from one day to another (a **move**: Monday's day off becomes
+  Wednesday's; a moved leave keeps its reason), or back to People to remove. A double is made as
+  on the phone: tap the day, "Add a double" (#137).
 - **Leave needs a reason** (setEntry refuses LEAVE without one): picking Leave (a double or
   Schedule off) shows a short required reason box. Reasons never show in Copy for GC (ADR-140).
 - **Schedule off:** pick a person, a start date on a calendar and a number of days in a row, Day off
   or Leave, OK (staged; may run past this week). At most 366 days (MAX_LEAVE_DAYS); past 31 days the
-  page asks "Leave for N days, right?" as the Leave sheet does (#120).
+  page asks "Leave for N days, right?" (or "Day off for N days, right?") as the Leave sheet does
+  (#120).
 - **Chips:** ADR-140 shapes (dashed muted = day off or leave); nicknames only.
 - **After Fill:** a saved day off or leave that replaced an on-duty day (Fill's or by hand) shows
   in amber after Save, with "Fill again or add a cover" and the days it hit.
@@ -4894,9 +4911,14 @@ server/routes/roster.test.js, public/roster.html. After roster-fill-ii (same pag
 
 Claude checks (seed:roster, Test Supervisor RA, light and dark, 390 and 1280): at 390, three people
 onto days by tapping, a double as Leave with a reason, Schedule off 3 days into next week, Save
-("Save 5 changes"), reload shows them; leaving unsaved warns. At 1280 the same by dragging, and
-back to People removes. A day off on a Filled day shows the amber note. Leave with no reason cannot
-be saved. As Test Head Chef RA there is no Day offs view. No sideways scroll, no console errors.
+("Save 7 days": 3 + 1 + 3), reload shows them; leaving unsaved warns. At 1280 the same by
+dragging; a day-to-day drag moves the day off, and back to People removes. A day off on a Filled
+day shows the amber note. Leave with no reason cannot be saved. As Test Head Chef RA there is no Day offs view. No sideways scroll, no console errors.
+
+**Answered 2026-12-12 (issue #137, Naoki):** a day-to-day drag on a computer moves the day off
+(doubles only through "Add a double", as on the phone); the button counts the days written ("Save
+N days"; the walk above reads 7). The build's small calls stand: the 31-day question for a day off
+too, a moved leave keeps its reason, "Add a double" lists day off or leave, the unsaved question.
 
 ## Step workflow-notes - a note to Cowork never hides; no stacked PRs (2026-12-07)
 **CLOSED 2026-12-07, PR #135 (`e4963e9`).**
@@ -4916,6 +4938,102 @@ a new question; the status script counts any note with a marker as answered. Sta
 
 Touches: scripts/status-report.js and its test, CLAUDE.md, .claude/commands/naoki-qs.md. Sonnet,
 Medium. No public/ change.
+
+## Step kitchen-sales-groups - Kitchen Sales: pizza, trays, drinks and Likod's menu as dropdowns; Likod's names (A0)
+
+Decided 2026-12-12 (Naoki, Cowork; ADR-141), from the Loyverse item exports of Silingan, Likod and
+FC of 2026-12-12. Build after roster-dayoffs (beta-5.1). Opus, Medium. No schema change.
+
+What the kitchen sees:
+- **Silingan + Likod side.** The dish table is unchanged (except Likod's names below). Under it,
+  closed dropdowns in this order, each with Item, Silingan, Likod and Total columns: **Pizza**
+  (today's table: every item on the pizza lists, unsold greyed), **Trays**, **Silingan drinks &
+  cakes**, **Likod menu**, then **Unmatched** (as today). Each summary shows the name and the total
+  sold ("Trays · 3"); Pizza keeps "· Total N".
+- Trays, Silingan drinks & cakes and Likod menu list only items sold that business date (net not
+  zero), biggest total first, then by name. Trays are listed, never counted.
+- **FC side.** Landing (unchanged), then closed dropdowns: **Pizza** (today's table), **Trays**,
+  **Drinks**, then **Not on the landing** (today's, minus what moved). One column, FC.
+- Every dropdown starts closed on every render, like Unmatched. Pizza and bread no longer show in
+  Unmatched.
+- The column is the account that rang the sale; the dropdown is the item's category in that
+  account (a Likod beer rung on Silingan's POS shows under Likod menu, Silingan column).
+
+Sorting one receipt line (both sides; the first that applies):
+1. **Tray:** the name has the word "tray" or "trays" (any capitals) or its category is FOOD TRAYS.
+   Never counted.
+2. **Dish:** the dish cells (Silingan + Likod) or fcLanding (FC), as today.
+3. **Pizza:** the account's pizza list (categories or items), as today.
+4. **A group:** the account's categories in `groups` (below).
+5. Else Unmatched (Silingan + Likod) or Not on the landing (FC).
+A line counts in one place only (today a pizza line also lands in Unmatched: the bug).
+
+Map (server/db/loyverse-name-map.json; `_about` gains a sentence on `trays` and `groups`):
+- `pizza.silingan` gains `"items": ["French Loaf Large", "BREAD N BUTTER FREE", "Complementary
+  Bread"]`; `pizza.likod` gains `"items": ["Bread for Sale", "Complementary Bread", "Add Cheese",
+  "Pepperoni"]` (its categories stay `["Likod Pizza"]`).
+- `trays`: `{ "words": ["tray", "trays"], "categories": ["FOOD TRAYS"] }` (every account).
+- `groups`, a list in page order (category names match ignoring capitals and extra spaces):
+  - `{ "key": "silingan-drinks-cakes", "label": "Silingan drinks & cakes", "group":
+    "silingan-likod", "categories": { "silingan": ["BEVERAGES", "DESSERT"], "likod": ["Drinks",
+    "Shake", "Dessert", "Cakes & Pastries", "Bar Silingan"] } }`
+  - `{ "key": "likod-menu", "label": "Likod menu", "group": "silingan-likod", "categories": {
+    "silingan": ["A.LIKOD BAR/COFFEE", "A.LIKOD RTD", "A.LIKOD GRILL"], "likod": ["Likod Grill",
+    "Liquor/Wine", "Beer", "Cocktails", "Mocktails", "Hot Coffee", "Iced Coffee"] } }`
+  - `{ "key": "fc-drinks", "label": "Drinks", "group": "fc", "categories": { "fc": ["DRINKS",
+    "PITCHERS", "UPGRADE DRINKS"] } }`
+- Dish cells, Likod column (each note says why):
+  - D014 French Pork Chop: `French Cut Pork Chop* | French Pork Chop* | Grilled French Chop*` (Likod
+    sells "French Cut Pork Chop 500g" and "French Pork Chop 350g"; the exact name missed them).
+  - D030 Lomi Daw - Chicken: `Lomi Daw Chicken`.
+  - D031 Lomi Daw - Pork: `Lomi Daw Pork | Lomi Daw` (Likod's one "Lomi Daw" was pork, renamed in
+    Loyverse 2026-12-12; older receipts keep the old name).
+  - D040 Fil-Amatriciana and D041 Breakfast Pork Steak: the same names as Silingan's.
+  - D044 Kare-Kare: `Beef Kare-Kare` (Crispy Kare-Kare and the trays stay uncounted).
+  - Notes only: D042 Con Tapa - Silingan's current name is "Pork Steak Con Tapa", Likod's "Pork
+    Steak Tapa"; D035 Above Pounder - not on sale yet (2026-12-12).
+
+Server (server/engines/loyversePreview.js):
+- Every account reads its /items and /categories once per preview (today only an account with a
+  pizza list), as fetchPizzaItems does; deleted items and categories included.
+- The order above, in previewAccount and in FC's receipt pass. Refunds subtract in Trays and the
+  groups, as in Pizza; the dish table keeps today's counting.
+- Body: the left side gains `trays: { columns: ['silingan', 'likod'], rows: [ { name, silingan,
+  likod, total } ] } | null` and `groups: [ { key, label, columns, rows } ]`; FC gains the same with
+  `columns: ['fc']` and only its own groups. Rows join accounts by normalized name, sold only, with
+  the pizza table's rules otherwise (a failed account's cell null; total by dishTotal's rule).
+  `unmatched` and FC's `other` lose what moved.
+- An account whose /items or /categories fails: its pizza part null (as today); trays by name still
+  sort; its FOOD TRAYS and group lines fall to Unmatched (FC: Not on the landing), so nothing hides.
+  "Couldn't load the item list" shows under each affected dropdown's heading.
+- Never a money field (ADR-076); the token never in an error. The copy button's text is unchanged.
+
+Page public/kitchen-sales.html: both Pizza tables become `<details>` (closed); new `<details>` for
+Trays and each group in the order above; summaries at least 44px tall; no sideways scroll at 390px;
+light and dark.
+
+Tests (made-up receipts; server/engines/loyversePreview.test.js, server/routes/loyverse.test.js):
+- A pizza line shows in Pizza and not in Unmatched (the bug).
+- "Kare-Kare Trays" (FOOD TRAYS) and "Mixed Fruit Tray" (another category) land in Trays; FC's
+  "AGLIO OLIO - Old Price" (FOOD TRAYS) lands in FC's Trays; none counts in the dish table.
+- A Silingan line in A.LIKOD RTD lands in Likod menu, Silingan column; a Likod Drinks line in
+  Silingan drinks & cakes, Likod column; one name sold on both accounts is one row.
+- A dish-rule match never moves to a group, even when its category is listed.
+- Likod's "Beef Kare-Kare" counts on D044; "Lomi Daw" and "Lomi Daw Pork" on D031; "French Pork
+  Chop 350g" on D014.
+- A refund subtracts in Trays; an unsold group item is not listed; a failed catalog sends a listed
+  category's line to Unmatched and keeps a tray-by-name line in Trays.
+- The map-file test also checks: each group's `group` is a real POS group and each `categories` key
+  an account of it; group keys unique; `trays.words` and `trays.categories` lists.
+
+Touches: server/db/loyverse-name-map.json, server/engines/loyversePreview.js,
+server/engines/loyversePreview.test.js, server/routes/loyverse.test.js, public/kitchen-sales.html.
+PUBLIC -> click-through.
+
+Claude checks (preview with stubbed receipts; 390 and 1280, light and dark): Silingan + Likod shows
+Pizza, Trays, Silingan drinks & cakes, Likod menu and Unmatched, all closed, each opens; no pizza or
+bread in Unmatched. FC shows Landing, then Pizza, Trays, Drinks and Not on the landing, closed. No
+sideways scroll, no console errors.
 
 ## Step tonight-picks - tonight's kitchen counter and other picks, with reassignment (A6)
 
