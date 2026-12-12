@@ -632,6 +632,7 @@ any slot (issue #126). Sonnet, High. PUBLIC -> click-through. Full spec:
 session-status.md -> "Step roster-fill-ii".
 
 ### Step roster-dayoffs - the Day offs view: the week's day offs and leave on one screen, one Save  [runnable]
+**CLOSED 2026-12-12, PR #136 (`fdd467a`).**
 Touches: server/engines/roster.js, server/engines/roster.test.js, server/routes/roster.js, server/routes/roster.test.js, public/roster.html
 2026-12-07, from the supervisor's beta-5 test: day offs first, one Save; phone rows / computer
 board; doubles; Schedule off; Leave needs a reason. Ships as beta-5.1. Opus, High. PUBLIC ->

@@ -4857,6 +4857,7 @@ red; tapping it opens Tia's sheet on that day. Monday's tiles read Present 20, D
 Head count 30, and an amber Absent 1; the Week's Head count row reads 30 on Monday.
 
 ## Step roster-dayoffs - the Day offs view: the week's day offs and leave on one screen, one Save (A6)
+**CLOSED 2026-12-12, PR #136 (`fdd467a`).**
 
 Decided 2026-12-07 (Naoki, Cowork), from the supervisor's beta-5 test: setting day offs day by day
 is slow, and he wants them in before Fill or printing. His week: day offs and leave first, then the
