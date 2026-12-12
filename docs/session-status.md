@@ -146,6 +146,8 @@ disagree, that is a bug: ask Naoki and fix both the same day.
   Lomi Daw is renamed Lomi Daw Pork in Loyverse and a Lomi Daw Chicken added.
 - No rename finder until SPOS (items by id); renames stay manual (old | new in the map). Above
   Pounder is not on sale yet; its row stays. Step kitchen-sales-groups, after roster-dayoffs.
+- roster-dayoffs (#137): a day-to-day drag on a computer moves the day off; doubles through "Add a
+  double" only; the button reads "Save N days" (person-days written). In the step.
 
 ### 2026-12-07 Cowork (the supervisor's beta-5 test; the end-of-week check) - decided (in the steps)
 
@@ -4867,19 +4869,23 @@ What the supervisor sees: a fifth view, **Day offs**, after People (only when th
 Set up the week opens it and marks the step checked (the same device key as now).
 
 - **Staged, one Save.** Every move is kept on the page until a sticky "Save" at the top (always
-  visible, "Save N changes") writes them all in one request. Leaving with unsaved changes warns.
+  visible, "Save N days": N counts the person-days the request will write; #137) writes them all
+  in one request. Unsaved changes: changing view, week or restaurant asks "N days not saved. Leave
+  without saving?" (Stay / Leave); closing the tab gets the browser's own warning.
 - **Phone (<768px):** 7 day rows (Mon-Sun) and an "Unassigned" row: the site's home people with no
   day off or leave this week. Tap a day: pick someone from Unassigned. Tap a person (any row): pick
   their day, or "Remove". A **double** (a second day off in the same week) only from a day: "Add a
-  double" lists people who already have a day off this week, then asks Day off or Leave.
+  double" lists people who already have a day off or a leave this week, then asks Day off or Leave.
 - **Computer (>=768px):** 7 day columns and a pinned "People" column on the right (= Unassigned).
-  Drag a person to a day, between days, or back to People to remove. Dropping someone who already
-  has a day off on another day is a double: the same Day off / Leave question.
+  Drag a person from People to a day, from one day to another (a **move**: Monday's day off becomes
+  Wednesday's; a moved leave keeps its reason), or back to People to remove. A double is made as
+  on the phone: tap the day, "Add a double" (#137).
 - **Leave needs a reason** (setEntry refuses LEAVE without one): picking Leave (a double or
   Schedule off) shows a short required reason box. Reasons never show in Copy for GC (ADR-140).
 - **Schedule off:** pick a person, a start date on a calendar and a number of days in a row, Day off
   or Leave, OK (staged; may run past this week). At most 366 days (MAX_LEAVE_DAYS); past 31 days the
-  page asks "Leave for N days, right?" as the Leave sheet does (#120).
+  page asks "Leave for N days, right?" (or "Day off for N days, right?") as the Leave sheet does
+  (#120).
 - **Chips:** ADR-140 shapes (dashed muted = day off or leave); nicknames only.
 - **After Fill:** a saved day off or leave that replaced an on-duty day (Fill's or by hand) shows
   in amber after Save, with "Fill again or add a cover" and the days it hit.
@@ -4905,9 +4911,14 @@ server/routes/roster.test.js, public/roster.html. After roster-fill-ii (same pag
 
 Claude checks (seed:roster, Test Supervisor RA, light and dark, 390 and 1280): at 390, three people
 onto days by tapping, a double as Leave with a reason, Schedule off 3 days into next week, Save
-("Save 5 changes"), reload shows them; leaving unsaved warns. At 1280 the same by dragging, and
-back to People removes. A day off on a Filled day shows the amber note. Leave with no reason cannot
-be saved. As Test Head Chef RA there is no Day offs view. No sideways scroll, no console errors.
+("Save 7 days": 3 + 1 + 3), reload shows them; leaving unsaved warns. At 1280 the same by
+dragging; a day-to-day drag moves the day off, and back to People removes. A day off on a Filled
+day shows the amber note. Leave with no reason cannot be saved. As Test Head Chef RA there is no Day offs view. No sideways scroll, no console errors.
+
+**Answered 2026-12-12 (issue #137, Naoki):** a day-to-day drag on a computer moves the day off
+(doubles only through "Add a double", as on the phone); the button counts the days written ("Save
+N days"; the walk above reads 7). The build's small calls stand: the 31-day question for a day off
+too, a moved leave keeps its reason, "Add a double" lists day off or leave, the unsaved question.
 
 ## Step workflow-notes - a note to Cowork never hides; no stacked PRs (2026-12-07)
 **CLOSED 2026-12-07, PR #135 (`e4963e9`).**
