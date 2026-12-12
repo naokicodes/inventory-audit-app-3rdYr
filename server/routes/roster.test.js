@@ -309,6 +309,34 @@ test('POST /api/roster/fill and /undo-fill: roster_all at the site only; Fill pl
   assert.deepStrictEqual([empty.status, empty.body.error], [400, 'monday must be a date like 2026-11-22']);
 });
 
+test('POST /api/roster/day-offs: 401 logged out; a head chef refused for a bar person, nothing saved; the supervisor\'s Save lands and returns the week', async () => {
+  const monday = '2027-03-01';
+  const tue = '2027-03-02';
+  const body = changes => ({ site: 'RA', monday, changes });
+  const before = count('roster_entries');
+  const out = await call('POST', '/api/roster/day-offs', null, body([{ staff_id: p.ana, date: monday, status: 'REST_DAY' }]));
+  assert.deepStrictEqual([out.status, out.body.error], [401, 'Log in first']);
+  const chef = await call('POST', '/api/roster/day-offs', 'chef', body([
+    { staff_id: p.ana, date: monday, status: 'REST_DAY' },
+    { staff_id: p.ben, date: monday, status: 'REST_DAY' },
+  ]));
+  assert.deepStrictEqual([chef.status, chef.body.error], [403, 'You can set day offs for kitchen people only. Ben is not one.']);
+  const empty = await call('POST', '/api/roster/day-offs', 'sup', body([]));
+  assert.deepStrictEqual([empty.status, empty.body.error], [400, 'Nothing to save']);
+  assert.strictEqual(count('roster_entries'), before, 'nothing saved');
+  const saved = await call('POST', '/api/roster/day-offs', 'sup', body([
+    { staff_id: p.ana, date: monday, status: 'REST_DAY' },
+    { staff_id: p.ben, date: tue, status: 'LEAVE', reason: 'Family visit' },
+  ]));
+  assert.strictEqual(saved.status, 200);
+  assert.deepStrictEqual([saved.body.ok, saved.body.monday, saved.body.replaced], [true, monday, []]);
+  const set = saved.body.entries.filter(e => [p.ana, p.ben].includes(e.staff_id)).map(e => [e.staff_id, e.business_date, e.status, e.reason]);
+  assert.deepStrictEqual(set, [[p.ana, monday, 'REST_DAY', null], [p.ben, tue, 'LEAVE', 'Family visit']]);
+  const removed = await call('POST', '/api/roster/day-offs', 'sup', body([{ staff_id: p.ana, date: monday, status: null }, { staff_id: p.ben, date: tue, status: null }]));
+  assert.strictEqual(removed.status, 200);
+  assert.strictEqual(count('roster_entries'), before);
+});
+
 const server = app.listen(0, async () => {
   base = `http://127.0.0.1:${server.address().port}`;
   let passed = 0, failed = 0;

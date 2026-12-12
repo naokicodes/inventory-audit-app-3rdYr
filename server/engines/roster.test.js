@@ -998,6 +998,113 @@ test('Fill and Undo Fill: 403 without roster_all; "Add stations and staff first"
   assert.strictEqual(r.fillWeek(db, 'RA', MON, sup).placed, 7);
 });
 
+// --- step roster-dayoffs: the Day offs view's one Save ---
+const NEXT_MON = '2026-12-07';
+const dayOffs = (db, ctx, changes, monday = MON) => r.setDayOffs(db, { site: 'RA', monday, changes }, ctx);
+const firstStatus = (db, staffId, date) => (entries(db, staffId, date)[0] || {}).status || null;
+
+test('setDayOffs: day offs and a leave land in one Save; the week comes back; each entry logged', () => {
+  const { db, users, p, as } = freshDb();
+  const out = dayOffs(db, as(users.sup), [
+    { staff_id: p.ana, date: MON, status: 'REST_DAY' },
+    { staff_id: p.dan, date: TUE, status: 'REST_DAY' },
+    { staff_id: p.ben, date: WED, status: 'LEAVE', reason: 'Family visit' },
+  ]);
+  assert.deepStrictEqual([firstStatus(db, p.ana, MON), firstStatus(db, p.dan, TUE), firstStatus(db, p.ben, WED)], ['REST_DAY', 'REST_DAY', 'LEAVE']);
+  assert.strictEqual(entries(db, p.ben, WED)[0].reason, 'Family visit');
+  assert.deepStrictEqual([out.monday, out.dates.length, out.replaced], [MON, 7, []]);
+  assert.strictEqual(out.entries.filter(e => ['REST_DAY', 'LEAVE'].includes(e.status)).length, 3, 'getWeek carries them');
+  assert.strictEqual(logs(db).length, 3);
+});
+
+test('setDayOffs is all or nothing: one bad change (Leave without a reason) and nothing is saved', () => {
+  const { db, users, p, st, as } = freshDb();
+  const sup = as(users.sup);
+  const bad = refusal(() => dayOffs(db, sup, [
+    { staff_id: p.ana, date: MON, status: 'REST_DAY' },
+    { staff_id: p.dan, date: TUE, status: 'LEAVE', reason: '  ' },
+  ]));
+  assert.deepStrictEqual(bad, { status: 400, message: 'Leave needs a reason (Dan, 2026-12-01)' });
+  assert.strictEqual(logs(db).length, 0);
+  // A refusal found only while writing (the second change's day is on duty) also undoes the first.
+  onDuty(db, sup, p.dan, st.bar, null);
+  const before = logs(db).length;
+  const midway = refusal(() => dayOffs(db, sup, [
+    { staff_id: p.ana, date: MON, status: 'REST_DAY' },
+    { staff_id: p.dan, date: MON, status: null },
+  ]));
+  assert.deepStrictEqual([midway.status, /Dan is on duty on 2026-11-30/.test(midway.message)], [400, true]);
+  assert.strictEqual(firstStatus(db, p.ana, MON), null, 'Ana\'s day off was rolled back');
+  assert.strictEqual(firstStatus(db, p.dan, MON), 'ON_DUTY');
+  assert.strictEqual(logs(db).length, before, 'nothing more is logged');
+});
+
+test('setDayOffs: a double (a second day off in the week) and a removal; null on a day with nothing set is refused', () => {
+  const { db, users, p, as } = freshDb();
+  const sup = as(users.sup);
+  dayOffs(db, sup, [{ staff_id: p.ana, date: MON, status: 'REST_DAY' }]);
+  dayOffs(db, sup, [{ staff_id: p.ana, date: THU, status: 'LEAVE', reason: 'Exam' }]);
+  assert.deepStrictEqual([firstStatus(db, p.ana, MON), firstStatus(db, p.ana, THU)], ['REST_DAY', 'LEAVE']);
+  dayOffs(db, sup, [{ staff_id: p.ana, date: MON, status: null }, { staff_id: p.ana, date: TUE, status: 'REST_DAY' }]);
+  assert.deepStrictEqual([firstStatus(db, p.ana, MON), firstStatus(db, p.ana, TUE)], [null, 'REST_DAY'], 'moved Monday to Tuesday');
+  assert.deepStrictEqual(refusal(() => dayOffs(db, sup, [{ staff_id: p.ana, date: WED, status: null }])),
+    { status: 400, message: 'Ana has nothing set on 2026-12-02' });
+});
+
+test('setDayOffs refuses an empty list, over 500 changes, the same person and date twice, another site\'s person and other statuses', () => {
+  const { db, users, p, as } = freshDb();
+  const sup = as(users.sup);
+  assert.deepStrictEqual(refusal(() => dayOffs(db, sup, [])), { status: 400, message: 'Nothing to save' });
+  assert.deepStrictEqual(refusal(() => dayOffs(db, sup, undefined)), { status: 400, message: 'Nothing to save' });
+  const many = Array.from({ length: 501 }, (_, i) => ({ staff_id: p.ana, date: r.addDays(MON, i), status: 'REST_DAY' }));
+  assert.deepStrictEqual(refusal(() => dayOffs(db, sup, many)), { status: 400, message: 'At most 500 changes in one Save' });
+  assert.strictEqual(dayOffs(db, sup, many.slice(0, 500)).replaced.length, 0, '500 is the cap, and it saves');
+  assert.deepStrictEqual(refusal(() => dayOffs(db, sup, [{ staff_id: p.dan, date: MON, status: 'REST_DAY' }, { staff_id: p.dan, date: MON, status: null }])),
+    { status: 400, message: 'Dan is in this Save twice for 2026-11-30' });
+  assert.deepStrictEqual(refusal(() => dayOffs(db, sup, [{ staff_id: p.eve, date: MON, status: 'REST_DAY' }])),
+    { status: 400, message: 'Eve is not one of RA\'s people' });
+  assert.deepStrictEqual(refusal(() => dayOffs(db, sup, [{ staff_id: p.dan, date: MON, status: 'SICK_LEAVE' }])),
+    { status: 400, message: 'Pick Day off or Leave' });
+  assert.strictEqual(firstStatus(db, p.dan, MON), null);
+});
+
+test('setDayOffs: a Schedule off across two weeks saves every day; the week returned is the one asked for', () => {
+  const { db, users, p, as } = freshDb();
+  const days = ['2026-12-05', '2026-12-06', NEXT_MON];
+  const out = dayOffs(db, as(users.sup), days.map(date => ({ staff_id: p.ben, date, status: 'LEAVE', reason: 'Trip home' })));
+  assert.deepStrictEqual(days.map(d => firstStatus(db, p.ben, d)), ['LEAVE', 'LEAVE', 'LEAVE']);
+  assert.strictEqual(out.monday, MON);
+  assert.strictEqual(out.entries.filter(e => e.staff_id === p.ben).length, 2, 'next Monday is in next week\'s read');
+});
+
+test('setDayOffs: replaced names the on-duty days a day off took (Fill\'s or by hand); the absent day\'s cover is warned of', () => {
+  const { db, users, p, st, as } = freshDb();
+  const sup = as(users.sup);
+  r.fillWeek(db, 'RA', MON, sup);
+  assert.strictEqual(entries(db, p.ana, MON)[0].filled, 1, 'Fill placed Ana on Monday');
+  onDuty(db, sup, p.dan, st.grill, st.opener, TUE);
+  r.setAbsent(db, { staff_id: p.ben, date: WED, cover_staff_id: p.cora }, { ...sup });
+  const out = dayOffs(db, sup, [
+    { staff_id: p.ana, date: MON, status: 'REST_DAY' },
+    { staff_id: p.dan, date: TUE, status: 'LEAVE', reason: 'Wedding' },
+    { staff_id: p.ben, date: WED, status: 'REST_DAY' },
+  ]);
+  assert.deepStrictEqual(out.replaced, [{ date: MON, staff_id: p.ana, name: 'Ana' }, { date: TUE, staff_id: p.dan, name: 'Dan' }]);
+  assert.match(out.warning, /Cora still covers Ben/);
+  assert.strictEqual(entries(db, p.ana, MON).length, 1, 'the day off replaced every job that day');
+});
+
+test('setDayOffs rights: a head chef sets a kitchen person\'s day off but is refused for a bar person (nothing saved); 401 logged out', () => {
+  const { db, users, p, as } = freshDb();
+  const chef = as(users.chef);
+  assert.strictEqual(dayOffs(db, chef, [{ staff_id: p.ana, date: MON, status: 'REST_DAY' }]).replaced.length, 0);
+  const refused = refusal(() => dayOffs(db, chef, [{ staff_id: p.dan, date: MON, status: 'REST_DAY' }, { staff_id: p.ben, date: MON, status: 'REST_DAY' }]));
+  assert.deepStrictEqual(refused, { status: 403, message: 'You can set day offs for kitchen people only. Ben is not one.' });
+  assert.strictEqual(firstStatus(db, p.dan, MON), null, 'Dan\'s day off was not saved');
+  assert.strictEqual(refusal(() => dayOffs(db, as(users.checker), [{ staff_id: p.ana, date: TUE, status: 'REST_DAY' }])).status, 403);
+  assert.strictEqual(refusal(() => dayOffs(db, { actor: 'nobody' }, [{ staff_id: p.ana, date: TUE, status: 'REST_DAY' }])).status, 401);
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);
 
