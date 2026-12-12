@@ -72,8 +72,18 @@
     .ks-detail-list li span:first-child { overflow-wrap: anywhere; }
     .ks-detail-list li span:last-child { white-space: nowrap; }
     .ks-sub { font-size: 0.85rem; font-weight: 600; color: var(--ink2); margin: 0.4rem 0 0.1rem; }
-    .ks-other { margin-top: 1rem; }
-    .ks-other summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
+    /* Step kitchen-sales-groups (ADR-141): Pizza, Trays, the groups, Unmatched
+       and Not on the landing are dropdowns - closed on every render, a 44px
+       summary with its own marker (flex hides the browser's). */
+    .ks-drop { margin-top: 0.5rem; }
+    .ks-drop > summary {
+      min-height: 44px; display: flex; align-items: center; gap: 0.4rem;
+      cursor: pointer; font-weight: 600; list-style: none;
+    }
+    .ks-drop > summary::-webkit-details-marker { display: none; }
+    .ks-drop > summary::before { content: '\25B8'; }
+    .ks-drop[open] > summary::before { content: '\25BE'; }
+    .ks-drop > .ks-note { margin: 0.2rem 0 0.4rem; }
   </style>
 </head>
 <body class="page-wide">
@@ -115,19 +125,23 @@
       </table>
     </div>
 
-    <!-- Step landing-sales: the two accounts' pizza lists, one row per name. -->
-    <h2 class="ks-h2">Pizza <span id="sl-pizza-total" class="ks-total"></span></h2>
-    <p id="sl-pizza-error" class="ks-note" hidden>Couldn't load the pizza list</p>
-    <table id="sl-pizza-table" class="ks-full">
-      <thead>
-        <tr><th>Item</th><th class="num">Silingan</th><th class="num">Likod</th><th class="num">Total</th></tr>
-      </thead>
-      <tbody></tbody>
-    </table>
+    <!-- Step landing-sales: the two accounts' pizza lists, one row per name.
+         Step kitchen-sales-groups (ADR-141): a closed dropdown, then Trays and
+         the groups (filled by render), then Unmatched. -->
+    <details id="sl-pizza" class="ks-drop">
+      <summary>Pizza <span id="sl-pizza-total" class="ks-total"></span></summary>
+      <p id="sl-pizza-error" class="ks-note" hidden>Couldn't load the pizza list</p>
+      <table id="sl-pizza-table" class="ks-full">
+        <thead>
+          <tr><th>Item</th><th class="num">Silingan</th><th class="num">Likod</th><th class="num">Total</th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </details>
 
-    <div id="account-status"></div>
+    <div id="sl-groups"></div>
 
-    <details id="unmatched" hidden>
+    <details id="unmatched" class="ks-drop" hidden>
       <summary></summary>
       <div class="table-scroll">
         <table>
@@ -136,10 +150,13 @@
         </table>
       </div>
     </details>
+
+    <div id="account-status"></div>
   </div>
 
   <!-- Step landing-sales (ADR-094): FC's side - its landing lines in portions,
-       its pizza list, then everything else FC sold. -->
+       its pizza list, then everything else FC sold. Step kitchen-sales-groups
+       (ADR-141): Pizza, Trays and Drinks are closed dropdowns before it. -->
   <div id="fc-result" hidden>
     <h2 class="ks-h2">Landing</h2>
     <table id="fc-landing" class="ks-full">
@@ -147,14 +164,18 @@
       <tbody></tbody>
     </table>
 
-    <h2 class="ks-h2">Pizza <span id="fc-pizza-total" class="ks-total"></span></h2>
-    <p id="fc-pizza-error" class="ks-note" hidden>Couldn't load the pizza list</p>
-    <table id="fc-pizza-table" class="ks-full">
-      <thead><tr><th>Item</th><th class="num">FC</th></tr></thead>
-      <tbody></tbody>
-    </table>
+    <details id="fc-pizza" class="ks-drop">
+      <summary>Pizza <span id="fc-pizza-total" class="ks-total"></span></summary>
+      <p id="fc-pizza-error" class="ks-note" hidden>Couldn't load the pizza list</p>
+      <table id="fc-pizza-table" class="ks-full">
+        <thead><tr><th>Item</th><th class="num">FC</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </details>
 
-    <details id="fc-other" class="ks-other">
+    <div id="fc-groups"></div>
+
+    <details id="fc-other" class="ks-drop">
       <summary></summary>
       <table class="ks-full"><tbody></tbody></table>
     </details>
@@ -314,8 +335,10 @@
     // A Pizza table: unsold rows greyed; null (pizza list not loaded, or the
     // whole side failed) shows "Couldn't load the pizza list" instead. An
     // account whose list failed while the others loaded shows the note too,
-    // above the table with its column at "-".
-    function renderPizza(tableId, errorId, totalId, data) {
+    // above the table with its column at "-". Its dropdown starts closed
+    // (Step kitchen-sales-groups).
+    function renderPizza(detailsId, tableId, errorId, totalId, data) {
+      document.getElementById(detailsId).open = false;
       const table = document.getElementById(tableId);
       const errorEl = document.getElementById(errorId);
       const pizza = data.pizza;
@@ -333,6 +356,39 @@
           : qtyCell(r.total);
         return `<tr${zero ? ' class="ks-zero"' : ''}><td>${esc(r.name)}</td>${cells}</tr>`;
       }).join('');
+    }
+
+    // Step kitchen-sales-groups (ADR-141): Trays and the groups. Each is a
+    // closed dropdown, "Name · total sold", holding what sold that day,
+    // biggest first (the engine's order); one column per account plus Total,
+    // or just the count on FC. A null cell is "-". An account whose item list
+    // failed shows "Couldn't load the item list" under the heading (its listed
+    // categories went to Unmatched); nothing known at all reads "· -".
+    const ACCOUNT_LABELS = { silingan: 'Silingan', likod: 'Likod', fc: 'FC' };
+    function dropdown(label, table, catalogFailed) {
+      const rows = table ? table.rows : null;
+      const total = rows === null ? '-' : qty(rows.reduce((s, r) => s + (r.total || 0), 0));
+      let body = catalogFailed ? `<p class="ks-note">Couldn't load the item list</p>` : '';
+      if (rows && rows.length) {
+        const many = table.columns.length > 1;
+        const head = '<th>Item</th>' + (many
+          ? table.columns.map(k => `<th class="num">${esc(ACCOUNT_LABELS[k] || k)}</th>`).join('') + '<th class="num">Total</th>'
+          : `<th class="num">${esc(ACCOUNT_LABELS[table.columns[0]] || table.columns[0])}</th>`);
+        body += `<table class="ks-full"><thead><tr>${head}</tr></thead><tbody>` + rows.map(r =>
+          `<tr><td>${esc(r.name)}</td>` +
+          (many ? table.columns.map(k => qtyCell(r[k])).join('') : '') + qtyCell(r.total) + '</tr>'
+        ).join('') + '</tbody></table>';
+      } else if (rows) {
+        body += '<p class="ks-note">Nothing sold</p>';
+      }
+      return `<details class="ks-drop"><summary>${esc(label)} <span class="ks-total">· ${esc(total)}</span></summary>${body}</details>`;
+    }
+
+    function renderGroups(containerId, data) {
+      const catalogFailed = data.accounts.some(a => a.ok && a.catalogError);
+      const drops = [dropdown('Trays', data.trays, catalogFailed)]
+        .concat((data.groups || []).map(g => dropdown(g.label, g, catalogFailed)));
+      document.getElementById(containerId).innerHTML = drops.join('');
     }
 
     function failedAccounts(data) {
@@ -385,7 +441,8 @@
           numCell(d.total) + `</tr>`;
       }).join('');
 
-      renderPizza('sl-pizza-table', 'sl-pizza-error', 'sl-pizza-total', data);
+      renderPizza('sl-pizza', 'sl-pizza-table', 'sl-pizza-error', 'sl-pizza-total', data);
+      renderGroups('sl-groups', data);
 
       document.getElementById('account-status').innerHTML = data.accounts.map(a => {
         if (!a.ok) return `<p class="ks-note">${esc(a.label)}: could not be fetched</p>`;
@@ -395,8 +452,9 @@
 
       const unmatchedEl = document.getElementById('unmatched');
       unmatchedEl.hidden = data.unmatched.length === 0;
-      // Starts collapsed on every render: most unmatched rows are drinks, rice,
-      // bread and pizza, which are not kitchen dishes and are expected.
+      // Starts collapsed on every render. Pizza, bread, trays, drinks and the
+      // Likod menu have their own dropdowns now (ADR-141), so what is left
+      // here (rice, extras, a new or renamed dish) is worth a look.
       unmatchedEl.open = false;
       const un = data.unmatched.length;
       unmatchedEl.querySelector('summary').textContent =
@@ -440,7 +498,8 @@
 
     // FC's side (ADR-094): the Landing table - every line in the sheet's order,
     // a line at 0 greyed, "+N taken" beside the number; a line opens under its
-    // row - then Pizza, then "Not on the landing" (closed). If FC itself could
+    // row - then Pizza, Trays and Drinks, then "Not on the landing" (all
+    // closed dropdowns, Step kitchen-sales-groups). If FC itself could
     // not be fetched, only its banner shows, as before.
     function renderFc(data) {
       bannersEl.innerHTML = '';
@@ -460,7 +519,8 @@
           `<tr id="fc-line-${i}" class="ks-detail" hidden><td colspan="2">${lineDetail(l)}</td></tr>`;
       }).join('');
 
-      renderPizza('fc-pizza-table', 'fc-pizza-error', 'fc-pizza-total', data);
+      renderPizza('fc-pizza', 'fc-pizza-table', 'fc-pizza-error', 'fc-pizza-total', data);
+      renderGroups('fc-groups', data);
 
       const n = data.other.length;
       fcOtherEl.open = false;
