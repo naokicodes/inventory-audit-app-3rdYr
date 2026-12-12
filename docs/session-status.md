@@ -4941,6 +4941,7 @@ Touches: scripts/status-report.js and its test, CLAUDE.md, .claude/commands/naok
 Medium. No public/ change.
 
 ## Step kitchen-sales-groups - Kitchen Sales: pizza, trays, drinks and Likod's menu as dropdowns; Likod's names (A0)
+**CLOSED 2026-12-12, PR #138 (`9b407fb`).**
 
 Decided 2026-12-12 (Naoki, Cowork; ADR-141), from the Loyverse item exports of Silingan, Likod and
 FC of 2026-12-12. Build after roster-dayoffs (beta-5.1). Opus, Medium. No schema change.

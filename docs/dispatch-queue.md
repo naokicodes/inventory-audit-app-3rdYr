@@ -645,6 +645,7 @@ Touches: scripts/status-report.js (and its test), CLAUDE.md, .claude/commands/na
 one PR per step on main. Sonnet, Medium. Full spec: session-status.md -> "Step workflow-notes".
 
 ### Step kitchen-sales-groups - Kitchen Sales: pizza, trays, drinks and Likod's menu as dropdowns; Likod's names  [runnable]
+**CLOSED 2026-12-12, PR #138 (`9b407fb`).**
 Touches: server/db/loyverse-name-map.json, server/engines/loyversePreview.js, server/engines/loyversePreview.test.js, server/routes/loyverse.test.js, public/kitchen-sales.html
 2026-12-12 (ADR-141): pizza no longer also in Unmatched; closed dropdowns for Pizza, Trays (never
 counted), Silingan drinks & cakes and Likod menu; FC's Pizza, Trays and Drinks; Likod counts Beef
