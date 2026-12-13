@@ -124,6 +124,20 @@ async function main() {
   for (const [name, main, brk] of PEOPLE) {
     person[name] = (await call('POST', '/staff', { name, main_station_id: station[main], usual_break: brk })).staff.id;
   }
+  // Step tonight-picks: the Kitchen opens the Landing sheet and the Bar opens
+  // a commissary sheet (test data, so the Tonight panel has a kitchen counter
+  // and a station that takes several picks); four people get a Test login.
+  const sheets = (await call('GET', `/stations?site=${encodeURIComponent(SITE)}`)).sheet_choices || [];
+  const sheetOf = (pick) => sheets.find(pick);
+  const landing = sheetOf(c => c.site_code === SITE) || sheets[0];
+  const commi = sheetOf(c => c.site_code !== SITE) || landing;
+  if (landing) await call('POST', `/stations/${station.Kitchen}/sheets`, { sheet_definition_id: landing.id });
+  if (commi) await call('POST', `/stations/${station.Bar}/sheets`, { sheet_definition_id: commi.id });
+  const logins = { Ana: `Test Counter ${SITE}`, Bo: 'Test Floater', Fe: `Test Head Chef ${SITE}`, Nia: `Test Supervisor ${SITE}` };
+  for (const [name, login] of Object.entries(logins)) {
+    const found = users.find(u => u.name === login);
+    if (found) await call('PUT', `/staff/${person[name]}/login`, { user_id: found.id });
+  }
   // Eli also works the Commissary (no rows) every day ("also commi").
   await call('PUT', `/staff/${person.Eli}`, { also_station_id: station.Commissary });
 
