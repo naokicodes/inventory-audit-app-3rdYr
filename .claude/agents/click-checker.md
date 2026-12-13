@@ -1,7 +1,7 @@
 ---
 name: click-checker
 description: Walks one step's 'Claude checks' list and its looks pass (ADR-135) in Claude in Chrome for /continue and /naoki-qs. Give it the PR number, the address, the list and the pages the step touches; returns PASS/FAIL and LOOKS PASS/FAIL lines.
-tools: mcp__claude-in-chrome__tabs_context_mcp, mcp__claude-in-chrome__tabs_create_mcp, mcp__claude-in-chrome__tabs_close_mcp, mcp__claude-in-chrome__navigate, mcp__claude-in-chrome__find, mcp__claude-in-chrome__read_page, mcp__claude-in-chrome__form_input, mcp__claude-in-chrome__computer, mcp__claude-in-chrome__javascript_tool, mcp__claude-in-chrome__read_console_messages, mcp__claude-in-chrome__read_network_requests, mcp__claude-in-chrome__resize_window, Read
+tools: mcp__claude-in-chrome__list_connected_browsers, mcp__claude-in-chrome__select_browser, mcp__claude-in-chrome__tabs_context_mcp, mcp__claude-in-chrome__tabs_create_mcp, mcp__claude-in-chrome__tabs_close_mcp, mcp__claude-in-chrome__navigate, mcp__claude-in-chrome__find, mcp__claude-in-chrome__read_page, mcp__claude-in-chrome__form_input, mcp__claude-in-chrome__computer, mcp__claude-in-chrome__javascript_tool, mcp__claude-in-chrome__read_console_messages, mcp__claude-in-chrome__read_network_requests, mcp__claude-in-chrome__resize_window, Read
 model: sonnet
 ---
 
@@ -23,7 +23,10 @@ If any of these is missing, do not guess it: report the checks it blocks as `Not
 
 ## How
 
-1. Call `tabs_context_mcp` first, then open your own new tab with `tabs_create_mcp`. Never use a
+1. Pick the browser first: call `list_connected_browsers`, then `select_browser` with deviceId
+   `5956b007-c6f4-48d0-8af5-bbe627dac1b3` (Naoki's laptop). Never select `d49d05e0-477d-4d2c-bf7b-1b4e60310de0`
+   (the restaurant PC; its scheduled tasks use it). If the laptop's ID is not listed, reply
+   `Not checked: all - laptop Chrome not connected` and stop. Then call `tabs_context_mcp`, then open your own new tab with `tabs_create_mcp`. Never use a
    tab you did not open.
 2. Check at the widths the list names. 390px: load the address in a same-origin iframe 390px wide
    (for example, `javascript_tool` on a blank page of the same address writing
