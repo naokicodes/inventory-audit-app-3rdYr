@@ -203,9 +203,10 @@
       const backup = el('select', { disabled: !data.can_edit || item.main_supplier_id === null },
         ...supplierOptions(item.main_supplier_id, 'None'));
       backup.value = item.backup_supplier_id === null ? '' : String(item.backup_supplier_id);
+      // Any shop (no main) clears the backup too (ADR-143), so it is sent as none.
       const send = (mainValue, backupValue) => change(key, 'PUT', '/api/side-items/' + item.id + '/suppliers', {
         main_supplier_id: mainValue === '' ? null : Number(mainValue),
-        backup_supplier_id: backupValue === '' ? null : Number(backupValue),
+        backup_supplier_id: mainValue === '' || backupValue === '' ? null : Number(backupValue),
       });
       main.addEventListener('change', () => send(main.value, backup.value));
       backup.addEventListener('change', () => send(main.value, backup.value));
