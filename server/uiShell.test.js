@@ -58,6 +58,11 @@ test('every href in shell.js is a file in public/; Kitchen Sales in Kitchen, Sta
   assert.ok(roster.indexOf("{ label: 'Staff', href: 'staff.html' }") < roster.indexOf("{ label: 'Roster', href: 'roster.html' }"), 'Roster after Staff');
   const admin = js.slice(js.indexOf("name: 'Admin'"));
   assert.ok(admin.includes("{ label: 'Typed sales', href: 'sales.html' }"));
+  // Step suppliers (ADR-143): a Buying group between Management and Admin, with Suppliers.
+  const buyingAt = js.indexOf("name: 'Buying'");
+  assert.ok(js.indexOf("name: 'Management'") < buyingAt && buyingAt < js.indexOf("name: 'Admin'"), 'Buying between Management and Admin');
+  const buying = js.slice(buyingAt, js.indexOf("name: 'Admin'"));
+  assert.ok(buying.includes("{ label: 'Suppliers', href: 'suppliers.html' }"));
 });
 
 test('every page has the manifest, icon, apple-touch-icon and theme-color lines', () => {
