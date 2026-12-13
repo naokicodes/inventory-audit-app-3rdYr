@@ -489,7 +489,12 @@
         return page;
       };
       let page = newPage();
-      const fits = () => page.scrollHeight <= page.clientHeight - 32; // room for "1/2"
+      let linesOnPage = 0;
+      // A row fits when its bottom stays above the page's bottom padding and
+      // the room for "1/2" (the page is the rows' offsetParent). A page with
+      // no line yet always keeps its first one.
+      const fits = (row) => linesOnPage === 0
+        || row.offsetTop + row.offsetHeight <= page.clientHeight - parseFloat(getComputedStyle(page).paddingBottom) - 32;
       const blocks = orderBlocks();
       if (blocks.length === 0) page.append(el('p', { className: 'pic-line', textContent: 'No lines yet.' }));
       for (const b of blocks) {
@@ -498,13 +503,14 @@
         b.lines.forEach((l, i) => {
           const row = el('p', { className: 'pic-line' }, el('span', { textContent: l.name }), el('span', { textContent: `${amount(l.qty_ordered)} ${l.unit}` }));
           page.append(row);
-          if (fits()) return;
+          if (fits(row)) { linesOnPage++; return; }
           // Over the screen: start the next one, keeping a block's heading with its first line.
           row.remove();
           if (i === 0) heading.remove();
           page = newPage();
           heading = el('p', { className: 'pic-block', textContent: b.block });
           page.append(heading, row);
+          linesOnPage = 1;
         });
       }
       if (pages.length > 1) pages.forEach((p, i) => p.append(el('span', { className: 'pic-count', textContent: `${i + 1}/${pages.length}` })));
