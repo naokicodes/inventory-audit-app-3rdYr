@@ -894,6 +894,8 @@ category; the supplier from the item's main. 2026-12-13 (ADR-143): the landing w
 write_po), typed lines pick a block (Meat included), Picture and Copy text for the suppliers' group
 chats. New table.
 PUBLIC -> click-through. Full spec: session-status.md -> "Step po-lines".
+**2026-12-14b (#149):** PR #148 gets a fix round: cubic's six fixes and the empty day's words "No
+order for <day> yet."; the three choices stay as built. See the spec's 2026-12-14 block.
 
 ### Step receive - the receive screen: groups, ticks, counts, All here  [blocked: purchaser-run (order)]
 Touches: server/db/schema.sql, server/engines/receive.js, server/engines/receive.test.js, server/routes/receive.js, server/routes/receive.test.js, server/routes/settings.js, server/routes/settings.test.js, server/routes/purchases.js, server/index.js, server/db/permissions.js, server/db/permissions.test.js, scripts/write-path-allowlist.json, public/receive.html, public/settings.html, public/shell.js, public/roles.html
