@@ -215,7 +215,16 @@
           backup_supplier_id: mainValue === '' || backupValue === '' ? null : Number(backupValue),
         });
       };
-      main.addEventListener('change', () => send(main.value, backup.value));
+      // Picking the Backup as the Main swaps them, in one save (issue #145).
+      main.addEventListener('change', () => {
+        const oldBackup = item.backup_supplier_id === null ? '' : String(item.backup_supplier_id);
+        if (main.value !== '' && main.value === oldBackup) {
+          const oldMain = item.main_supplier_id === null ? '' : String(item.main_supplier_id);
+          send(main.value, oldMain);
+        } else {
+          send(main.value, backup.value);
+        }
+      });
       backup.addEventListener('change', () => send(main.value, backup.value));
       const label = (text, select) => {
         const l = el('label', { className: 'pick' }, text, select);

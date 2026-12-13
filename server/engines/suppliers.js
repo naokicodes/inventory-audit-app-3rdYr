@@ -66,7 +66,31 @@ function updateSupplier(db, id, fields, { actor = null, source = 'MANUAL' } = {}
     .run(next.name, next.kind, next.active, id);
   const after = getSupplier(db, id);
   logActivity(db, { actor, entityType: 'suppliers', entityId: id, action: 'UPDATE', before, after, source });
+  if (after.kind !== before.kind) carryKindOver(db, after, { actor, source });
   return { supplier: after, changed: true };
+}
+
+// A kind change carries over (ADR-119, issue #145): every item whose main is
+// this supplier gets the new kind's how_bought, with one side_item_suppliers
+// log row per item whose tag changed. Backup-only items keep theirs. An item
+// the commi sends is left alone, as setItemSuppliers refuses it.
+function carryKindOver(db, supplier, { actor, source }) {
+  const howBought = HOW_BOUGHT[supplier.kind];
+  const items = db.prepare(`
+    SELECT i.id, i.how_bought, l.main_supplier_id, l.backup_supplier_id
+      FROM side_item_suppliers l JOIN side_items i ON i.id = l.side_item_id
+     WHERE l.main_supplier_id = ? AND COALESCE(i.how_bought, '') <> 'COMMI'
+     ORDER BY i.id`).all(supplier.id);
+  const setTag = db.prepare('UPDATE side_items SET how_bought = ? WHERE id = ?');
+  for (const item of items) {
+    if (item.how_bought === howBought) continue;
+    setTag.run(howBought, item.id);
+    const link = { main_supplier_id: item.main_supplier_id, backup_supplier_id: item.backup_supplier_id };
+    logActivity(db, {
+      actor, entityType: 'side_item_suppliers', entityId: item.id, action: 'UPDATE',
+      before: { ...link, how_bought: item.how_bought }, after: { ...link, how_bought: howBought }, source,
+    });
+  }
 }
 
 // The suppliers, active first then by name, with how many items each is main for.

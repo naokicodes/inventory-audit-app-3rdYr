@@ -206,5 +206,39 @@ test('the board: active items by name, categories from active links only, no cos
   assert.ok(!/cost/i.test(JSON.stringify(b)));
 });
 
+test('a kind change moves its main items\' tags, leaves backup-only and other suppliers\' items alone, and logs', () => {
+  const db = freshDb();
+  const a = s.createSupplier(db, { name: 'A', kind: 'DELIVERS' }, ctx);
+  const b = s.createSupplier(db, { name: 'B', kind: 'DELIVERS' }, ctx);
+  const rice = item(db, 'Rice');
+  const salt = item(db, 'Salt');
+  const oil = item(db, 'Oil');
+  const fish = item(db, 'Fish');
+  s.setItemSuppliers(db, rice, { main: a.id }, ctx);
+  s.setItemSuppliers(db, salt, { main: a.id }, ctx);
+  s.setItemSuppliers(db, oil, { main: b.id, backup: a.id }, ctx);
+  s.setItemSuppliers(db, fish, { main: b.id }, ctx);
+  // Salt's tag was moved by hand already, so the change does not log it.
+  db.prepare("UPDATE side_items SET how_bought = 'BUYER' WHERE id = ?").run(salt);
+  const before = logCount(db);
+  s.updateSupplier(db, a.id, { kind: 'PICKUP' }, ctx);
+  assert.deepStrictEqual([rice, salt, oil, fish].map(id => howBought(db, id)), ['BUYER', 'BUYER', 'SUPPLIER', 'SUPPLIER']);
+  const rows = db.prepare('SELECT entity_type, entity_id, action, before, after FROM activity_log ORDER BY id DESC LIMIT ?')
+    .all(logCount(db) - before).reverse();
+  assert.deepStrictEqual(rows.map(r => [r.entity_type, r.entity_id, r.action]),
+    [['suppliers', a.id, 'UPDATE'], ['side_item_suppliers', rice, 'UPDATE']]);
+  assert.deepStrictEqual([JSON.parse(rows[1].before).how_bought, JSON.parse(rows[1].after).how_bought], ['SUPPLIER', 'BUYER']);
+  assert.strictEqual(JSON.parse(rows[1].after).main_supplier_id, a.id);
+  // Back to DELIVERS moves both of A's main items; a rename and a switch-off move none.
+  s.updateSupplier(db, a.id, { kind: 'DELIVERS' }, ctx);
+  assert.deepStrictEqual([rice, salt, oil].map(id => howBought(db, id)), ['SUPPLIER', 'SUPPLIER', 'SUPPLIER']);
+  const n = logCount(db);
+  db.prepare("UPDATE side_items SET how_bought = 'BUYER' WHERE id = ?").run(rice);
+  s.updateSupplier(db, a.id, { name: 'A2' }, ctx);
+  s.updateSupplier(db, a.id, { active: false }, ctx);
+  assert.strictEqual(howBought(db, rice), 'BUYER');
+  assert.strictEqual(logCount(db), n + 2);
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed > 0 ? 1 : 0);
