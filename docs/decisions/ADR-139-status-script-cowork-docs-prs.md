@@ -1,6 +1,7 @@
 # ADR-139 One status script for Code and Cowork; Cowork's answers come back as docs PRs
 
-- Status: Accepted 2026-12-05
+- Status: Accepted 2026-12-05; amended by ADR-142 (cowork/ PRs by default; status copies to
+  AuditApp-Assets\exports)
 - Decided by: Naoki
 - Supersedes: none; amends ADR-138 decisions 4 and 5 (how decisions reach main, the ferry)
 

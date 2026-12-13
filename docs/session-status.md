@@ -132,9 +132,21 @@ the runner reads the last count line in each file.
 **Decision records - from 2026-10-20 (ADR-001).** New and harvested decisions live in
 `docs/decisions/` (one file each, with the why); retired handoffs live in
 `docs/archive/handoffs/` (history, not current). Recorded so far: ADR-001
-to ADR-141; the index, and a map from handoff item numbers to records, is in
+to ADR-142; the index, and a map from handoff item numbers to records, is in
 `docs/decisions/README.md`. If an entry here and an ADR
 disagree, that is a bug: ask Naoki and fix both the same day.
+
+### 2026-12-13 Cowork (process: the Cowork/Code split) - decided (ADR-142, in the step)
+
+- Cowork's decisions reach main as a docs-only `cowork/<date>-<topic>` PR by default; a drop-in
+  only when the chat cannot attach the repo with push. `/naoki-qs` merges `cowork/` PRs first.
+- Cowork reads Code's questions itself: needs-architect issues with `gh` in its sandbox, to-cowork
+  notes through a read-only laptop grant. Naoki names them in a new chat; nothing is pasted. The
+  answer PR's body carries `Closes #<n>` / `Answers: to-cowork-<...>.md`; `/naoki-qs` writes the
+  note's `.answered` marker when it merges.
+- Status copies go to `AuditApp-Assets\exports`, not Downloads. New step branches are
+  `naoki/<step>`. `/naoki-dropins` files its commit message and switches branch only when safe.
+  One housekeeping pass on the laptop. Step workflow-v2 (Sonnet), after this PR merges.
 
 ### 2026-12-12 Cowork (Kitchen Sales: dropdowns, trays, Likod's names) - decided (ADR-141, in the step)
 
@@ -5036,6 +5048,71 @@ Claude checks (preview with stubbed receipts; 390 and 1280, light and dark): Sil
 Pizza, Trays, Silingan drinks & cakes, Likod menu and Unmatched, all closed, each opens; no pizza or
 bread in Unmatched. FC shows Landing, then Pizza, Trays, Drinks and Not on the landing, closed. No
 sideways scroll, no console errors.
+
+## Step workflow-v2 - Cowork reads for itself; cowork/ PRs by default; one housekeeping pass (2026-12-13)
+
+Decided 2026-12-13 (Naoki, Cowork; ADR-142). Sonnet, Medium. No public/ change, no schema change.
+Build after the `cowork/2026-12-13-process` PR merges. Run it from the working repo on the laptop
+(`%USERPROFILE%\Desktop\Naoki\Coding Files\VScode\3rd Year\inventory-audit-app-3rdYr`).
+
+In the repo (one PR, branch `naoki/workflow-v2`):
+- **CLAUDE.md, "Where to work":** a to-cowork note's last line tells Naoki to open a fresh Cowork
+  chat and say "notes" (Cowork reads the note itself; nothing to paste). Decisions reach main by a
+  docs-only `cowork/` PR (the default) or, only when Cowork cannot push, a drop-in (ADR-139,
+  ADR-142). "Stop and ask for the Cowork drop-in" -> "stop and ask for the Cowork PR". Add one
+  line naming the laptop paths: the working repo (above), `Desktop\Naoki\AuditApp-Assets` and
+  the inbox `Desktop\Naoki\dropins`.
+- **.claude/commands/naoki-qs.md:**
+  - New branches are `naoki/<short-description>` (section 4's `git checkout -b` and `git push
+    -u`). A step already on a `marble/` branch is finished on it.
+  - Section 3 step 00, after merging a `cowork/` PR: for each `Answers: to-cowork-<...>.md` line in
+    its body whose note exists in `%USERPROFILE%\Desktop\Naoki\AuditApp-Assets\exports`, write
+    `<note>.answered` beside it holding the PR link and the date (never over a newer marker). Name
+    each marker written in the report. `Closes #<n>` is GitHub's job on merge.
+  - Section 8's stop that waits on Cowork: `--out` goes to
+    `%USERPROFILE%\Desktop\Naoki\AuditApp-Assets\exports\naoki-status-<yyyy-mm-dd-hhmm>.md`
+    (still copied to the clipboard). The **You need to:** line becomes "Open a fresh Cowork chat and
+    say: answer #<n>" (or "notes" for a to-cowork note); the clipboard is for a chat without a
+    sandbox.
+- **.claude/commands/naoki-qpr.md and naoki-qi.md:** save to
+  `~/Desktop/Naoki/AuditApp-Assets/exports/` instead of `~/Downloads/`.
+- **docs/engineer-role.md:** branch name `naoki/<short-description>`.
+
+User-level (outside the repo; edit the source in `Desktop\Naoki\dropins\_setup\`, keep a
+`.bak-2026-12-13` copy, then copy it to `%USERPROFILE%\.claude\commands\`):
+- **naoki-status.md:** `--out` into `AuditApp-Assets\exports` (as section 8).
+- **naoki-dropins.md:**
+  - After a drop-in applies (or fails), move its `<id>-commit-message.txt` into `applied\` (or
+    `failed\`) with its script. Now: move the three left in the inbox root (2026-12-07-01,
+    2026-12-12-01, 2026-12-12-02) into `applied\`; their scripts are already there.
+  - Not on main: switch only when `git status --porcelain` shows nothing outside `graphify-out/`
+    and the branch has an upstream with nothing unpushed (`git rev-list --count @{u}..HEAD` is 0).
+    Then `git checkout -- graphify-out`, `git switch main`, `git pull --ff-only`, apply, and
+    `git switch <the branch it found>`; the report names both switches. Otherwise stop as today and
+    say which condition failed.
+
+Housekeeping (one time, in the same session; the report lists what went and what stayed):
+- `git fetch --prune`. Delete local branches merged into main (`git branch --merged main`; never
+  main or the current branch). Keep the unmerged ones and list them (12-13: docs/needs-architect-
+  shape, marble/25d-ii-prepped-provenance, marble/user-id-authorship).
+- Remote: delete origin branches fully merged into origin/main (never main, never a branch with an
+  open PR). List the unmerged ones and keep them (12-13: naoki/db-start and naoki/npm-audit hold
+  the 11-18 overnight runner's unfinished work).
+- `Desktop\Naoki\autopilot-run`: delete it only when every local branch there is on origin with
+  nothing ahead and `git status` shows nothing outside graphify-out; otherwise keep it and say why.
+- `Desktop\Naoki\_to_delete`: delete (12-13: one stale git lock file).
+
+Claude checks: `npm run status` runs and its report is unchanged in shape; `git branch` after the
+pass shows main plus the kept branches; the three commit-message files are in `applied\`; a dry
+`/naoki-dropins` with an empty inbox says so. No click-through (no public/ change).
+
+Edge states: failure - a git command or a delete fails: stop that item, report it, go on with the
+others; partial - the report lists done and skipped items; blocked - the repo is dirty or on
+another branch at the start: skip the housekeeping, do the PR; two devices - the restaurant PC's
+copy is not touched; empty - nothing merged to delete: say so.
+
+Touches: CLAUDE.md, .claude/commands/naoki-qs.md, .claude/commands/naoki-qpr.md,
+.claude/commands/naoki-qi.md, docs/engineer-role.md.
 
 ## Step tonight-picks - tonight's kitchen counter and other picks, with reassignment (A6)
 
