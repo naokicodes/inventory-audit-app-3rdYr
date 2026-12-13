@@ -5116,6 +5116,7 @@ Touches: CLAUDE.md, .claude/commands/naoki-qs.md, .claude/commands/naoki-qpr.md,
 .claude/commands/naoki-qi.md, docs/engineer-role.md.
 
 ## Step tonight-picks - tonight's kitchen counter and other picks, with reassignment (A6)
+**CLOSED 2026-12-13, PR #141 (`4e3b4dd`).**
 
 Decided ADR-014, ADR-017 and ADR-037. DEPENDS ON roster-day-status.
 
