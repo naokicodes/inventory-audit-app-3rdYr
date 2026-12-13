@@ -49,7 +49,7 @@ For each issue: `gh issue view <n> --comments`. Note any PR or step it names.
 
 ## 4. Write the report
 
-Save to `~/Downloads/naoki-qi-<yyyy-mm-dd-hhmm>.md`. In the terminal print only
+Save to `~/Desktop/Naoki/AuditApp-Assets/exports/naoki-qi-<yyyy-mm-dd-hhmm>.md`. In the terminal print only
 the file path and the count per group.
 
 ```
