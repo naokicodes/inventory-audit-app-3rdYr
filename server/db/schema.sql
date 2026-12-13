@@ -656,6 +656,25 @@ CREATE TABLE IF NOT EXISTS side_item_sheets (
   FOREIGN KEY (side_item_id) REFERENCES side_items(id)
 );
 
+-- Step suppliers (ADR-119, ADR-143): the supplier list, and each side item's
+-- main and backup supplier. server/engines/suppliers.js is the only writer and
+-- checks the kind (DELIVERS or PICKUP) and the backup rule. A supplier is
+-- switched off (active = 0), never deleted.
+CREATE TABLE IF NOT EXISTS suppliers (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL UNIQUE,
+  kind TEXT NOT NULL,             -- DELIVERS or PICKUP
+  active INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS side_item_suppliers (
+  side_item_id INTEGER PRIMARY KEY REFERENCES side_items(id),
+  main_supplier_id INTEGER REFERENCES suppliers(id),
+  backup_supplier_id INTEGER REFERENCES suppliers(id),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
 -- 18. Role switches and role assignments (step role-assignments, ADR-034 /
 -- ADR-038). server/db/permissions.js is the only writer and answers every
 -- capability question; canUseSite in server/db/siteAccess.js also reads

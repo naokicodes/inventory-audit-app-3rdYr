@@ -29,7 +29,7 @@ const LEGACY = {
 // Step cost-guard (ADR-060, ADR-062): see_costs shows the money fields;
 // edit_side_items lets a role add side-item conversions.
 const SWITCHES = ['sees_expected', 'roster_kitchen', 'roster_all', 'pick_tonight', 'manage_staff',
-  'see_costs', 'edit_side_items'];
+  'see_costs', 'edit_side_items', 'edit_suppliers'];
 const CAPABILITIES = [...Object.keys(LEGACY), ...SWITCHES];
 
 const SUPER_ADMIN = 'super-admin';
@@ -49,6 +49,11 @@ const DEFAULT_SETS = {
     'head-chef': ['see_costs', 'edit_side_items'],
     supervisor: ['see_costs'],
     management: ['see_costs'],
+  },
+  // Step suppliers (ADR-119): who edits the supplier list and each item's main.
+  'supplier-switches': {
+    supervisor: ['edit_suppliers'],
+    'head-chef': ['edit_suppliers'],
   },
 };
 
@@ -121,6 +126,17 @@ function can(db, user, capability, siteCode, date) {
   checkCapability(capability);
   if (!user) return false;
   return liveRoles(db, user, siteCode, date).some(role => roleGrants(db, role, capability));
+}
+
+/**
+ * Step suppliers: true when `user` holds `capability` at one or more sites
+ * (capabilitiesBySite), or is an admin. A read-only login never holds one.
+ */
+function canAnySite(db, user, capability) {
+  checkCapability(capability);
+  if (!user) return false;
+  if (isAdmin(db, user)) return true;
+  return Object.values(capabilitiesBySite(db, user)).some(caps => caps.includes(capability));
 }
 
 /**
@@ -577,6 +593,7 @@ module.exports = {
   costFilter,
   liveRoles,
   can,
+  canAnySite,
   capabilitiesBySite,
   assignRole,
   removeAssignment,
