@@ -875,8 +875,13 @@ edit_suppliers (supervisor, head-chef). New tables. Read the spec's 2026-12-13 b
 items' how_bought; picking the Backup as the Main swaps them; the two test files join Touches;
 read-only stays 403. See the spec's 2026-12-13b block.
 
-### Step purchaser-run - the purchaser's run: receipts, fares, cash, the short  [blocked: po-lines (order)]
-Touches: server/db/schema.sql, server/engines/purchaseRuns.js, server/engines/purchaseRuns.test.js, server/routes/purchases.js, server/routes/purchases.test.js, server/index.js, server/db/permissions.js, server/db/permissions.test.js, server/db/backup.js, server/db/backup.test.js, scripts/backup-db.js, public/purchases.html, public/shell.js, public/roles.html, .gitignore
+### Step purchaser-run - the purchaser's run: receipts, fares, cash, the short  [runnable]
+Touches: server/db/schema.sql, server/engines/purchaseRuns.js, server/engines/purchaseRuns.test.js, server/routes/purchases.js, server/routes/purchases.test.js, server/index.js, server/db/permissions.js, server/db/permissions.test.js, server/db/backup.js, server/db/backup.test.js, scripts/backup-db.js, public/purchases.html, public/shell.js, public/roles.html, .gitignore, server/uiShell.test.js, server/routes/roles.test.js
+**2026-12-14:** runnable (po-lines merged, PR #148). Touches gains uiShell.test.js (the Purchases page
+and its Buying link move its counts) and roles.test.js ('run-switches' gives the supervisor
+check_runs), as po-lines did. Checked against main: backup.js' runBackup, dbPath.js' resolveDbPath,
+permissions.js' canAnySite and the Buying menu exist as the spec expects. Money, schema and
+permissions: Opus, High.
 ADR-117, ADR-122, ADR-123: cash given, each receipt's store, restaurant, grand total and optional
 photo, fares and tips, cash counted; the short shown; the supervisor marks it checked; photos beside
 the database, mirrored once by the backup. The run replaces the logbook page, never adds to it.
