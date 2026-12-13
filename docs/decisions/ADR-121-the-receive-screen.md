@@ -1,6 +1,6 @@
 # ADR-121 The receive screen: groups by supplier, ticks for weights, counts for pieces, "All here"
 
-- Status: Accepted 2026-11-23
+- Status: Accepted 2026-11-23; amended by ADR-143 (meat is not received here; the cashier types a delivery receipt's total)
 - Decided by: Naoki
 - Supersedes: none (details ADR-023 and ADR-068 for the receiver)
 

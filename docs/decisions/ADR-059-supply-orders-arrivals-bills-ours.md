@@ -4,7 +4,9 @@
   line by ADR-020; detailed by ADR-021 to ADR-023; its "supplier orders are made here: the commi for
   raw meat, the podium for side items" line superseded by ADR-021 (each sheet's counter writes the
   first lines and the landing has the final say; the podium receives, it does not order); its "how and when the supplier was paid is never
-  stored here" superseded in part by ADR-117 (the purchaser's run records its expenses)
+  stored here" superseded in part by ADR-117 (the purchaser's run records its expenses); its bills-only cashier page
+  amended by ADR-143 (the cashier reads Other expenses and types a delivery receipt's total; valuation at
+  the last billed cost waits)
 - Decided by: Naoki
 - Supersedes: ADR-058
 

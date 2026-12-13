@@ -1,6 +1,6 @@
 # ADR-030 Likod is its own site
 
-- Status: Accepted 2026-10-25
+- Status: Accepted 2026-10-25; the Likod family narrowed by ADR-144 (inventory, PO and arrivals only)
 - Decided by: Naoki
 - Supersedes: none
 

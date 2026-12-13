@@ -1,6 +1,6 @@
 # ADR-119 Suppliers: one list, a main and a backup supplier per item, a sort screen
 
-- Status: Accepted 2026-11-23
+- Status: Accepted 2026-11-23; amended by ADR-143 (the sort screen waits: dropdowns; the A9 build order)
 - Decided by: Naoki
 - Supersedes: ADR-022 in part (a sorted item's "how it is bought" tag follows its main supplier, set
   on the sort screen, instead of by an admin in Settings)

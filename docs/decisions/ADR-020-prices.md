@@ -1,6 +1,6 @@
 # ADR-020 Prices: the last billed unit price
 
-- Status: Accepted 2026-10-22
+- Status: Accepted 2026-10-22; the per-line bill waits (ADR-143: the cashier types a delivery receipt's total only)
 - Decided by: Naoki
 - Supersedes: the 10-19 "paid / received" (session-status, 2026-10-19)
 

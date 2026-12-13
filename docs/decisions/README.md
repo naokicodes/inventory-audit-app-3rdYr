@@ -53,7 +53,7 @@ flight. (ADR-001 explains the split.)
 | ADR-008 | How architect work runs: area docs, a queue, Edge states, ask first | Accepted 2026-10-24 |
 | ADR-009 | Public repo, private details | Accepted 2026-10-24 |
 | ADR-010 | Roles and site scope | Accepted 2026-10-28; refined by ADR-034 and ADR-091 (a role at a site gives the site); blindness from role flags superseded by ADR-038 |
-| ADR-011 | Write permission is enforced; process is not | Accepted 2026-10-22 |
+| ADR-011 | Write permission is enforced; process is not | Accepted 2026-10-22; PINs settled by ADR-145 |
 | ADR-012 | Stations and sheets | Accepted 2026-10-22 |
 | ADR-013 | The roster | Accepted 2026-10-28; superseded in part by ADR-096 (week start, two placements a day) |
 | ADR-014 | Kitchen dispatch and tonight's kitchen counter | Accepted 2026-10-28; landing line superseded by ADR-035 |
@@ -62,7 +62,7 @@ flight. (ADR-001 explains the split.)
 | ADR-017 | Commi access, not a sub-commi | Accepted 2026-10-28; superseded in part by ADR-067 (FC's direct meats) |
 | ADR-018 | Counted-meat costing and miscut as stock | Accepted 2026-10-28 |
 | ADR-019 | Allocation requests | Accepted 2026-10-28 |
-| ADR-020 | Prices: the last billed unit price | Accepted 2026-10-22 |
+| ADR-020 | Prices: the last billed unit price | Accepted 2026-10-22; the per-line bill waits (ADR-143) |
 | ADR-021 | Supplier orders (POs) | Accepted 2026-10-28 |
 | ADR-022 | Buying: shop runs, tags and the buyer's list | Accepted 2026-10-25; who sets a sorted item's tag superseded by ADR-119 (its main supplier) |
 | ADR-023 | Receiving and arrivals | Accepted 2026-10-24 |
@@ -72,7 +72,7 @@ flight. (ADR-001 explains the split.)
 | ADR-027 | Staff meals: slots, budgets and head count | Accepted 2026-10-28; who logs superseded by ADR-045; rice answered by ADR-044 |
 | ADR-028 | In-house: staff meals and staff orders | Accepted 2026-10-25 |
 | ADR-029 | Management view: Spent and Used | Accepted 2026-10-24 |
-| ADR-030 | Likod is its own site | Accepted 2026-10-25 |
+| ADR-030 | Likod is its own site | Accepted 2026-10-25; the Likod family narrowed by ADR-144 |
 | ADR-031 | Pizza: dough first (partly decided) | Accepted 2026-10-25 |
 | ADR-032 | Grouped navigation, after table-scroll | Accepted 2026-10-21 |
 | ADR-033 | The sales day turns at 8am | Accepted 2026-10-30; scope widened by ADR-036 |
@@ -101,7 +101,7 @@ flight. (ADR-001 explains the split.)
 | ADR-056 | Money stays in the POS | Superseded in part by ADR-057 |
 | ADR-057 | Separate apps: stock and losses in pesos are computed here (D3) | Accepted 2026-10-19 |
 | ADR-058 | The 10-03 leans: SPOS owns supplier POs and cost prices | Superseded by ADR-059 |
-| ADR-059 | Supplier orders, arrivals and bills are ours | Accepted 2026-10-19; frozen-SPOS assumption superseded by ADR-005, unit-cost line by ADR-020, who writes the orders by ADR-021; the buying money kept out, for the purchaser's run, by ADR-117 |
+| ADR-059 | Supplier orders, arrivals and bills are ours | Accepted 2026-10-19; frozen-SPOS assumption superseded by ADR-005, unit-cost line by ADR-020, who writes the orders by ADR-021; the buying money kept out, for the purchaser's run, by ADR-117; the bills-only page by ADR-143 |
 | ADR-060 | Unit costs need a "see costs" switch | Accepted 2026-11-14 |
 | ADR-061 | Queue steps are named, not numbered | Accepted 2026-11-14 |
 | ADR-062 | Side items: one imported catalog with units | Accepted 2026-11-14 |
@@ -161,9 +161,9 @@ flight. (ADR-001 explains the split.)
 | ADR-116 | A replaced meat is hidden, never deleted: Forequarter replaces Shortplate | Accepted 2026-11-23 |
 | ADR-117 | The purchaser's run records expenses: receipt totals, cash given, the short | Accepted 2026-11-23; detailed by ADR-122 (the photo optional) |
 | ADR-118 | The click-through runs in its own subagent; builders read the rules digest | Accepted 2026-11-23 |
-| ADR-119 | Suppliers: one list, a main and a backup supplier per item, a sort screen | Accepted 2026-11-23 |
-| ADR-120 | A PO line is the amount to buy, typed; a catalog item or a typed name | Accepted 2026-11-23 |
-| ADR-121 | The receive screen: groups by supplier, ticks for weights, counts for pieces, "All here" | Accepted 2026-11-23 |
+| ADR-119 | Suppliers: one list, a main and a backup supplier per item, a sort screen | Accepted 2026-11-23; amended by ADR-143 (dropdowns; the build order) |
+| ADR-120 | A PO line is the amount to buy, typed; a catalog item or a typed name | Accepted 2026-11-23; amended by ADR-143 (the landing writes; the picture; a Meat block) |
+| ADR-121 | The receive screen: groups by supplier, ticks for weights, counts for pieces, "All here" | Accepted 2026-11-23; amended by ADR-143 (no meat here; the cashier types delivery totals) |
 | ADR-122 | The purchaser's run: fares and tips as lines, the short, optional photos, no extra work | Accepted 2026-11-23; the short's charge by ADR-125; cash outs and shared receipts by ADR-126 |
 | ADR-123 | Four supply switches: edit_suppliers, purchase, check_runs, receive | Accepted 2026-11-23 |
 | ADR-124 | The pages list only your restaurants; a refusal shows its message | Accepted 2026-11-26 |
@@ -185,6 +185,9 @@ flight. (ADR-001 explains the split.)
 | ADR-140 | Roster colors and dark mode; Copy for GC; the staff test's logins | Accepted 2026-12-05 |
 | ADR-141 | Kitchen Sales: pizza, trays, drinks and Likod's menu as dropdowns; Likod's names | Accepted 2026-12-12 |
 | ADR-142 | Cowork reads the repo and the laptop itself; its decisions reach main as cowork/ PRs | Accepted 2026-12-13 |
+| ADR-143 | PO and arrivals, simplified: one list, one screen per job, built in the order of the day | Accepted 2026-12-13 |
+| ADR-144 | Likod in the app: inventory, PO and arrivals only | Accepted 2026-12-13 |
+| ADR-145 | Per-person PINs before Live | Accepted 2026-12-13 |
 
 **Reversal pairs (A14a, recorded 2026-11-12).** ADR-048 to ADR-059 record swings decided before
 these records existed, in pairs: each older record is marked superseded by the one after it, and
