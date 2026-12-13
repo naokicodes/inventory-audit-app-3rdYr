@@ -654,6 +654,7 @@ roster-dayoffs. Opus, Medium. PUBLIC -> click-through. Full spec: session-status
 kitchen-sales-groups".
 
 ### Step workflow-v2 - Cowork reads for itself; cowork/ PRs by default; one housekeeping pass  [runnable]
+**CLOSED 2026-12-13, PR #140 (`c02f4d8`).**
 Touches: CLAUDE.md, .claude/commands/naoki-qs.md, .claude/commands/naoki-qpr.md, .claude/commands/naoki-qi.md, docs/engineer-role.md
 2026-12-13 (ADR-142): notes and issues are read by Cowork, answers come back as cowork/ PRs and
 /naoki-qs writes the .answered marker; status copies to AuditApp-Assets\exports; naoki/ branches;

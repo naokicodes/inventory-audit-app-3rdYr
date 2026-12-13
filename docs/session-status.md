@@ -5050,6 +5050,7 @@ bread in Unmatched. FC shows Landing, then Pizza, Trays, Drinks and Not on the l
 sideways scroll, no console errors.
 
 ## Step workflow-v2 - Cowork reads for itself; cowork/ PRs by default; one housekeeping pass (2026-12-13)
+**CLOSED 2026-12-13, PR #140 (`c02f4d8`).**
 
 Decided 2026-12-13 (Naoki, Cowork; ADR-142). Sonnet, Medium. No public/ change, no schema change.
 Build after the `cowork/2026-12-13-process` PR merges. Run it from the working repo on the laptop
