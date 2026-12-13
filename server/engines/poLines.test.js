@@ -131,6 +131,7 @@ test('an amount or on hand over 100000 says it is too large; 100000 passes', () 
   const line = po.addLine(db, catalogLine(ids, { qty_ordered: 100000, on_hand: 100000 }), ctx);
   assert.deepStrictEqual([line.qty_ordered, line.on_hand], [100000, 100000]);
   assert.throws(() => po.updateLine(db, line.id, { qty_ordered: 250000 }, ctx), status(400, 'The amount is too large - check it.'));
+  assert.strictEqual(db.prepare('SELECT qty_ordered FROM po_lines WHERE id = ?').get(line.id).qty_ordered, 100000);
   assert.strictEqual(lineCount(db), 1);
 });
 

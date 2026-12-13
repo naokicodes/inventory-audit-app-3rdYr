@@ -107,7 +107,7 @@
     let refusal = null;     // { key, text }
     let loadSeq = 0;
     let savedTimer = null;
-    let saving = false;     // a Save is on its way: a second tap is ignored
+    let savingForm = null;  // the form whose Save is on its way: a second tap on it is ignored
 
     function el(tag, props, ...children) {
       const node = document.createElement(tag);
@@ -222,23 +222,30 @@
     }
 
     // A save, then reload so another device's change shows (the last save wins).
-    // "Saved" goes up after the reload, which would otherwise clear it.
+    // "Saved" goes up after the reload, which would otherwise clear it. A second
+    // tap on the same form while its save is on the way is ignored; a form opened
+    // meanwhile (another day or restaurant) saves on its own and is never cleared
+    // by the first one's answer.
     async function change(key, method, url, body, done) {
-      if (saving) return;
-      saving = true;
-      refusal = null;
+      const mine = form;
+      if (mine && savingForm === mine) return;
+      savingForm = mine;
+      if (form === mine) refusal = null;
       try {
         await call(method, url, body);
-        form = null;
-        confirming = null;
+        if (form === mine) { form = null; confirming = null; }
         await load();
         saved(done);
       } catch (err) {
-        refusal = { key, text: err.message };
-        say('');
-        render();
+        if (form === mine) {
+          refusal = { key, text: err.message };
+          say('');
+          render();
+        } else {
+          say('Not saved: ' + err.message, 'error');
+        }
       } finally {
-        saving = false;
+        if (savingForm === mine) savingForm = null;
       }
     }
 
@@ -480,10 +487,22 @@
       return [head, ...blocks].join('\n\n');
     }
 
+    // While the Picture is open the page behind it is inert: Tab and screen
+    // readers stay inside the dialog (aria-modal).
+    function setBehindInert(on) {
+      // Every sibling of the Picture and of each of its parents up to <body>,
+      // so it holds wherever the shell puts the page's content.
+      for (let node = pictureEl; node.parentElement && node !== document.body; node = node.parentElement) {
+        for (const sib of node.parentElement.children) {
+          if (sib !== node && sib.tagName !== 'SCRIPT') sib.inert = on;
+        }
+      }
+    }
     function showPicture() {
       if (!data) return;
       pictureEl.replaceChildren();
       pictureEl.hidden = false;
+      setBehindInert(true);
       document.body.style.overflow = 'hidden';
       const close = button('Close', closePicture, 'pic-close');
       pictureEl.append(close);
@@ -527,6 +546,7 @@
     function closePicture() {
       pictureEl.hidden = true;
       pictureEl.replaceChildren();
+      setBehindInert(false);
       document.body.style.overflow = '';
       document.getElementById('show-picture').focus();
     }
