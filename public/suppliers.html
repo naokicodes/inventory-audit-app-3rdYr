@@ -78,7 +78,7 @@
       statusEl.className = 'status-message' + (kind ? ' ' + kind : '');
     }
     function saved() {
-      say('Saved', 'ok');
+      say('Saved', 'success');
       clearTimeout(savedTimer);
       savedTimer = setTimeout(() => say(''), 2500);
     }
@@ -154,7 +154,8 @@
         else change(key, 'POST', '/api/suppliers', body);
       }, true));
       form.append(button('Cancel', () => { editing = null; refusal = null; render(); }));
-      form.append(refusalFor(key));
+      // An existing supplier's refusal shows once, on its row (supplierRow).
+      if (!supplier) form.append(refusalFor(key));
       return form;
     }
 
@@ -204,10 +205,16 @@
         ...supplierOptions(item.main_supplier_id, 'None'));
       backup.value = item.backup_supplier_id === null ? '' : String(item.backup_supplier_id);
       // Any shop (no main) clears the backup too (ADR-143), so it is sent as none.
-      const send = (mainValue, backupValue) => change(key, 'PUT', '/api/side-items/' + item.id + '/suppliers', {
-        main_supplier_id: mainValue === '' ? null : Number(mainValue),
-        backup_supplier_id: mainValue === '' || backupValue === '' ? null : Number(backupValue),
-      });
+      // The row's dropdowns are off until the save and the reload finish, so two
+      // quick changes never race (render() rebuilds them).
+      const send = (mainValue, backupValue) => {
+        main.disabled = true;
+        backup.disabled = true;
+        return change(key, 'PUT', '/api/side-items/' + item.id + '/suppliers', {
+          main_supplier_id: mainValue === '' ? null : Number(mainValue),
+          backup_supplier_id: mainValue === '' || backupValue === '' ? null : Number(backupValue),
+        });
+      };
       main.addEventListener('change', () => send(main.value, backup.value));
       backup.addEventListener('change', () => send(main.value, backup.value));
       const label = (text, select) => {

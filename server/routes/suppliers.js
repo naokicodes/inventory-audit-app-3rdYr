@@ -62,8 +62,14 @@ router.put('/suppliers/:id', requireEditSuppliers, wholeId, (req, res) => write(
   suppliers.updateSupplier(db, Number(req.params.id), pick(req.body, ['name', 'kind', 'active']), ctx(req))));
 
 // Body { main_supplier_id, backup_supplier_id }; null main = Any shop.
+// A body without main_supplier_id is refused, so a stray empty PUT never
+// reads as Any shop and clears an item.
 router.put('/side-items/:id/suppliers', requireEditSuppliers, wholeId, (req, res) => write(res, () => {
-  const { main_supplier_id, backup_supplier_id } = req.body || {};
+  const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
+  if (!('main_supplier_id' in body)) {
+    throw Object.assign(new Error('main_supplier_id is required (null for Any shop).'), { status: 400 });
+  }
+  const { main_supplier_id, backup_supplier_id } = body;
   return suppliers.setItemSuppliers(db, Number(req.params.id),
     { main: main_supplier_id, backup: backup_supplier_id }, ctx(req));
 }));

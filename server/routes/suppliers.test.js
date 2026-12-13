@@ -127,6 +127,14 @@ test('the dropdowns: a main, a backup, a move and Any shop; how_bought follows t
   r = await set({ main_supplier_id: null, backup_supplier_id: null });
   assert.strictEqual(r.status, 200);
   assert.strictEqual(howBought(rice), 'BUYER');
+  // A body without main_supplier_id is refused, never read as Any shop.
+  await set({ main_supplier_id: ids.truck, backup_supplier_id: null });
+  for (const body of [{}, { backup_supplier_id: null }, []]) {
+    r = await set(body);
+    assert.strictEqual(r.status, 400, JSON.stringify(body));
+  }
+  assert.strictEqual(db.prepare('SELECT main_supplier_id FROM side_item_suppliers WHERE side_item_id = ?').get(rice).main_supplier_id, ids.truck);
+  await set({ main_supplier_id: null, backup_supplier_id: null });
   const commi = await call('PUT', `/api/side-items/${pork}/suppliers`, 'chefRA', { main_supplier_id: ids.truck, backup_supplier_id: null });
   assert.deepStrictEqual([commi.status, commi.body.error], [400, 'This item comes from the commi.']);
 });
