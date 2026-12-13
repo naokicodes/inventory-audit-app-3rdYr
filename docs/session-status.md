@@ -7967,6 +7967,7 @@ deleting old photos (kept for now, ADR-068); a free-space warning (the health li
   Everything else stands.
 
 ## Step po-lines - a day's PO per restaurant, typed (A9, 2026-11-23)
+**CLOSED 2026-12-14, PR #148 (`18534b4`).**
 
 Decided 2026-11-23 (ADR-120; Naoki). After purchaser-run (one schema step at a time; receive reads
 both). New table only. For the podium test an admin types the PO from photos of the paper PO

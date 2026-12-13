@@ -705,6 +705,37 @@ row here — no special-casing needed, since it goes through the same
 
 ---
 
+## 12. Buying (step po-lines, 2026-12-14; ADR-120, ADR-143)
+
+### po_lines
+
+One line of a day's order at one restaurant (the Order page under Buying). The landing types it;
+every write logs before and after to `activity_log` (`entity_type` `po_lines`). A line is never
+deleted: Remove sets `status` CANCELLED and the log keeps who and when.
+
+| column | type | notes |
+|---|---|---|
+| id | integer, PK | |
+| site_code | text | an active restaurant's code |
+| for_date | text | the day the order is for (YYYY-MM-DD) |
+| side_item_id | integer, nullable, FK side_items | a catalog line; exactly one of this and `item_name` |
+| item_name | text, nullable | a typed line, 1 to 60 characters |
+| block | text, nullable | a typed line's block (one of the restaurant's SIDE sheet categories, Meat or Other); NULL for a catalog line, whose block is its item's first sheet category here, else at any restaurant, else Other |
+| qty_ordered | real | above 0, at most three decimals, at most 100000 |
+| unit | text | a catalog item's main unit or one of its units; a typed line's unit is lowercased, 1 to 20 characters |
+| on_hand | real, nullable | 0 to 100000 |
+| supplier_id | integer, nullable, FK suppliers | NULL = Any shop; at creation the item's main if it is on |
+| status | text | ORDERED, RECEIVED, WAITING or CANCELLED (checked in the engine) |
+| qty_received, received_by_user_id, received_at, extra | | written by step receive (allowlisted until then) |
+| created_by_user_id | integer, nullable, FK users | |
+| created_at, updated_at | text | UTC |
+
+Index: `(site_code, for_date)`. Engine: `server/engines/poLines.js`; routes: `server/routes/poLines.js`
+(writes need the `write_po` switch at the line's restaurant, or admin). Suppliers and side items are
+described in their steps' specs (session-status.md "Step suppliers").
+
+---
+
 ## Confirmed scope (resolved)
 - This app audits **meat only** — it sits alongside the existing full
   station-by-station daily inventory process (which continues as-is,
