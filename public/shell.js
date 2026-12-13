@@ -49,6 +49,10 @@
     { name: 'Management', links: [
       { label: 'Dashboard', href: 'dashboard.html' },
     ] },
+    // Step suppliers (ADR-119, ADR-143): Buying sits between Management and Admin.
+    { name: 'Buying', links: [
+      { label: 'Suppliers', href: 'suppliers.html' },
+    ] },
     { name: 'Admin', links: [
       { label: 'Settings', href: 'settings.html' },
       { label: 'Roles', href: 'roles.html' },

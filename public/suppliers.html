@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Suppliers - Inventory Audit App</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/favicon-32.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="theme-color" content="#222121">
+  <style>
+    .suppliers, .items { list-style: none; margin: 0 0 1rem; padding: 0; }
+    .supplier { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; padding: 0.35rem 0; border-top: 1px solid var(--line); }
+    .supplier.inactive .supplier-name { color: var(--ink3); }
+    .supplier-open { flex: 1 1 10rem; text-align: left; min-height: 48px; padding: 0.4rem 0.5rem; background: transparent; border: 1px solid transparent; font: inherit; color: inherit; }
+    .supplier-open:hover { border-color: var(--line2); }
+    .supplier-name { font-weight: 600; }
+    .tag { font-size: 0.85rem; color: var(--ink2); border: 1px solid var(--line2); border-radius: 20px; padding: 0.05rem 0.55rem; margin-left: 0.4rem; }
+    .count { color: var(--ink2); font-size: 0.9rem; }
+    .form { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin: 0.4rem 0 0.8rem; padding: 0.6rem; border: 1px solid var(--line2); border-radius: 8px; flex-basis: 100%; }
+    .form input { font: inherit; padding: 0.45rem 0.5rem; min-height: 48px; flex: 1 1 11rem; min-width: 0; }
+    .form button, .chips button, #add-supplier button { min-height: 48px; padding: 0.4rem 0.9rem; font-size: 1rem; }
+    button.main, button[aria-pressed="true"] { background: var(--accent); color: var(--card); border-color: var(--accent); }
+    .chips { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0 0 0.8rem; }
+    .item { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.8rem; padding: 0.4rem 0; border-top: 1px solid var(--line); }
+    .item-name { flex: 1 1 12rem; font-weight: 600; }
+    .pick { display: flex; flex-direction: column; gap: 0.15rem; flex: 1 1 10rem; font-size: 0.85rem; color: var(--ink2); }
+    .pick select { font: inherit; font-size: 1rem; color: var(--ink); min-height: 48px; padding: 0.4rem; max-width: 100%; }
+    .refusal { flex-basis: 100%; color: var(--danger); background: var(--danger-tint); border-radius: 6px; padding: 0.2rem 0.5rem; margin: 0; }
+    .empty, .note { color: var(--ink2); }
+    #status { min-height: 1.4em; }
+    h2 { margin: 1.2rem 0 0.5rem; }
+  </style>
+</head>
+<body class="page-wide">
+  <nav></nav>
+  <script src="shell.js"></script>
+  <!-- Step suppliers (ADR-119, ADR-143): the supplier list, and each item's
+       main and backup supplier from dropdowns. Anyone may look; the dropdowns
+       and buttons open only with the Edit suppliers switch, and the server
+       checks every change. -->
+  <h1>Suppliers</h1>
+  <p id="status" class="status-message" role="status"></p>
+  <p id="note" class="note"></p>
+  <div id="add-supplier"></div>
+  <ul id="suppliers" class="suppliers"></ul>
+  <h2>Items</h2>
+  <div id="chips" class="chips"></div>
+  <div id="items"></div>
+
+  <script>
+    const KIND_TEXT = { DELIVERS: 'Delivers', PICKUP: 'We go there' };
+    const statusEl = document.getElementById('status');
+    let data = null;        // { suppliers, items, can_edit }
+    let category = null;    // null = All
+    let editing = null;     // 'new' | supplier id being edited
+    let confirming = null;  // supplier id being switched off
+    let refusal = null;     // { key, text }
+    let savedTimer = null;
+
+    function el(tag, props, ...children) {
+      const node = document.createElement(tag);
+      Object.assign(node, props || {});
+      for (const child of children) {
+        if (child === null || child === undefined || child === false || child === '') continue;
+        node.append(child);
+      }
+      return node;
+    }
+    function button(text, onClick, main) {
+      const b = el('button', { type: 'button', textContent: text, className: main ? 'main' : '' });
+      b.addEventListener('click', onClick);
+      return b;
+    }
+    function say(text, kind) {
+      statusEl.textContent = text;
+      statusEl.className = 'status-message' + (kind ? ' ' + kind : '');
+    }
+    function saved() {
+      say('Saved', 'ok');
+      clearTimeout(savedTimer);
+      savedTimer = setTimeout(() => say(''), 2500);
+    }
+    const refusalFor = (key) => (refusal && refusal.key === key
+      ? el('p', { className: 'refusal', role: 'alert', textContent: refusal.text }) : '');
+
+    async function call(method, url, body) {
+      const res = await fetch(url, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+      let out = {};
+      try { out = await res.json(); } catch (err) { /* keep {} */ }
+      if (!res.ok) throw new Error(out.error || 'Could not save.');
+      return out;
+    }
+
+    async function load() {
+      say('Loading...');
+      try {
+        const res = await fetch('/api/suppliers/board');
+        if (!res.ok) throw new Error('load');
+        data = await res.json();
+        say('');
+        render();
+      } catch (err) {
+        say('');
+        const retry = button('Try again', load);
+        const box = document.getElementById('items');
+        box.replaceChildren(el('p', { className: 'refusal', textContent: 'Could not load. ' }, retry));
+      }
+    }
+
+    // A change to a supplier or an item, then reload so a stale page catches up.
+    async function change(key, method, url, body) {
+      refusal = null;
+      try {
+        await call(method, url, body);
+        editing = null;
+        confirming = null;
+        saved();
+      } catch (err) {
+        refusal = { key, text: err.message };
+        say('');
+      }
+      try {
+        const res = await fetch('/api/suppliers/board');
+        if (res.ok) data = await res.json();
+      } catch (err) { /* keep the old data */ }
+      render();
+    }
+
+    function supplierForm(supplier) {
+      const name = el('input', { type: 'text', value: supplier ? supplier.name : '', placeholder: 'Supplier name', maxLength: 80 });
+      name.setAttribute('aria-label', 'Supplier name');
+      let kind = supplier ? supplier.kind : null;
+      const kindButtons = Object.entries(KIND_TEXT).map(([k, text]) => {
+        const b = button(text, () => {
+          kind = k;
+          kindButtons.forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.kind === kind)));
+        });
+        b.dataset.kind = k;
+        b.setAttribute('aria-pressed', String(kind === k));
+        return b;
+      });
+      const key = supplier ? 'supplier:' + supplier.id : 'supplier:new';
+      const form = el('div', { className: 'form' }, name, ...kindButtons);
+      form.append(button(supplier ? 'Save' : 'Add', () => {
+        if (!kind) { refusal = { key, text: 'Pick Delivers or We go there.' }; render(); return; }
+        const body = { name: name.value, kind };
+        if (supplier) change(key, 'PUT', '/api/suppliers/' + supplier.id, body);
+        else change(key, 'POST', '/api/suppliers', body);
+      }, true));
+      form.append(button('Cancel', () => { editing = null; refusal = null; render(); }));
+      form.append(refusalFor(key));
+      return form;
+    }
+
+    function supplierRow(s) {
+      const key = 'supplier:' + s.id;
+      const open = el('button', { type: 'button', className: 'supplier-open' },
+        el('span', { className: 'supplier-name', textContent: s.name }),
+        el('span', { className: 'tag', textContent: KIND_TEXT[s.kind] || s.kind }),
+        s.active ? '' : el('span', { className: 'tag', textContent: 'Switched off' }),
+        el('span', { className: 'count', textContent: ' ' + s.main_count + (s.main_count === 1 ? ' item' : ' items') }));
+      const row = el('li', { className: 'supplier' + (s.active ? '' : ' inactive') }, open);
+      if (data.can_edit) {
+        open.addEventListener('click', () => { editing = editing === s.id ? null : s.id; confirming = null; refusal = null; render(); });
+      } else {
+        open.disabled = true;
+      }
+      if (editing === s.id) {
+        row.append(supplierForm(s));
+        if (confirming === s.id) {
+          row.append(el('span', { textContent: 'Are you sure? Its items keep it, but it takes no new ones. ' }),
+            button('Yes, switch off', () => change(key, 'PUT', '/api/suppliers/' + s.id, { active: false }), true),
+            button('No', () => { confirming = null; render(); }));
+        } else if (s.active) {
+          row.append(button('Switch off', () => { confirming = s.id; render(); }));
+        } else {
+          row.append(button('Switch on', () => change(key, 'PUT', '/api/suppliers/' + s.id, { active: true })));
+        }
+      }
+      row.append(refusalFor(key));
+      return row;
+    }
+
+    function itemRow(item) {
+      const key = 'item:' + item.id;
+      const supplierOptions = (exceptId, noneText) => {
+        const options = [el('option', { value: '', textContent: noneText })];
+        for (const s of data.suppliers) {
+          if (s.id === exceptId) continue;
+          if (!s.active && s.id !== item.main_supplier_id && s.id !== item.backup_supplier_id) continue;
+          options.push(el('option', { value: String(s.id), textContent: s.active ? s.name : s.name + ' (off)' }));
+        }
+        return options;
+      };
+      const main = el('select', { disabled: !data.can_edit }, ...supplierOptions(null, 'Any shop'));
+      main.value = item.main_supplier_id === null ? '' : String(item.main_supplier_id);
+      const backup = el('select', { disabled: !data.can_edit || item.main_supplier_id === null },
+        ...supplierOptions(item.main_supplier_id, 'None'));
+      backup.value = item.backup_supplier_id === null ? '' : String(item.backup_supplier_id);
+      const send = (mainValue, backupValue) => change(key, 'PUT', '/api/side-items/' + item.id + '/suppliers', {
+        main_supplier_id: mainValue === '' ? null : Number(mainValue),
+        backup_supplier_id: backupValue === '' ? null : Number(backupValue),
+      });
+      main.addEventListener('change', () => send(main.value, backup.value));
+      backup.addEventListener('change', () => send(main.value, backup.value));
+      const label = (text, select) => {
+        const l = el('label', { className: 'pick' }, text, select);
+        return l;
+      };
+      return el('div', { className: 'item' },
+        el('span', { className: 'item-name', textContent: item.name }),
+        label('Main', main), label('Backup', backup), refusalFor(key));
+    }
+
+    function render() {
+      const note = document.getElementById('note');
+      note.textContent = data.can_edit ? '' : (window.__loggedIn ? 'You can look, not sort.' : 'Log in to sort.');
+
+      const addBox = document.getElementById('add-supplier');
+      addBox.replaceChildren();
+      if (data.can_edit) {
+        if (editing === 'new') addBox.append(supplierForm(null));
+        else addBox.append(button('+ Supplier', () => { editing = 'new'; refusal = null; render(); }, true));
+      }
+
+      const list = document.getElementById('suppliers');
+      list.replaceChildren();
+      if (data.suppliers.length === 0) {
+        list.append(el('li', { className: 'empty', textContent: 'Add a supplier to start sorting.' }));
+      }
+      for (const s of data.suppliers) list.append(supplierRow(s));
+
+      const cats = [...new Set(data.items.flatMap((i) => i.categories))].sort();
+      if (category !== null && !cats.includes(category)) category = null;
+      const chips = document.getElementById('chips');
+      chips.replaceChildren();
+      for (const c of [null, ...cats]) {
+        const b = button(c === null ? 'All' : c, () => { category = c; render(); });
+        b.setAttribute('aria-pressed', String(category === c));
+        chips.append(b);
+      }
+
+      const box = document.getElementById('items');
+      box.replaceChildren();
+      const shown = data.items.filter((i) => category === null || i.categories.includes(category));
+      if (data.items.length === 0) {
+        box.append(el('p', { className: 'empty', textContent: 'No items yet. An admin adds them in Settings -> Side items.' }));
+      }
+      for (const item of shown) box.append(itemRow(item));
+    }
+
+    fetch('/api/auth/me').then((r) => (r.ok ? r.json() : {})).then((b) => { window.__loggedIn = Boolean(b && b.user); })
+      .catch(() => {}).finally(load);
+  </script>
+</body>
+</html>
