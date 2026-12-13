@@ -201,6 +201,9 @@ current head commit (`gh pr view <n> --comments`); that check still counts.
    the pages the step touches, the test accounts (with that word for Test Admin),
    "looks pass only", and the page's mockup pictures if
    `%USERPROFILE%\Desktop\Naoki\AuditApp-Assets\mockups\` has any for it.
+   Browser: always Naoki's laptop Chrome, deviceId `5956b007-c6f4-48d0-8af5-bbe627dac1b3`; never
+   `d49d05e0-477d-4d2c-bf7b-1b4e60310de0` (the restaurant PC, which runs scheduled tasks). The
+   click-checker selects it itself; if the laptop is not connected it returns `Not checked`.
 3. All `LOOKS PASS`: comment on the PR
    `Click-through: <short head commit hash> — Claude (click-checker), 390px and desktop — looks pass, <n> pages`,
    then stop the server. A `LOOKS FAIL` is a fix round (section 5 limits apply):
