@@ -29,7 +29,7 @@ const LEGACY = {
 // Step cost-guard (ADR-060, ADR-062): see_costs shows the money fields;
 // edit_side_items lets a role add side-item conversions.
 const SWITCHES = ['sees_expected', 'roster_kitchen', 'roster_all', 'pick_tonight', 'manage_staff',
-  'see_costs', 'edit_side_items', 'edit_suppliers'];
+  'see_costs', 'edit_side_items', 'edit_suppliers', 'write_po'];
 const CAPABILITIES = [...Object.keys(LEGACY), ...SWITCHES];
 
 const SUPER_ADMIN = 'super-admin';
@@ -54,6 +54,11 @@ const DEFAULT_SETS = {
   'supplier-switches': {
     supervisor: ['edit_suppliers'],
     'head-chef': ['edit_suppliers'],
+  },
+  // Step po-lines (ADR-143): who writes a restaurant's order (the landing).
+  'po-switches': {
+    'head-chef': ['write_po'],
+    supervisor: ['write_po'],
   },
 };
 

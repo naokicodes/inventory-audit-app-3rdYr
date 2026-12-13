@@ -1,0 +1,588 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Order - Inventory Audit App</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/favicon-32.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="theme-color" content="#222121">
+  <style>
+    /* The restaurant switch: one pill, the active part filled (as Kitchen Sales'). */
+    .po-switch { display: flex; max-width: 26rem; margin: 0.5rem 0 0; border: 1px solid var(--accent); border-radius: 999px; overflow: hidden; }
+    .po-switch button { flex: 1; min-height: 44px; padding: 0.4rem 0.6rem; border: 0; border-radius: 0; background: var(--card); color: var(--accent-ink); font-weight: 600; }
+    .po-switch button[aria-pressed="true"] { background: var(--accent); color: var(--card); }
+    .po-bar { display: flex; align-items: center; gap: 0.5rem; margin: 0.6rem 0; }
+    .po-arrow { min-width: 2.75rem; min-height: 2.75rem; font-size: 1.25rem; line-height: 1; padding: 0.25rem 0.5rem; }
+    .po-day { min-width: 9rem; text-align: center; font-size: 1.1rem; font-weight: 600; }
+    .po-tools { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0.4rem 0; }
+    .po-tools button, .po-form button, #add-line { min-height: 48px; padding: 0.4rem 0.9rem; font-size: 1rem; }
+    .po-counts { display: flex; flex-wrap: wrap; gap: 0.3rem 0.5rem; margin: 0.4rem 0; padding: 0; list-style: none; }
+    .po-counts li { border: 1px solid var(--line2); border-radius: 20px; padding: 0.1rem 0.6rem; color: var(--ink2); font-size: 0.9rem; }
+    .po-note { color: var(--ink2); }
+    .po-block { margin: 1rem 0 0.3rem; font-size: 1.1rem; }
+    .po-lines { list-style: none; margin: 0; padding: 0; }
+    .po-line { border-top: 1px solid var(--line); }
+    .po-line-open { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.1rem 0.8rem; width: 100%; min-height: 48px; padding: 0.4rem 0.3rem; text-align: left; background: transparent; border: 1px solid transparent; font: inherit; color: inherit; }
+    button.po-line-open:hover { border-color: var(--line2); }
+    .po-line-name { flex: 1 1 10rem; font-weight: 600; overflow-wrap: anywhere; }
+    .po-line-qty { font-weight: 600; white-space: nowrap; }
+    .po-line-meta { flex-basis: 100%; color: var(--ink2); font-size: 0.9rem; }
+    .po-line.removed .po-line-name, .po-line.removed .po-line-qty { text-decoration: line-through; color: var(--ink3); font-weight: 400; }
+    .po-form { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 0.5rem 0 0.8rem; padding: 0.6rem; border: 1px solid var(--line2); border-radius: 8px; }
+    .po-form label { display: flex; flex-direction: column; gap: 0.15rem; flex: 1 1 9rem; font-size: 0.85rem; color: var(--ink2); }
+    .po-form input, .po-form select { font: inherit; font-size: 1rem; color: var(--ink); min-height: 48px; padding: 0.4rem 0.5rem; min-width: 0; max-width: 100%; }
+    .po-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; flex-basis: 100%; }
+    .po-row-label { flex-basis: 100%; font-size: 0.85rem; color: var(--ink2); }
+    .po-picked { flex: 1 1 10rem; font-weight: 600; font-size: 1.05rem; }
+    .po-matches { display: flex; flex-direction: column; gap: 0.3rem; flex-basis: 100%; }
+    .po-matches button { text-align: left; min-height: 44px; padding: 0.3rem 0.6rem; }
+    button.main, .po-form button[aria-pressed="true"] { background: var(--accent); color: var(--card); border-color: var(--accent); }
+    .refusal { flex-basis: 100%; color: var(--danger); background: var(--danger-tint); border-radius: 6px; padding: 0.2rem 0.5rem; margin: 0; }
+    #status { min-height: 1.4em; }
+    #copy-text { width: 100%; min-height: 8rem; font: inherit; }
+    /* The picture: black on white whatever the theme (color-scheme light:
+       Canvas is white, CanvasText black), big enough for a phone screenshot;
+       a long order runs onto more screens. */
+    #picture { color-scheme: light; position: fixed; inset: 0; z-index: 50; background: Canvas; color: CanvasText; overflow-y: auto; }
+    #picture[hidden] { display: none; }
+    .pic-close { position: fixed; top: 0.5rem; right: 0.5rem; z-index: 51; min-height: 44px; padding: 0.3rem 0.9rem; font-size: 1rem; color-scheme: light; background: Canvas; color: CanvasText; border: 2px solid CanvasText; border-radius: 8px; }
+    .pic-page { box-sizing: border-box; height: 100vh; height: 100dvh; padding: 1rem 1.1rem; overflow: hidden; position: relative; border-bottom: 2px dashed GrayText; }
+    .pic-page:last-child { border-bottom: 0; }
+    .pic-site { font-size: 1.6rem; font-weight: 700; margin: 0 4.5rem 0 0; line-height: 1.2; }
+    .pic-for { font-size: 1.25rem; margin: 0.1rem 0 0.6rem; }
+    .pic-block { font-size: 1.3rem; font-weight: 700; margin: 0.7rem 0 0.2rem; border-bottom: 2px solid CanvasText; }
+    .pic-line { font-size: 1.3rem; line-height: 1.35; margin: 0.15rem 0; display: flex; justify-content: space-between; gap: 1rem; }
+    .pic-line span:first-child { overflow-wrap: anywhere; }
+    .pic-line span:last-child { white-space: nowrap; font-weight: 700; }
+    .pic-count { position: absolute; bottom: 0.6rem; right: 1.1rem; font-size: 1.1rem; font-weight: 700; }
+  </style>
+</head>
+<body class="page-wide">
+  <nav></nav>
+  <script src="shell.js"></script>
+  <!-- Step po-lines (ADR-120, ADR-143): a day's order per restaurant, in
+       blocks like the paper. Anyone who may use the restaurant reads it;
+       "+ Line" and editing open with the Write the order switch, and the
+       server checks every change. -->
+  <h1>Order</h1>
+  <div id="sites" class="po-switch" role="group" aria-label="Restaurant"></div>
+  <div class="po-bar">
+    <button type="button" id="prev" class="po-arrow" aria-label="Previous day">&lsaquo;</button>
+    <span id="day" class="po-day"></span>
+    <button type="button" id="next" class="po-arrow" aria-label="Next day">&rsaquo;</button>
+  </div>
+  <div class="po-tools">
+    <button type="button" id="show-picture">Picture</button>
+    <button type="button" id="copy">Copy text</button>
+  </div>
+  <p id="copy-status" class="status-message" role="status"></p>
+  <textarea id="copy-text" readonly hidden aria-label="The order as text"></textarea>
+  <ul id="counts" class="po-counts" aria-label="Lines per supplier"></ul>
+  <p id="status" class="status-message" role="status"></p>
+  <p id="note" class="po-note"></p>
+  <div id="adder"></div>
+  <div id="list"></div>
+  <div id="picture" hidden role="dialog" aria-modal="true" aria-label="The order as a picture"></div>
+
+  <script>
+    const SITE_KEY = 'inventory.poSite';
+    const statusEl = document.getElementById('status');
+    const listEl = document.getElementById('list');
+    const adderEl = document.getElementById('adder');
+    const noteEl = document.getElementById('note');
+    const countsEl = document.getElementById('counts');
+    const pictureEl = document.getElementById('picture');
+    const copyStatus = document.getElementById('copy-status');
+    const copyText = document.getElementById('copy-text');
+
+    let restaurants = [];   // [{ id, name, code }]
+    let site = null;        // restaurant code
+    let date = null;        // the day the order is for
+    let data = null;        // GET /api/po-lines
+    let form = null;        // { mode: 'add' | 'edit', line, ... } or null
+    let confirming = null;  // line id being removed
+    let refusal = null;     // { key, text }
+    let loadSeq = 0;
+    let savedTimer = null;
+    let savingForm = null;  // the form whose Save is on its way: a second tap on it is ignored
+
+    function el(tag, props, ...children) {
+      const node = document.createElement(tag);
+      Object.assign(node, props || {});
+      for (const child of children) {
+        if (child === null || child === undefined || child === false || child === '') continue;
+        node.append(child);
+      }
+      return node;
+    }
+    function button(text, onClick, cls) {
+      const b = el('button', { type: 'button', textContent: text, className: cls || '' });
+      b.addEventListener('click', onClick);
+      return b;
+    }
+    function say(text, kind) {
+      statusEl.textContent = text;
+      statusEl.className = 'status-message' + (kind ? ' ' + kind : '');
+    }
+    function saved(text) {
+      say(text || 'Saved', 'success');
+      clearTimeout(savedTimer);
+      savedTimer = setTimeout(() => say(''), 2500);
+    }
+    const refusalFor = (key) => (refusal && refusal.key === key
+      ? el('p', { className: 'refusal', role: 'alert', textContent: refusal.text }) : '');
+
+    // "Tue, Dec 15" - parsed at UTC noon so the calendar date never rolls over.
+    function dayText(d) {
+      return new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' })
+        .format(new Date(d + 'T12:00:00Z'));
+    }
+    function addDays(d, n) {
+      const x = new Date(d + 'T00:00:00Z');
+      x.setUTCDate(x.getUTCDate() + n);
+      return x.toISOString().slice(0, 10);
+    }
+    const amount = (n) => String(Math.round(n * 1000) / 1000);
+    const siteName = () => (restaurants.find((r) => r.code === site) || {}).name || site;
+    const openLines = () => (data ? data.lines.filter((l) => l.status !== 'CANCELLED') : []);
+    const supplierName = (id) => {
+      if (id === null || id === undefined || id === '') return 'Any shop';
+      const s = data.suppliers.find((x) => x.id === Number(id));
+      return s ? s.name : 'Any shop';
+    };
+
+    async function call(method, url, body) {
+      const res = await fetch(url, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+      let out = {};
+      try { out = await res.json(); } catch (err) { /* keep {} */ }
+      if (!res.ok) throw new Error(out.error || 'Could not save.');
+      return out;
+    }
+
+    // --- restaurant and day ---
+    function rememberSite(code) {
+      try { localStorage.setItem(SITE_KEY, code); } catch (e) { /* not remembered */ }
+    }
+    function rememberedSite() {
+      try { return localStorage.getItem(SITE_KEY); } catch (e) { return null; }
+    }
+    function renderSites() {
+      const box = document.getElementById('sites');
+      box.replaceChildren(...restaurants.map((r) => {
+        const b = button(r.name, () => {
+          if (r.code === site) return;
+          site = r.code;
+          rememberSite(site);
+          form = null; confirming = null; refusal = null;
+          renderSites();
+          load();
+        });
+        b.setAttribute('aria-pressed', String(r.code === site));
+        return b;
+      }));
+    }
+    function moveDay(n) {
+      if (!date) return;
+      date = addDays(date, n);
+      form = null; confirming = null; refusal = null;
+      load();
+    }
+    document.getElementById('prev').addEventListener('click', () => moveDay(-1));
+    document.getElementById('next').addEventListener('click', () => moveDay(1));
+
+    async function load() {
+      const mySeq = ++loadSeq;
+      say('Loading...');
+      listEl.replaceChildren();
+      try {
+        const q = 'site=' + encodeURIComponent(site) + (date ? '&date=' + encodeURIComponent(date) : '');
+        const res = await fetch('/api/po-lines?' + q);
+        if (mySeq !== loadSeq) return;
+        if (!res.ok) throw res;
+        data = await res.json();
+        if (mySeq !== loadSeq) return;
+        date = data.date;
+        say('');
+        render();
+      } catch (err) {
+        if (mySeq !== loadSeq) return;
+        data = null;
+        say('');
+        const text = await AppShell.loadFailedText(err);
+        render();
+        listEl.replaceChildren(el('p', { className: 'refusal', textContent: text + ' ' }, button('Try again', load)));
+      }
+    }
+
+    // A save, then reload so another device's change shows (the last save wins).
+    // "Saved" goes up after the reload, which would otherwise clear it. A second
+    // tap on the same form while its save is on the way is ignored; a form opened
+    // meanwhile (another day or restaurant) saves on its own and is never cleared
+    // by the first one's answer.
+    async function change(key, method, url, body, done) {
+      const mine = form;
+      if (mine && savingForm === mine) return;
+      savingForm = mine;
+      if (form === mine) refusal = null;
+      try {
+        await call(method, url, body);
+        if (form === mine) { form = null; confirming = null; }
+        await load();
+        saved(done);
+      } catch (err) {
+        if (form === mine) {
+          refusal = { key, text: err.message };
+          say('');
+          render();
+        } else {
+          say('Not saved: ' + err.message, 'error');
+        }
+      } finally {
+        if (savingForm === mine) savingForm = null;
+      }
+    }
+
+    // --- the form: + Line and editing a line ---
+    function newForm() {
+      return { mode: 'add', find: '', item: null, typed: null, qty: '', unit: '', onHand: '', supplier: '', block: 'Other' };
+    }
+    function editForm(line) {
+      return {
+        mode: 'edit', line,
+        item: line.side_item_id ? data.catalog.find((i) => i.id === line.side_item_id) || { id: line.side_item_id, name: line.name, units: [line.unit] } : null,
+        typed: line.side_item_id ? null : line.item_name,
+        qty: amount(line.qty_ordered), unit: line.unit,
+        onHand: line.on_hand === null ? '' : amount(line.on_hand),
+        supplier: line.supplier_id === null ? '' : String(line.supplier_id),
+        block: line.block,
+      };
+    }
+    function pickItem(item) {
+      form.item = item; form.typed = null;
+      form.unit = item.units[0];
+      form.supplier = item.main_supplier_id === null ? '' : String(item.main_supplier_id);
+      render();
+      focusQty();
+    }
+    function pickTyped(name) {
+      form.item = null; form.typed = name;
+      form.unit = ''; form.supplier = ''; form.block = 'Other';
+      render();
+      focusQty();
+    }
+    function focusQty() {
+      const q = document.getElementById('po-qty');
+      if (q) q.focus();
+    }
+
+    function finder() {
+      const input = el('input', { type: 'search', id: 'po-find', value: form.find, placeholder: 'Find an item', autocomplete: 'off', maxLength: 60 });
+      input.setAttribute('aria-label', 'Find an item');
+      const matches = el('div', { className: 'po-matches' });
+      function fill() {
+        const text = input.value.trim().replace(/\s+/g, ' ');
+        form.find = input.value;
+        const key = text.toLowerCase();
+        const found = key ? data.catalog.filter((i) => i.name.toLowerCase().includes(key)).slice(0, 8) : [];
+        const exact = data.catalog.some((i) => i.name.toLowerCase() === key);
+        matches.replaceChildren(
+          ...found.map((i) => button(i.name, () => pickItem(i))),
+          text && !exact ? button(`Add '${text}' as typed`, () => pickTyped(text)) : '',
+        );
+      }
+      input.addEventListener('input', fill);
+      fill();
+      return [el('label', { className: 'po-row' }, 'Item', input), matches];
+    }
+
+    function lineForm() {
+      const key = form.mode === 'add' ? 'form:new' : 'form:' + form.line.id;
+      const box = el('div', { className: 'po-form' });
+      const picked = form.item || form.typed !== null;
+      if (form.mode === 'add' && !picked) {
+        box.append(...finder(), refusalFor(key), el('div', { className: 'po-row' }, button('Cancel', () => { form = null; refusal = null; render(); })));
+        return box;
+      }
+      const typed = !form.item;
+      // The item: fixed once picked (Change goes back to the find box while adding).
+      const itemRow = el('div', { className: 'po-row' });
+      if (typed) {
+        const name = el('input', { type: 'text', value: form.typed, maxLength: 60 });
+        name.setAttribute('aria-label', 'Item name');
+        name.addEventListener('input', () => { form.typed = name.value; });
+        itemRow.append(el('label', {}, 'Item (typed)', name));
+      } else {
+        itemRow.append(el('span', { className: 'po-picked', textContent: form.item.name }));
+      }
+      if (form.mode === 'add') itemRow.append(button('Change', () => { form.item = null; form.typed = null; render(); }));
+      box.append(itemRow);
+
+      const qty = el('input', { type: 'text', id: 'po-qty', inputMode: 'decimal', value: form.qty, autocomplete: 'off' });
+      qty.addEventListener('input', () => { form.qty = qty.value; });
+      box.append(el('label', {}, 'To buy', qty));
+
+      if (typed) {
+        const unit = el('input', { type: 'text', value: form.unit, maxLength: 20, placeholder: 'kg, pcs, pack' });
+        unit.addEventListener('input', () => { form.unit = unit.value; });
+        box.append(el('label', {}, 'Unit', unit));
+      } else {
+        const unitRow = el('div', { className: 'po-row', role: 'group' }, el('span', { className: 'po-row-label', textContent: 'Unit' }));
+        unitRow.setAttribute('aria-label', 'Unit');
+        for (const u of form.item.units) {
+          const b = button(u, () => { form.unit = u; render(); });
+          b.setAttribute('aria-pressed', String(form.unit === u));
+          unitRow.append(b);
+        }
+        box.append(unitRow);
+      }
+
+      const onHand = el('input', { type: 'text', inputMode: 'decimal', value: form.onHand, autocomplete: 'off', placeholder: 'optional' });
+      onHand.addEventListener('input', () => { form.onHand = onHand.value; });
+      box.append(el('label', {}, 'On hand', onHand));
+
+      const supplier = el('select', {});
+      supplier.append(el('option', { value: '', textContent: 'Any shop' }));
+      const choices = [...data.suppliers];
+      // A switched-off supplier this line already has stays a choice.
+      if (form.supplier && !choices.some((s) => String(s.id) === form.supplier) && form.line) {
+        choices.push({ id: Number(form.supplier), name: form.line.supplier_name || 'This supplier' });
+      }
+      for (const s of choices) supplier.append(el('option', { value: String(s.id), textContent: s.name }));
+      supplier.value = form.supplier;
+      supplier.addEventListener('change', () => { form.supplier = supplier.value; });
+      box.append(el('label', {}, 'Supplier', supplier));
+
+      if (typed) {
+        const blockRow = el('div', { className: 'po-row', role: 'group' }, el('span', { className: 'po-row-label', textContent: 'Block' }));
+        blockRow.setAttribute('aria-label', 'Block');
+        // A block switched off since this line was saved stays a choice for it.
+        const blocks = data.block_choices.includes(form.block) ? data.block_choices : [...data.block_choices, form.block];
+        for (const name of blocks) {
+          const b = button(name, () => { form.block = name; render(); });
+          b.setAttribute('aria-pressed', String(form.block === name));
+          blockRow.append(b);
+        }
+        box.append(blockRow);
+      }
+
+      box.append(refusalFor(key));
+      const actions = el('div', { className: 'po-row' });
+      actions.append(button('Save', () => saveForm(key), 'main'));
+      actions.append(button('Cancel', () => { form = null; refusal = null; confirming = null; render(); }));
+      if (form.mode === 'edit') {
+        if (confirming === form.line.id) {
+          actions.append(el('span', { textContent: 'Are you sure?' }),
+            button('Yes, remove', () => change(key, 'POST', `/api/po-lines/${form.line.id}/cancel`, undefined, 'Removed')),
+            button('Keep', () => { confirming = null; render(); }));
+        } else {
+          actions.append(button('Remove', () => { confirming = form.line.id; render(); }));
+        }
+      }
+      box.append(actions);
+      return box;
+    }
+
+    function saveForm(key) {
+      const typed = !form.item;
+      const body = {
+        qty_ordered: form.qty.trim(),
+        unit: form.unit,
+        on_hand: form.onHand.trim(),
+        supplier_id: form.supplier === '' ? null : Number(form.supplier),
+      };
+      if (typed) { body.item_name = form.typed; body.block = form.block; }
+      if (form.mode === 'add') {
+        Object.assign(body, { site, for_date: date });
+        if (!typed) body.side_item_id = form.item.id;
+        change(key, 'POST', '/api/po-lines', body);
+      } else {
+        change(key, 'PUT', `/api/po-lines/${form.line.id}`, body);
+      }
+    }
+
+    // --- the list ---
+    function lineRow(line) {
+      const removed = line.status === 'CANCELLED';
+      const editable = data.can_write && (line.status === 'ORDERED' || line.status === 'WAITING');
+      const meta = [];
+      if (line.on_hand !== null) meta.push(`On hand ${amount(line.on_hand)}`);
+      meta.push(line.supplier_name || 'Any shop');
+      if (line.status === 'RECEIVED') meta.push('Received');
+      if (removed) {
+        meta.push(`Removed${line.removed_by ? ' by ' + line.removed_by : ''}${line.removed_at ? ', ' + whenText(line.removed_at) : ''}`);
+      }
+      const inner = [
+        el('span', { className: 'po-line-name', textContent: line.name }),
+        el('span', { className: 'po-line-qty', textContent: `${amount(line.qty_ordered)} ${line.unit}` }),
+        el('span', { className: 'po-line-meta', textContent: meta.join(' · ') }),
+      ];
+      const open = editable
+        ? button('', () => { form = editForm(line); confirming = null; refusal = null; render(); }, 'po-line-open')
+        : el('div', { className: 'po-line-open' });
+      open.replaceChildren(...inner);
+      if (editable) open.setAttribute('aria-label', `Edit ${line.name}`);
+      const li = el('li', { className: 'po-line' + (removed ? ' removed' : '') }, open);
+      if (form && form.mode === 'edit' && form.line.id === line.id) li.append(lineForm());
+      return li;
+    }
+    // The server's UTC "YYYY-MM-DD HH:MM:SS", shown in Manila time.
+    function whenText(utc) {
+      const d = new Date(utc.replace(' ', 'T') + 'Z');
+      if (Number.isNaN(d.getTime())) return utc;
+      return new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Manila', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(d);
+    }
+
+    function render() {
+      document.getElementById('day').textContent = date ? dayText(date) : '';
+      if (!data) {
+        countsEl.replaceChildren(); noteEl.textContent = ''; adderEl.replaceChildren();
+        return;
+      }
+      countsEl.replaceChildren(...data.by_supplier.map((c) => el('li', { textContent: `${c.name}: ${c.count}` })));
+      noteEl.textContent = data.can_write ? '' : 'Only the landing writes the order.';
+      adderEl.replaceChildren();
+      if (data.can_write) {
+        if (form && form.mode === 'add') {
+          adderEl.append(lineForm());
+        } else {
+          const add = button('+ Line', () => {
+            form = newForm(); confirming = null; refusal = null;
+            render();
+            const f = document.getElementById('po-find');
+            if (f) f.focus();
+          }, 'main');
+          add.id = 'add-line';
+          adderEl.append(add);
+        }
+      }
+      if (data.lines.length === 0) {
+        listEl.replaceChildren(el('p', { className: 'po-note', textContent: `No order for ${dayText(date)} yet.` }));
+        return;
+      }
+      const parts = [];
+      for (const block of data.blocks) {
+        const lines = data.lines.filter((l) => l.block === block);
+        if (lines.length === 0) continue;
+        parts.push(el('h2', { className: 'po-block', textContent: block }), el('ul', { className: 'po-lines' }, ...lines.map(lineRow)));
+      }
+      listEl.replaceChildren(...parts);
+    }
+
+    // --- Picture and Copy text: the open lines only, no on hand, no supplier ---
+    function orderBlocks() {
+      const open = openLines();
+      return data.blocks.map((block) => ({ block, lines: open.filter((l) => l.block === block) }))
+        .filter((b) => b.lines.length > 0);
+    }
+    function orderText() {
+      const head = `${siteName()} - Order for ${dayText(date)}`;
+      const blocks = orderBlocks().map((b) => [b.block, ...b.lines.map((l) => `${l.name} - ${amount(l.qty_ordered)} ${l.unit}`)].join('\n'));
+      return [head, ...blocks].join('\n\n');
+    }
+
+    // While the Picture is open the page behind it is inert: Tab and screen
+    // readers stay inside the dialog (aria-modal).
+    function setBehindInert(on) {
+      // Every sibling of the Picture and of each of its parents up to <body>,
+      // so it holds wherever the shell puts the page's content.
+      for (let node = pictureEl; node.parentElement && node !== document.body; node = node.parentElement) {
+        for (const sib of node.parentElement.children) {
+          if (sib !== node && sib.tagName !== 'SCRIPT') sib.inert = on;
+        }
+      }
+    }
+    function showPicture() {
+      if (!data) return;
+      pictureEl.replaceChildren();
+      pictureEl.hidden = false;
+      setBehindInert(true);
+      document.body.style.overflow = 'hidden';
+      const close = button('Close', closePicture, 'pic-close');
+      pictureEl.append(close);
+      const pages = [];
+      const newPage = () => {
+        const page = el('div', { className: 'pic-page' },
+          el('p', { className: 'pic-site', textContent: siteName() }),
+          el('p', { className: 'pic-for', textContent: `Order for ${dayText(date)}` }));
+        pictureEl.append(page);
+        pages.push(page);
+        return page;
+      };
+      let page = newPage();
+      let linesOnPage = 0;
+      // A row fits when its bottom stays above the page's bottom padding and
+      // the room for "1/2" (the page is the rows' offsetParent). A page with
+      // no line yet always keeps its first one.
+      const fits = (row) => linesOnPage === 0
+        || row.offsetTop + row.offsetHeight <= page.clientHeight - parseFloat(getComputedStyle(page).paddingBottom) - 32;
+      const blocks = orderBlocks();
+      if (blocks.length === 0) page.append(el('p', { className: 'pic-line', textContent: 'No lines yet.' }));
+      for (const b of blocks) {
+        let heading = el('p', { className: 'pic-block', textContent: b.block });
+        page.append(heading);
+        b.lines.forEach((l, i) => {
+          const row = el('p', { className: 'pic-line' }, el('span', { textContent: l.name }), el('span', { textContent: `${amount(l.qty_ordered)} ${l.unit}` }));
+          page.append(row);
+          if (fits(row)) { linesOnPage++; return; }
+          // Over the screen: start the next one, keeping a block's heading with its first line.
+          row.remove();
+          if (i === 0) heading.remove();
+          page = newPage();
+          heading = el('p', { className: 'pic-block', textContent: b.block });
+          page.append(heading, row);
+          linesOnPage = 1;
+        });
+      }
+      if (pages.length > 1) pages.forEach((p, i) => p.append(el('span', { className: 'pic-count', textContent: `${i + 1}/${pages.length}` })));
+      close.focus();
+    }
+    function closePicture() {
+      pictureEl.hidden = true;
+      pictureEl.replaceChildren();
+      setBehindInert(false);
+      document.body.style.overflow = '';
+      document.getElementById('show-picture').focus();
+    }
+    document.getElementById('show-picture').addEventListener('click', showPicture);
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !pictureEl.hidden) closePicture(); });
+
+    // navigator.clipboard needs HTTPS or localhost; a LAN http:// address
+    // falls back to execCommand, then to the text box for a manual copy.
+    async function copyOrder() {
+      if (!data) return;
+      const text = orderText();
+      let ok = false;
+      if (navigator.clipboard && window.isSecureContext) {
+        try { await navigator.clipboard.writeText(text); ok = true; } catch (e) { ok = false; }
+      }
+      if (!ok) {
+        copyText.value = text;
+        copyText.hidden = false;
+        copyText.select();
+        try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+        if (ok) copyText.hidden = true;
+      }
+      copyStatus.className = ok ? 'status-message success' : 'status-message error';
+      copyStatus.textContent = ok ? 'Copied' : 'Copy failed - select the text below and copy it';
+    }
+    document.getElementById('copy').addEventListener('click', copyOrder);
+
+    (async function start() {
+      const rows = await AppShell.setupRestaurants(null);
+      if (!rows) return;
+      restaurants = rows;
+      const saved = rememberedSite();
+      site = (rows.find((r) => r.code === saved) || rows[0]).code;
+      renderSites();
+      load();
+    })();
+  </script>
+</body>
+</html>

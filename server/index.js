@@ -69,6 +69,7 @@ const rolesRoutes = require('./routes/roles.js');
 const staffRoutes = require('./routes/staff.js');
 const rosterRoutes = require('./routes/roster.js');
 const suppliersRoutes = require('./routes/suppliers.js');
+const poLinesRoutes = require('./routes/poLines.js');
 const requireSiteAccess = require('./middleware/requireSiteAccess.js');
 const { apiNotFound, apiErrorHandler } = require('./middleware/errors.js');
 
@@ -96,6 +97,7 @@ app.use('/api', rolesRoutes);
 app.use('/api', staffRoutes);
 app.use('/api', rosterRoutes);
 app.use('/api', suppliersRoutes);
+app.use('/api', poLinesRoutes);
 // Step save-safety-ii (rule 9): after every router - an unknown /api path is
 // 404 JSON, and an error answers plain JSON, never a page of code.
 app.use('/api', apiNotFound);

@@ -449,15 +449,15 @@ const switchRows = d => d.prepare(
 ).all().map(r => `${r.name}:${r.capability}`);
 const EXPECTED_SWITCHES = [
   'head-chef:edit_side_items', 'head-chef:edit_suppliers', 'head-chef:pick_tonight', 'head-chef:roster_kitchen',
-  'head-chef:see_costs', 'head-chef:sees_expected',
+  'head-chef:see_costs', 'head-chef:sees_expected', 'head-chef:write_po',
   'management:see_costs', 'management:sees_expected',
   'supervisor:edit_suppliers', 'supervisor:manage_staff', 'supervisor:pick_tonight', 'supervisor:roster_all', 'supervisor:see_costs',
-  'supervisor:sees_expected',
+  'supervisor:sees_expected', 'supervisor:write_po',
 ];
 
 test('a database seeded before this step gets the supervisor role and the default switches on its first start; a second start changes nothing', () => {
   const mem = preStepDb();
-  assert.deepStrictEqual(ensureRoleDefaults(mem), { applied: ['role-switches', 'cost-switches', 'supplier-switches'] });
+  assert.deepStrictEqual(ensureRoleDefaults(mem), { applied: ['role-switches', 'cost-switches', 'supplier-switches', 'po-switches'] });
   const sup = mem.prepare(`SELECT can_enter_counts, can_finalize, can_admin, read_only, active FROM roles WHERE name = 'supervisor'`).get();
   assert.deepStrictEqual({ ...sup }, { can_enter_counts: 0, can_finalize: 0, can_admin: 0, read_only: 0, active: 1 });
   assert.deepStrictEqual(switchRows(mem), EXPECTED_SWITCHES);
@@ -481,13 +481,13 @@ test('cost-guard: a database that already had the role switches gets cost-switch
   const mem = preStepDb();
   mem.prepare("INSERT INTO roles (name, can_enter_counts, can_finalize, can_admin, read_only) VALUES ('supervisor', 0, 0, 0, 0)").run();
   mem.prepare("INSERT INTO defaults_applied (name) VALUES ('role-switches')").run();
-  assert.deepStrictEqual(ensureRoleDefaults(mem), { applied: ['cost-switches', 'supplier-switches'] });
+  assert.deepStrictEqual(ensureRoleDefaults(mem), { applied: ['cost-switches', 'supplier-switches', 'po-switches'] });
   assert.deepStrictEqual(switchRows(mem), [
-    'head-chef:edit_side_items', 'head-chef:edit_suppliers', 'head-chef:see_costs', 'management:see_costs',
-    'supervisor:edit_suppliers', 'supervisor:see_costs',
+    'head-chef:edit_side_items', 'head-chef:edit_suppliers', 'head-chef:see_costs', 'head-chef:write_po', 'management:see_costs',
+    'supervisor:edit_suppliers', 'supervisor:see_costs', 'supervisor:write_po',
   ]);
   assert.deepStrictEqual(ensureRoleDefaults(mem), { applied: [] });
-  assert.strictEqual(switchRows(mem).length, 6);
+  assert.strictEqual(switchRows(mem).length, 8);
 });
 
 test('cost-guard: an admin\'s removal of see_costs from head-chef is not undone by a restart', () => {
@@ -581,6 +581,39 @@ test('suppliers: canAnySite is true with the switch at one site of several, fals
   assert.throws(() => canAnySite(mem, person('x', 'admin', []), 'nonsense'), /unknown capability/);
 });
 
+// --- Step po-lines (ADR-143) ---
+
+test("po-lines: po-switches is applied once (head-chef and supervisor); an admin's removal of write_po is not undone", () => {
+  const mem = preStepDb();
+  mem.prepare("INSERT INTO roles (name, can_enter_counts, can_finalize, can_admin, read_only) VALUES ('supervisor', 0, 0, 0, 0)").run();
+  for (const name of ['role-switches', 'cost-switches', 'supplier-switches']) {
+    mem.prepare('INSERT INTO defaults_applied (name) VALUES (?)').run(name);
+  }
+  assert.deepStrictEqual(ensureRoleDefaults(mem), { applied: ['po-switches'] });
+  assert.deepStrictEqual(switchRows(mem), ['head-chef:write_po', 'supervisor:write_po']);
+  mem.prepare(`DELETE FROM role_capabilities WHERE capability = 'write_po' AND role_id = (SELECT id FROM roles WHERE name = 'supervisor')`).run();
+  assert.deepStrictEqual(ensureRoleDefaults(mem), { applied: [] });
+  assert.deepStrictEqual(switchRows(mem), ['head-chef:write_po']);
+});
+
+test('po-lines: write_po at RA is not write_po at FC; an admin is an admin everywhere', () => {
+  const mem = preStepDb();
+  ensureRoleDefaults(mem);
+  mem.prepare("INSERT INTO restaurants (name, code) VALUES ('Food Court', 'FC'), ('Restaurant A', 'RA')").run();
+  const role = name => mem.prepare('SELECT id FROM roles WHERE name = ?').get(name).id;
+  const person = (name, roleName, sites) => {
+    const id = Number(mem.prepare('INSERT INTO users (name, default_role_id) VALUES (?, ?)').run(name, role(roleName)).lastInsertRowid);
+    for (const code of sites) mem.prepare('INSERT INTO user_sites (user_id, site_code) VALUES (?, ?)').run(id, code);
+    return { id };
+  };
+  const chef = person('chef RA', 'head-chef', ['RA']);
+  assert.strictEqual(can(mem, chef, 'write_po', 'RA'), true);
+  assert.strictEqual(can(mem, chef, 'write_po', 'FC'), false);
+  assert.strictEqual(can(mem, person('checker RA', 'checker', ['RA']), 'write_po', 'RA'), false);
+  // The route lets an admin write everywhere through isAdmin (admins always, ADR-143).
+  assert.strictEqual(isAdmin(mem, person('boss', 'admin', [])), true);
+});
+
 // --- seed.js (subprocess on a scratch file) ---
 
 test('the seed is idempotent and never re-adds a removed switch', () => {
@@ -592,7 +625,7 @@ test('the seed is idempotent and never re-adds a removed switch', () => {
   try {
     const first = runSeed();
     assert.strictEqual(first.status, 0, first.stderr);
-    assert.match(first.stdout, /Role defaults: applied \["role-switches","cost-switches","supplier-switches"\]/);
+    assert.match(first.stdout, /Role defaults: applied \["role-switches","cost-switches","supplier-switches","po-switches"\]/);
     let seeded = new DatabaseSync(scratchDb);
     assert.deepStrictEqual(switchRows(seeded), EXPECTED_SWITCHES);
     seeded.prepare(`DELETE FROM role_capabilities WHERE capability = 'roster_kitchen'`).run();
