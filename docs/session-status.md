@@ -7663,6 +7663,7 @@ refused by name; as Test Admin, "1,5" in the month-opening box is refused.
   account. Naoki's phone look comes before the merge.
 
 ## Step suppliers - the supplier list and the sort screen (A9, 2026-11-23)
+**CLOSED 2026-12-13, PR #144 (`fcc6279`).**
 
 Decided 2026-11-23 (ADR-119, ADR-123; Naoki). After the roster chain (ADR-114: the roster is the
 first staff test); the first of A9's four (suppliers -> purchaser-run -> po-lines -> receive). New

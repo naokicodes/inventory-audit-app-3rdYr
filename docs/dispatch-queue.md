@@ -863,6 +863,7 @@ it); Settings -> Meats gets the select. Schema step. Full spec: session-status.m
 supply-tags".
 
 ### Step suppliers - the supplier list and each item's main supplier, by dropdowns  [runnable]
+**CLOSED 2026-12-13, PR #144 (`fcc6279`).**
 Touches: server/db/schema.sql, server/engines/suppliers.js, server/engines/suppliers.test.js, server/routes/suppliers.js, server/routes/suppliers.test.js, server/index.js, server/db/permissions.js, server/db/permissions.test.js, public/suppliers.html, public/shell.js, public/roles.html, server/uiShell.test.js, server/routes/roles.test.js
 ADR-119, ADR-123: one supplier list; each side item a main and an optional backup supplier, picked
 from dropdowns in a table (ADR-143: no sort screen for now); the main sets how_bought; switch
