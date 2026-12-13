@@ -857,6 +857,29 @@ CREATE TABLE IF NOT EXISTS roster_day_notes (
   FOREIGN KEY (updated_by_user_id) REFERENCES users(id)
 );
 
+-- Step tonight-picks (ADR-014, ADR-017, ADR-037, ADR-107): who works a
+-- station's sheets on a night. A live pick (ended_at NULL) says "this person
+-- works <station>'s sheets on <business_date>". A kitchen station has at
+-- most one live pick per date (picking someone else ends the old one, in one
+-- transaction: module-checked, no UNIQUE); other stations may have several.
+-- Only stations that open at least one sheet are picked for (module). A pick
+-- is ended, never deleted, so the night's history stays. No FK on picked_by /
+-- ended_by beyond users(id): a login is switched off, never deleted.
+CREATE TABLE IF NOT EXISTS night_picks (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  business_date TEXT NOT NULL,
+  station_id INTEGER NOT NULL,
+  staff_id INTEGER NOT NULL,
+  picked_by_user_id INTEGER,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  ended_at TEXT,
+  ended_by_user_id INTEGER,
+  FOREIGN KEY (station_id) REFERENCES stations(id),
+  FOREIGN KEY (staff_id) REFERENCES staff(id),
+  FOREIGN KEY (picked_by_user_id) REFERENCES users(id),
+  FOREIGN KEY (ended_by_user_id) REFERENCES users(id)
+);
+
 -- Seed a reasonable starting set of adjustment types (admin can add more
 -- via the UI later - this is just a sensible default, not a fixed list).
 INSERT OR IGNORE INTO adjustment_types (name, requires_transfer_locations, requires_conversion_target) VALUES
@@ -885,3 +908,5 @@ CREATE INDEX IF NOT EXISTS idx_commissary_yield_log_lookup ON commissary_yield_l
 CREATE INDEX IF NOT EXISTS idx_commissary_adjustments_lookup ON commissary_adjustments (commissary_meat_id, business_date);
 -- Step roster-week: a site's week of the roster.
 CREATE INDEX IF NOT EXISTS idx_roster_entries_site_date ON roster_entries (site_code, business_date);
+-- Step tonight-picks: a station's live picks for a night.
+CREATE INDEX IF NOT EXISTS idx_night_picks_station_date ON night_picks (station_id, business_date);

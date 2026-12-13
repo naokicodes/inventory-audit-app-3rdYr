@@ -337,6 +337,43 @@ test('POST /api/roster/day-offs: 401 logged out; a head chef refused for a bar p
   assert.strictEqual(count('roster_entries'), before);
 });
 
+// Step tonight-picks: the Tonight panel's three routes.
+test('tonight picks: read for anyone at the site, pick and end need pick_tonight, 401 / 403 / 400 answers', async () => {
+  const today = require('../businessDay.js').businessDate(new Date());
+  db.prepare("INSERT INTO sheet_definitions (site_code, category, engine_type) VALUES ('RA', 'Landing', 'MEAT')").run();
+  stations.linkSheet(db, st.grill, db.prepare("SELECT id FROM sheet_definitions WHERE category = 'Landing'").get().id, setup);
+  const anaLogin = login('Login Ana', 'checker', ['RA']);
+  staff.linkUser(db, p.ana, anaLogin, setup);
+  db.prepare(`INSERT INTO roster_entries (business_date, staff_id, slot, site_code, station_id, status)
+              VALUES (?, ?, 1, 'RA', ?, 'ON_DUTY')`).run(today, p.ana, st.grill);
+  const url = `/api/tonight?site=RA&date=${today}`;
+  assert.deepStrictEqual((await call('GET', url, null)).status, 401);
+  assert.strictEqual((await call('GET', url, 'checkerFC')).status, 403);
+  assert.strictEqual((await call('GET', `/api/tonight?date=${today}`, 'chef')).status, 400);
+  assert.strictEqual((await call('GET', '/api/tonight?site=RA&date=2026-02-30', 'chef')).status, 400);
+  const read = await call('GET', url, 'checker');
+  assert.strictEqual(read.status, 200);
+  assert.strictEqual(read.body.can_pick, false);
+  assert.deepStrictEqual(read.body.stations.map(s => s.name), ['Grill']);
+  assert.deepStrictEqual(read.body.candidates.map(c => c.name), ['Ana']);
+  const body = { station_id: st.grill, staff_id: p.ana, date: today };
+  assert.strictEqual((await call('POST', '/api/tonight/picks', null, body)).status, 401);
+  assert.strictEqual((await call('POST', '/api/tonight/picks', 'checker', body)).status, 403);
+  assert.strictEqual(count('night_picks'), 0);
+  const made = await call('POST', '/api/tonight/picks', 'chef', body);
+  assert.strictEqual(made.status, 200);
+  assert.strictEqual(made.body.pick.staff_id, p.ana);
+  const again = await call('GET', url, 'chef');
+  assert.strictEqual(again.body.can_pick, true);
+  assert.strictEqual(again.body.stations[0].live[0].name, 'Ana');
+  assert.strictEqual((await call('POST', '/api/tonight/picks', 'chef', { ...body, date: '2020-01-01' })).status, 400);
+  assert.strictEqual((await call('POST', `/api/tonight/picks/${made.body.pick.id}/end`, 'checker')).status, 403);
+  assert.strictEqual((await call('POST', `/api/tonight/picks/${made.body.pick.id}/end`, 'chef')).status, 200);
+  assert.strictEqual((await call('POST', `/api/tonight/picks/${made.body.pick.id}/end`, 'chef')).status, 400);
+  assert.strictEqual((await call('POST', '/api/tonight/picks/9999/end', 'chef')).status, 404);
+  assert.strictEqual((await call('GET', url, 'chef')).body.stations[0].ended.length, 1);
+});
+
 const server = app.listen(0, async () => {
   base = `http://127.0.0.1:${server.address().port}`;
   let passed = 0, failed = 0;
