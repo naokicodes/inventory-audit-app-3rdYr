@@ -14,8 +14,10 @@ const db = require('../db/connection.js');
 const { can } = require('../db/permissions.js');
 const { canUseSite } = require('../db/siteAccess.js');
 const { businessDate } = require('../businessDay.js');
+const { isIsoDate } = require('../validate.js');
 const stations = require('../engines/stations.js');
 const roster = require('../engines/roster.js');
+const tonight = require('../engines/tonightPicks.js');
 
 const router = express.Router();
 
@@ -202,6 +204,30 @@ router.put('/roster/day-note', (req, res) => {
   const site = String(body.site ?? '').trim();
   if (!rosterAll(req, res, site)) return;
   answer(res, () => roster.setDayNote(db, { site, date: body.date, note: body.note }, ctx(req)));
+});
+
+// Step tonight-picks. GET /api/tonight?site&date (default today's business
+// date): the stations that open sheets, their live and ended picks and who can
+// be picked. A login and a site the person can use (ADR-133); without
+// pick_tonight the panel is read-only (can_pick false).
+router.get('/tonight', (req, res) => {
+  const site = readSite(req, res);
+  if (!site) return;
+  const date = req.query.date ? String(req.query.date) : businessDate(new Date());
+  if (!isIsoDate(date)) return res.status(400).json({ error: 'date must be a date like 2026-11-22' });
+  answer(res, () => tonight.getTonight(db, req.user, site, date));
+});
+
+// Body { station_id, staff_id, date }: the engine checks pick_tonight at the
+// station's site. A kitchen station's live pick is ended in the same Save.
+router.post('/tonight/picks', (req, res) => {
+  if (!req.user) return res.status(401).json({ error: 'Log in first' });
+  answer(res, () => tonight.addPick(db, pick(req.body, ['station_id', 'staff_id', 'date']), ctx(req)));
+});
+
+router.post('/tonight/picks/:id/end', (req, res) => {
+  if (!req.user) return res.status(401).json({ error: 'Log in first' });
+  answer(res, () => tonight.endPick(db, req.params.id, ctx(req)));
 });
 
 module.exports = router;

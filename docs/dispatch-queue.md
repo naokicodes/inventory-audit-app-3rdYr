@@ -187,8 +187,7 @@ is. Read the step's own section in `session-status.md` before starting.
 > cost-guard-ii and roster-week were checked against the code on 12-02 (their 2026-12-02 blocks);
 > roster-day-status and roster-fill get the same check before they build.
 > **2026-12-13 (ADR-143 to ADR-145):** roster-fill closed 12-05; the "after roster-fill" tags are
-> gone. tonight-picks was started as PR #141 the same evening: it finishes and merges first (it
-> adds a table, so suppliers waits for it). Then: **suppliers -> po-lines -> purchaser-run -> receive -> other-expenses** (the PO and
+> gone. tonight-picks was built and merged the same evening (PR #141). Then: **suppliers -> po-lines -> purchaser-run -> receive -> other-expenses** (the PO and
 > arrivals chain, simplified: one list, one screen per job; each adds a table, so one at a time;
 > Code checks each step's Touches against the code before it builds, as the specs date from 11-23).
 > Then staff-meal-log -> staff-meal-check -> staff-meal-view; then pins (planned, ADR-145) ->
@@ -673,6 +672,7 @@ Touches: CLAUDE.md, .claude/commands/naoki-qs.md, .claude/commands/naoki-qpr.md,
 spec: session-status.md -> "Step workflow-v2".
 
 ### 3zp. Step tonight-picks - tonight's kitchen counter and other picks  [PR #141]
+**CLOSED 2026-12-13, PR #141 (`4e3b4dd`).**
 Touches: server/db/schema.sql, server/engines/tonightPicks.js, server/engines/tonightPicks.test.js, server/routes/roster.js, server/routes/roster.test.js, public/roster.html
 PUBLIC -> click-through. Full spec: session-status.md -> "Step tonight-picks".
 
@@ -862,7 +862,7 @@ ADR-067: meats gain how_bought (Supplier / Buyer / Commi, default Commi; side it
 it); Settings -> Meats gets the select. Schema step. Full spec: session-status.md -> "Step
 supply-tags".
 
-### Step suppliers - the supplier list and each item's main supplier, by dropdowns  [runnable after PR #141 merges (both add tables)]
+### Step suppliers - the supplier list and each item's main supplier, by dropdowns  [runnable]
 Touches: server/db/schema.sql, server/engines/suppliers.js, server/engines/suppliers.test.js, server/routes/suppliers.js, server/routes/suppliers.test.js, server/index.js, server/db/permissions.js, server/db/permissions.test.js, public/suppliers.html, public/shell.js, public/roles.html
 ADR-119, ADR-123: one supplier list; each side item a main and an optional backup supplier, picked
 from dropdowns in a table (ADR-143: no sort screen for now); the main sets how_bought; switch

@@ -27,6 +27,17 @@
     .part h2 { font-size: 1.05rem; margin: 0 0 0.4rem; }
     .card { padding: 0.75rem 1rem; margin: 0 0 0.75rem; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
     .card.inactive { color: var(--ink3); }
+
+    /* Step tonight-picks: the Tonight panel at the top of the day view. */
+    .tonight .t-title { font-weight: 700; margin: 0 0 0.4rem; }
+    .tonight .t-line { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin: 0.35rem 0; }
+    .tonight .t-label { font-weight: 600; }
+    .tonight .t-name { border: 1px solid var(--line2); border-radius: 24px; padding: 0.3rem 0.9rem; }
+    .tonight .t-none { color: var(--ink3); }
+    .tonight .t-warn { color: var(--warn-ink); font-size: 0.85rem; flex-basis: 100%; }
+    .tonight .t-history { color: var(--ink3); font-size: 0.8rem; margin: 0.15rem 0 0; }
+    .tonight button, .tonight select { min-height: 44px; }
+    .tonight .t-x { min-width: 44px; }
     .note-day { padding: 0.6rem 0.8rem; border: 1px solid var(--line2); border-radius: 10px; background: var(--card); font-weight: 600; }
     .short { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.5rem 0.75rem; margin: 0 0 0.5rem; border-radius: 10px; color: var(--danger); background: var(--danger-tint); }
     .short-text { flex: 1 1 12rem; font-weight: 600; }
@@ -483,7 +494,7 @@
       dayEl.textContent = '';
       renderFillBar();
       if (view === 'day') {
-        dayEl.append(...[setUpNextWeek(), weekSteps(), fillResult(), dayNote(), needsYou(), ...stationCards(), dayOffs(), leaveBlock(), floaterBlock(), totalsBlock(), addPerson()].filter(Boolean));
+        dayEl.append(...[tonightPanel(), setUpNextWeek(), weekSteps(), fillResult(), dayNote(), needsYou(), ...stationCards(), dayOffs(), leaveBlock(), floaterBlock(), totalsBlock(), addPerson()].filter(Boolean));
       } else if (view === '3days') {
         // Three day columns from the chosen day; Saturday and Sunday show the
         // last three days of this week (the week is what is loaded).
@@ -1082,6 +1093,78 @@
         if (!s.rows.length && !atStation.length && !rest.children.length) card.append(el('p', { className: 'empty', textContent: 'nobody' }));
         return card;
       });
+    }
+
+    // --- Tonight (tonight-picks): who works each station's sheets tonight ---
+    // For today and later days, at the top of the Day view. Without pick_tonight
+    // it is read-only. Every change reloads the page's data (stale-proof).
+    let tonight = null;       // GET /api/tonight for the shown site and day
+    let tonightKey = '';
+    let tonightFor = null;    // the station id whose person list is open
+    let tonightChosen = null; // the person chosen in that list
+    const whenText = (t) => new Date(`${String(t).replace(' ', 'T')}Z`)
+      .toLocaleString('en-PH', { timeZone: 'Asia/Manila', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    function tonightPanel() {
+      if (day < data.business_date) return null;
+      const holder = el('section', { className: 'card tonight', id: 'tonight', hidden: true });
+      const key = `${data.site_code}|${day}`;
+      if (tonight && tonightKey === key) drawTonight(holder);
+      refreshTonight(holder, key);
+      return holder;
+    }
+    async function refreshTonight(holder, key) {
+      const got = await getJson(`/api/tonight?site=${encodeURIComponent(data.site_code)}&date=${day}`);
+      if (!holder.isConnected || key !== `${data.site_code}|${day}`) return;
+      if (got.error) { holder.hidden = false; holder.replaceChildren(el('p', { className: 'status-message error', textContent: got.error })); return; }
+      if (tonightKey !== key) { tonightFor = null; tonightChosen = null; }
+      tonight = got.body;
+      tonightKey = key;
+      drawTonight(holder);
+    }
+    function pickSomeone(s, holder) {
+      const taken = new Set(s.live.map((p) => p.staff_id));
+      const options = tonight.candidates.filter((c) => !taken.has(c.id));
+      const box = el('div', { className: 't-line' });
+      if (!options.length) {
+        box.append(el('span', { className: 't-none', textContent: 'Nobody else with a login is on the roster here today.' }), button('Cancel', () => { tonightFor = null; drawTonight(holder); }));
+        return box;
+      }
+      if (tonightChosen === null || !options.some((c) => c.id === tonightChosen)) tonightChosen = options[0].id;
+      const pick = el('select', { ariaLabel: `Who works ${s.name} tonight` });
+      for (const c of options) pick.append(el('option', { value: String(c.id), textContent: c.name + (s.kitchen && c.not_kitchen ? ' (not on a kitchen station today)' : '') }));
+      pick.value = String(tonightChosen);
+      pick.addEventListener('change', () => { tonightChosen = Number(pick.value); });
+      box.append(pick,
+        button('Save', () => send('POST', '/api/tonight/picks', { station_id: s.id, staff_id: tonightChosen, date: day },
+          (json) => { tonightFor = null; return `${(options.find((c) => c.id === json.pick.staff_id) || {}).name || 'The person'} works ${s.name} tonight.${json.warning ? ` Note: ${json.warning}.` : ''}`; })),
+        button('Cancel', () => { tonightFor = null; drawTonight(holder); }));
+      return box;
+    }
+    function drawTonight(holder) {
+      holder.replaceChildren();
+      if (!tonight.stations.length) { holder.hidden = true; return; }
+      holder.hidden = false;
+      holder.append(el('p', { className: 't-title', textContent: day === data.business_date ? 'Tonight' : `Tonight, ${DAY_NAMES[weekdayIndex(day)]} ${dayNum(day)}` }));
+      const kitchens = tonight.stations.filter((s) => s.kitchen).length;
+      for (const s of tonight.stations) {
+        const label = s.kitchen ? (kitchens > 1 ? `Kitchen counter (${s.name})` : 'Kitchen counter') : `${s.name} today`;
+        const line = el('div', { className: 't-line' }, el('span', { className: 't-label', textContent: `${label}:` }));
+        if (!s.live.length) line.append(el('span', { className: 't-none', textContent: 'Not picked yet' }));
+        for (const p of s.live) {
+          line.append(el('span', { className: 't-name', textContent: p.name }));
+          if (tonight.can_pick && !s.kitchen) line.append(button('×', () => send('POST', `/api/tonight/picks/${p.id}/end`, {}, `${p.name} is no longer picked for ${s.name}.`), 't-x'));
+          if (p.warning) line.append(el('span', { className: 't-warn', textContent: p.warning.charAt(0).toUpperCase() + p.warning.slice(1) + '.' }));
+        }
+        if (tonight.can_pick && tonightFor !== s.id) {
+          line.append(button(s.kitchen ? 'Change' : 'Add', () => { tonightFor = s.id; tonightChosen = null; drawTonight(holder); }));
+        }
+        holder.append(line);
+        if (tonight.can_pick && tonightFor === s.id) holder.append(pickSomeone(s, holder));
+        if (s.ended.length) {
+          holder.append(el('p', { className: 't-history', textContent: s.ended.map((p) =>
+            `${p.name}, picked by ${p.picked_by || 'someone'} ${whenText(p.created_at)}, ended ${whenText(p.ended_at)}${p.ended_by ? ` by ${p.ended_by}` : ''}`).join('; ') }));
+        }
+      }
     }
 
     function dayOffs() {
