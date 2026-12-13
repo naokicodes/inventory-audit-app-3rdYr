@@ -49,9 +49,11 @@ function write(res, fn) {
   }
 }
 
-// ADR-074: an id in the path is one whole number above 0.
+// ADR-074: an id in the path is one whole number above 0, small enough to be
+// exact (a run of hundreds of digits is refused, not rounded).
 function wholeId(req, res, next) {
-  if (!/^\d+$/.test(req.params.id) || Number(req.params.id) < 1) {
+  const id = req.params.id;
+  if (!/^\d{1,15}$/.test(id) || !Number.isSafeInteger(Number(id)) || Number(id) < 1) {
     return res.status(400).json({ error: 'id must be one whole number' });
   }
   next();

@@ -85,7 +85,7 @@
   <p id="note" class="po-note"></p>
   <div id="adder"></div>
   <div id="list"></div>
-  <div id="picture" hidden></div>
+  <div id="picture" hidden role="dialog" aria-modal="true" aria-label="The order as a picture"></div>
 
   <script>
     const SITE_KEY = 'inventory.poSite';
@@ -107,6 +107,7 @@
     let refusal = null;     // { key, text }
     let loadSeq = 0;
     let savedTimer = null;
+    let saving = false;     // a Save is on its way: a second tap is ignored
 
     function el(tag, props, ...children) {
       const node = document.createElement(tag);
@@ -221,18 +222,23 @@
     }
 
     // A save, then reload so another device's change shows (the last save wins).
+    // "Saved" goes up after the reload, which would otherwise clear it.
     async function change(key, method, url, body, done) {
+      if (saving) return;
+      saving = true;
       refusal = null;
       try {
         await call(method, url, body);
         form = null;
         confirming = null;
-        saved(done);
         await load();
+        saved(done);
       } catch (err) {
         refusal = { key, text: err.message };
         say('');
         render();
+      } finally {
+        saving = false;
       }
     }
 
@@ -349,7 +355,9 @@
       if (typed) {
         const blockRow = el('div', { className: 'po-row', role: 'group' }, el('span', { className: 'po-row-label', textContent: 'Block' }));
         blockRow.setAttribute('aria-label', 'Block');
-        for (const name of data.block_choices) {
+        // A block switched off since this line was saved stays a choice for it.
+        const blocks = data.block_choices.includes(form.block) ? data.block_choices : [...data.block_choices, form.block];
+        for (const name of blocks) {
           const b = button(name, () => { form.block = name; render(); });
           b.setAttribute('aria-pressed', String(form.block === name));
           blockRow.append(b);
@@ -448,7 +456,7 @@
         }
       }
       if (data.lines.length === 0) {
-        listEl.replaceChildren(el('p', { className: 'po-note', textContent: `No PO for ${dayText(date)} yet.` }));
+        listEl.replaceChildren(el('p', { className: 'po-note', textContent: `No order for ${dayText(date)} yet.` }));
         return;
       }
       const parts = [];

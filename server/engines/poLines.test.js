@@ -124,6 +124,29 @@ test('0, a negative or four decimals refused; three decimals pass; on hand 0 or 
   assert.strictEqual(po.addLine(db, catalogLine(ids, { on_hand: '' }), ctx).on_hand, null);
 });
 
+test('an amount or on hand over 100000 says it is too large; 100000 passes', () => {
+  const { db, ids } = freshDb();
+  assert.throws(() => po.addLine(db, catalogLine(ids, { qty_ordered: 100001 }), ctx), status(400, 'The amount is too large - check it.'));
+  assert.throws(() => po.addLine(db, catalogLine(ids, { on_hand: '100000.5' }), ctx), status(400, 'On hand is too large - check it.'));
+  const line = po.addLine(db, catalogLine(ids, { qty_ordered: 100000, on_hand: 100000 }), ctx);
+  assert.deepStrictEqual([line.qty_ordered, line.on_hand], [100000, 100000]);
+  assert.throws(() => po.updateLine(db, line.id, { qty_ordered: 250000 }, ctx), status(400, 'The amount is too large - check it.'));
+  assert.strictEqual(lineCount(db), 1);
+});
+
+test('a typed line keeps its block after that category is switched off; another off-list block is still refused', () => {
+  const { db, ids } = freshDb();
+  const typed = po.addLine(db, typedLine({ block: 'Dairy' }), ctx);
+  db.prepare('UPDATE sheet_definitions SET active = 0 WHERE id = ?').run(ids.dairy);
+  const r = po.updateLine(db, typed.id, { qty_ordered: 12, block: 'Dairy' }, ctx);
+  assert.deepStrictEqual([r.changed, r.line.qty_ordered, r.line.block], [true, 12, 'Dairy']);
+  assert.strictEqual(po.updateLine(db, typed.id, { block: ' Dairy ' }, ctx).line.block, 'Dairy');
+  assert.throws(() => po.updateLine(db, typed.id, { block: 'Pantry' }, ctx), status(400, 'Pick the block.'));
+  const moved = po.updateLine(db, typed.id, { block: 'Vegetables' }, ctx);
+  assert.strictEqual(moved.line.block, 'Vegetables');
+  assert.throws(() => po.updateLine(db, typed.id, { block: 'Dairy' }, ctx), status(400, 'Pick the block.'));
+});
+
 test('a unit that is not the item\'s refused; the item\'s other unit passes; a typed name takes any short text', () => {
   const { db, ids } = freshDb();
   assert.throws(() => po.addLine(db, catalogLine(ids, { unit: 'pcs' }), ctx), status(400, "Pick one of this item's units: kg, sack."));

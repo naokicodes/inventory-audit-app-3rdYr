@@ -26,6 +26,8 @@ const notFound = message => Object.assign(new Error(message), { status: 404 });
 const conflict = message => Object.assign(new Error(message), { status: 409 });
 
 const clean = text => String(text ?? '').trim().replace(/\s+/g, ' ');
+// validate.quantity's reason for a number over its limit (100000).
+const tooLarge = q => Boolean(q.reason) && q.reason.startsWith('is too large');
 const unitKey = unit => clean(unit).toLowerCase();
 
 const getLine = (db, id) => db.prepare('SELECT * FROM po_lines WHERE id = ?').get(id);
@@ -100,6 +102,7 @@ function checkTypedName(name) {
 /** The amount to buy: above 0, at most three decimals. */
 function checkQty(value) {
   const q = quantity(value);
+  if (tooLarge(q)) throw bad('The amount is too large - check it.');
   if (q.reason || q.value <= 0) throw bad('The amount must be a number above 0.');
   if (Math.abs(q.value * 1000 - Math.round(q.value * 1000)) > 1e-6) throw bad('Use at most three decimals in the amount.');
   return q.value;
@@ -108,6 +111,7 @@ function checkQty(value) {
 function checkOnHand(value) {
   if (isBlank(value)) return null;
   const q = quantity(value);
+  if (tooLarge(q)) throw bad('On hand is too large - check it.');
   if (q.reason) throw bad('On hand must be a number, 0 or more.');
   return q.value;
 }
@@ -208,7 +212,12 @@ function updateLine(db, id, fields, { actor = null, source = 'MANUAL' } = {}) {
   if ('on_hand' in f) next.on_hand = checkOnHand(f.on_hand);
   if ('supplier_id' in f) next.supplier_id = checkSupplier(db, f.supplier_id, before.supplier_id);
   if (typed && 'item_name' in f) next.item_name = checkTypedName(f.item_name);
-  if (typed && 'block' in f) next.block = checkBlock(db, before.site_code, f.block);
+  // The line's own block stays allowed even after its category is switched off
+  // (the page sends it back unchanged on every edit); any other block is checked.
+  if (typed && 'block' in f) {
+    const sent = typeof f.block === 'string' ? f.block.trim() : null;
+    next.block = sent && sent === before.block ? before.block : checkBlock(db, before.site_code, f.block);
+  }
 
   const changed = Object.keys(next).filter(k => next[k] !== before[k]);
   if (changed.length === 0) return { line: before, changed: false };

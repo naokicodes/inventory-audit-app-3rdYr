@@ -111,6 +111,8 @@ test('bad input is 400 with a plain message: a bad site or date, a block off the
     [{ site: 'RA', for_date: DATE, item_name: 'Kangkong', qty_ordered: 1, unit: 'bundle', block: 'Snacks' }, 'Pick the block.'],
     [catalogLine({ item_name: 'Onion' }), 'Pick an item from the list or type a name, not both.'],
     [catalogLine({ qty_ordered: 0 }), 'The amount must be a number above 0.'],
+    [catalogLine({ qty_ordered: 100001 }), 'The amount is too large - check it.'],
+    [catalogLine({ on_hand: 100001 }), 'On hand is too large - check it.'],
     [catalogLine({ unit: 'pcs' }), "Pick one of this item's units: kg."],
   ];
   for (const [body, error] of cases) {
@@ -121,6 +123,11 @@ test('bad input is 400 with a plain message: a bad site or date, a block off the
     assert.strictEqual((await call('GET', `/api/po-lines?${q}`, 'chefRA')).status, 400, q);
   }
   assert.strictEqual((await call('PUT', '/api/po-lines/abc', 'chefRA', { qty_ordered: 1 })).status, 400);
+  // A path id must be a safe whole number: hundreds of digits, 0 and 2^53 are refused, not rounded.
+  for (const id of ['1'.repeat(300), '0', '9007199254740993']) {
+    assert.strictEqual((await call('PUT', `/api/po-lines/${id}`, 'chefRA', { qty_ordered: 1 })).status, 400, id.slice(0, 20));
+    assert.strictEqual((await call('POST', `/api/po-lines/${id}/cancel`, 'chefRA')).status, 400, id.slice(0, 20));
+  }
   assert.strictEqual((await call('PUT', '/api/po-lines/9999', 'chefRA', { qty_ordered: 1 })).status, 404);
 });
 
