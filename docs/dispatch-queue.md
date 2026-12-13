@@ -10,6 +10,9 @@ See `docs/engineer-role.md`.
 **`Touches:` lines.** A runnable step lists the files it will change, so
 `/start` and the queue runner can skip it while an open PR touches the same
 files. The architect adds the line when a step becomes runnable.
+A step that adds a page or menu link, or a default switch, also changes the counts in
+`server/uiShell.test.js` and the switch lists in `server/routes/roles.test.js`: those two are on its
+Touches line even when the line does not name them (2026-12-14, after #145).
 
 **Edge states line (2026-10-22).** Every step spec in `session-status.md` ends with an "Edge
 states:" line covering failure, partial, empty, stale, blocked, inactive and two devices
@@ -882,8 +885,10 @@ the database, mirrored once by the backup. The run replaces the logbook page, ne
 receipts (ADR-126); the short's payroll charge comes with the charges list (ADR-125). See the spec's
 2026-11-26 block.
 
-### Step po-lines - a day's PO per restaurant, typed  [blocked: suppliers (order)]
-Touches: server/db/schema.sql, server/engines/poLines.js, server/engines/poLines.test.js, server/routes/poLines.js, server/routes/poLines.test.js, server/index.js, server/db/permissions.js, server/db/permissions.test.js, scripts/write-path-allowlist.json, public/po.html, public/shell.js, public/roles.html
+### Step po-lines - a day's PO per restaurant, typed  [runnable]
+Touches: server/db/schema.sql, server/engines/poLines.js, server/engines/poLines.test.js, server/routes/poLines.js, server/routes/poLines.test.js, server/index.js, server/db/permissions.js, server/db/permissions.test.js, scripts/write-path-allowlist.json, public/po.html, public/shell.js, public/roles.html, server/uiShell.test.js, server/routes/roles.test.js
+**2026-12-14:** runnable (suppliers merged, PR #144). Touches gains uiShell.test.js (the Order page and
+link move its counts) and roles.test.js ('po-switches' gives the supervisor write_po), as #145 did.
 ADR-120: the amount to buy, typed; on hand optional; a catalog item or a typed name; in blocks by
 category; the supplier from the item's main. 2026-12-13 (ADR-143): the landing writes it (switch
 write_po), typed lines pick a block (Meat included), Picture and Copy text for the suppliers' group
