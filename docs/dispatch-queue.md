@@ -653,6 +653,14 @@ Kare-Kare, French pork chops, Fil-Amatriciana, Breakfast Pork Steak and Lomi Daw
 roster-dayoffs. Opus, Medium. PUBLIC -> click-through. Full spec: session-status.md -> "Step
 kitchen-sales-groups".
 
+### Step workflow-v2 - Cowork reads for itself; cowork/ PRs by default; one housekeeping pass  [runnable]
+Touches: CLAUDE.md, .claude/commands/naoki-qs.md, .claude/commands/naoki-qpr.md, .claude/commands/naoki-qi.md, docs/engineer-role.md
+2026-12-13 (ADR-142): notes and issues are read by Cowork, answers come back as cowork/ PRs and
+/naoki-qs writes the .answered marker; status copies to AuditApp-Assets\exports; naoki/ branches;
+/naoki-dropins files its commit message and switches branch only when safe; one housekeeping pass
+(merged branches, autopilot-run, _to_delete). Run before the next build. Sonnet, Medium. Full
+spec: session-status.md -> "Step workflow-v2".
+
 ### 3zp. Step tonight-picks - tonight's kitchen counter and other picks  [blocked: roster-fill]
 Touches: server/db/schema.sql, server/engines/tonightPicks.js, server/engines/tonightPicks.test.js, server/routes/roster.js, server/routes/roster.test.js, public/roster.html
 PUBLIC -> click-through. Full spec: session-status.md -> "Step tonight-picks".
