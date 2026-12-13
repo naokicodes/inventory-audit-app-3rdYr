@@ -184,11 +184,11 @@ flight. (ADR-001 explains the split.)
 | ADR-139 | One status script for Code and Cowork; Cowork's answers come back as docs PRs | Accepted 2026-12-05; amended by ADR-142 (cowork/ PRs by default, status copies to exports) |
 | ADR-140 | Roster colors and dark mode; Copy for GC; the staff test's logins | Accepted 2026-12-05 |
 | ADR-141 | Kitchen Sales: pizza, trays, drinks and Likod's menu as dropdowns; Likod's names | Accepted 2026-12-12 |
-| ADR-142 | Cowork reads the repo and the laptop itself; its decisions reach main as cowork/ PRs | Accepted 2026-12-13; amended by ADR-146 (a budget-skip Cowork chat builds) |
+| ADR-142 | Cowork reads the repo and the laptop itself; its decisions reach main as cowork/ PRs | Accepted 2026-12-13; amended by ADR-146 (a budget skip, for a major cross-divide problem: Cowork builds) |
 | ADR-143 | PO and arrivals, simplified: one list, one screen per job, built in the order of the day | Accepted 2026-12-13 |
 | ADR-144 | Likod in the app: inventory, PO and arrivals only | Accepted 2026-12-13 |
 | ADR-145 | Per-person PINs before Live | Accepted 2026-12-13 |
-| ADR-146 | A budget-skip Cowork chat builds and merges, through Code's gates | Accepted 2026-12-14 |
+| ADR-146 | The budget is skipped only to fix a major cross-divide problem; then Cowork builds and merges through Code's gates | Accepted 2026-12-14 |
 
 **Reversal pairs (A14a, recorded 2026-11-12).** ADR-048 to ADR-059 record swings decided before
 these records existed, in pairs: each older record is marked superseded by the one after it, and

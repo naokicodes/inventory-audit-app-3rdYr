@@ -136,12 +136,14 @@ to ADR-146; the index, and a map from handoff item numbers to records, is in
 `docs/decisions/README.md`. If an entry here and an ADR
 disagree, that is a bug: ask Naoki and fix both the same day.
 
-### 2026-12-14 Cowork (budget-skip build night) - decided (ADR-146; #149 in step po-lines)
+### 2026-12-14 Cowork (budget skip: the budget and division, #149) - decided (ADR-146; #149 in step po-lines)
 
-- **A budget-skip Cowork chat builds (ADR-146):** when Naoki skips the usage budget and says to
-  build, the Cowork chat builds queue steps itself and merges them through `/naoki-qs` sections 5
-  to 7's gates (verify, CI, a fresh reviewer, cubic sorted, a looks pass with Playwright in its
-  sandbox). Decisions still reach main first as a `cowork/` PR; nothing goes to the restaurant PC.
+- **When the budget is skipped (ADR-146):** only to fix a major problem that would take too long
+  going back and forth between Cowork and Code - the budget and the division themselves, or a
+  problem inside the app such as its UX or an IRL mismatch. Then the Cowork chat fixes it end to
+  end and merges through `/naoki-qs` sections 5 to 7's gates (verify, CI, a fresh reviewer, cubic
+  sorted, a looks pass with Playwright in its sandbox). Decisions still reach main first as a
+  `cowork/` PR; new queue steps stay with Code under the budget; nothing goes to the restaurant PC.
 - **#149 (po-lines):** the three choices stay as built; the empty day reads "No order for <day>
   yet."; PR #148 gets cubic's six fixes (Cowork's call, for Naoki to confirm; spec block
   2026-12-14).
