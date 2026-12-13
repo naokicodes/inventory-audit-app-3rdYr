@@ -886,6 +886,7 @@ receipts (ADR-126); the short's payroll charge comes with the charges list (ADR-
 2026-11-26 block.
 
 ### Step po-lines - a day's PO per restaurant, typed  [runnable]
+**CLOSED 2026-12-14, PR #148 (`18534b4`).**
 Touches: server/db/schema.sql, server/engines/poLines.js, server/engines/poLines.test.js, server/routes/poLines.js, server/routes/poLines.test.js, server/index.js, server/db/permissions.js, server/db/permissions.test.js, scripts/write-path-allowlist.json, public/po.html, public/shell.js, public/roles.html, server/uiShell.test.js, server/routes/roles.test.js
 **2026-12-14:** runnable (suppliers merged, PR #144). Touches gains uiShell.test.js (the Order page and
 link move its counts) and roles.test.js ('po-switches' gives the supervisor write_po), as #145 did.
