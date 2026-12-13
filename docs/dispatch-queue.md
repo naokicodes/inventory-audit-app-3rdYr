@@ -863,10 +863,13 @@ it); Settings -> Meats gets the select. Schema step. Full spec: session-status.m
 supply-tags".
 
 ### Step suppliers - the supplier list and each item's main supplier, by dropdowns  [runnable]
-Touches: server/db/schema.sql, server/engines/suppliers.js, server/engines/suppliers.test.js, server/routes/suppliers.js, server/routes/suppliers.test.js, server/index.js, server/db/permissions.js, server/db/permissions.test.js, public/suppliers.html, public/shell.js, public/roles.html
+Touches: server/db/schema.sql, server/engines/suppliers.js, server/engines/suppliers.test.js, server/routes/suppliers.js, server/routes/suppliers.test.js, server/index.js, server/db/permissions.js, server/db/permissions.test.js, public/suppliers.html, public/shell.js, public/roles.html, server/uiShell.test.js, server/routes/roles.test.js
 ADR-119, ADR-123: one supplier list; each side item a main and an optional backup supplier, picked
 from dropdowns in a table (ADR-143: no sort screen for now); the main sets how_bought; switch
 edit_suppliers (supervisor, head-chef). New tables. Read the spec's 2026-12-13 block first. PUBLIC -> click-through. Full spec: session-status.md -> "Step suppliers".
+**2026-12-13b (#145):** PR #144 gets a fix round: a supplier's kind change carries over to its main
+items' how_bought; picking the Backup as the Main swaps them; the two test files join Touches;
+read-only stays 403. See the spec's 2026-12-13b block.
 
 ### Step purchaser-run - the purchaser's run: receipts, fares, cash, the short  [blocked: po-lines (order)]
 Touches: server/db/schema.sql, server/engines/purchaseRuns.js, server/engines/purchaseRuns.test.js, server/routes/purchases.js, server/routes/purchases.test.js, server/index.js, server/db/permissions.js, server/db/permissions.test.js, server/db/backup.js, server/db/backup.test.js, scripts/backup-db.js, public/purchases.html, public/shell.js, public/roles.html, .gitignore
