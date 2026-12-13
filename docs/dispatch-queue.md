@@ -186,6 +186,16 @@ is. Read the step's own section in `session-status.md` before starting.
 > cost-guard-ii -> roster-week -> roster-views -> roster-day-status -> roster-fill. roster-staff,
 > cost-guard-ii and roster-week were checked against the code on 12-02 (their 2026-12-02 blocks);
 > roster-day-status and roster-fill get the same check before they build.
+> **2026-12-13 (ADR-143 to ADR-145):** roster-fill closed 12-05; the "after roster-fill" tags are
+> gone. tonight-picks was started as PR #141 the same evening: it finishes and merges first (it
+> adds a table, so suppliers waits for it). Then: **suppliers -> po-lines -> purchaser-run -> receive -> other-expenses** (the PO and
+> arrivals chain, simplified: one list, one screen per job; each adds a table, so one at a time;
+> Code checks each step's Touches against the code before it builds, as the specs date from 11-23).
+> Then staff-meal-log -> staff-meal-check -> staff-meal-view; then pins (planned, ADR-145) ->
+> login-tonight -> write-permission; then side-sheets, supplier-orders,
+> allocation-requests, sheet-close, supply-tags and Likod's grill lines (ADR-144). Before the first
+> PO test an admin adds Likod in Settings -> Restaurants (code RC). naoki/db-start and
+> naoki/npm-audit were merged on 11-22 (#87, #85).
 
 #### Fable fixes (2026-11-17)
 
@@ -491,11 +501,11 @@ Touches: public/style.css, public/fonts/
 Pages stop waiting on Google Fonts over the restaurant Wi-Fi. PUBLIC -> click-through. Full spec:
 session-status.md -> "Step self-host-font".
 
-### 3zc. Step allocation-requests - counters ask, the head chef confirms  [parked: after roster-fill (2026-11-17 note)]
+### 3zc. Step allocation-requests - counters ask, the head chef confirms  [parked: after the logins track (2026-12-13)]
 Touches: server/db/schema.sql, server/engines/allocationRequests.js, server/engines/allocationRequests.test.js, server/routes/allocations.js, public/daily-audit.html
 PUBLIC -> click-through. Full spec: session-status.md -> "Step allocation-requests".
 
-### 3zd. Step sheet-close - admins close a sheet  [parked: after roster-fill (2026-11-17 note)]
+### 3zd. Step sheet-close - admins close a sheet  [parked: after the logins track (2026-12-13)]
 Touches: server/engines/sheetDefinitions.js, server/engines/sheetDefinitions.test.js, server/routes/settings.js, public/settings.html, server/index.js
 PUBLIC -> click-through. Full spec: session-status.md -> "Step sheet-close".
 
@@ -662,11 +672,11 @@ Touches: CLAUDE.md, .claude/commands/naoki-qs.md, .claude/commands/naoki-qpr.md,
 (merged branches, autopilot-run, _to_delete). Run before the next build. Sonnet, Medium. Full
 spec: session-status.md -> "Step workflow-v2".
 
-### 3zp. Step tonight-picks - tonight's kitchen counter and other picks  [blocked: roster-fill]
+### 3zp. Step tonight-picks - tonight's kitchen counter and other picks  [PR #141]
 Touches: server/db/schema.sql, server/engines/tonightPicks.js, server/engines/tonightPicks.test.js, server/routes/roster.js, server/routes/roster.test.js, public/roster.html
 PUBLIC -> click-through. Full spec: session-status.md -> "Step tonight-picks".
 
-### 3zq. Step login-tonight - the login list from tonight's roster; "your work tonight"  [blocked: tonight-picks]
+### 3zq. Step login-tonight - the login list from tonight's roster; "your work tonight"  [blocked: pins (planned, ADR-145), staff-meal-view (order)]
 Touches: server/engines/tonightWork.js, server/engines/tonightWork.test.js, server/routes/auth.js, server/routes/auth.test.js, server/routes/roster.js, public/login.html, public/index.html
 PUBLIC -> click-through. Full spec: session-status.md -> "Step login-tonight".
 
@@ -736,7 +746,7 @@ ADR-027, ADR-044: slots per restaurant with a fixed budget and/or a per-head rat
 rates. Admin-only writes. PUBLIC -> click-through. Full spec: session-status.md -> "Step
 staff-meal-settings".
 
-### 3zx. Step staff-meal-log - the Staff meals page: log today's meals  [parked: after roster-fill (2026-11-17 note)]
+### 3zx. Step staff-meal-log - the Staff meals page: log today's meals  [blocked: other-expenses (order, 2026-12-13)]
 Touches: server/db/schema.sql, server/db/permissions.js, server/db/permissions.test.js, server/engines/staffMeals.js, server/engines/staffMeals.test.js, server/routes/staffMeals.js, server/routes/staffMeals.test.js, server/index.js, public/staff-meals.html, public/index.html
 ADR-045, ADR-046: one meal per site, day and slot; any cook logs; meat posts through allocations;
 typed non-meat lines. PUBLIC -> click-through. Full spec: session-status.md -> "Step
@@ -839,47 +849,57 @@ Settings fixes single items. PUBLIC -> click-through. Full spec: session-status.
 side-items".
 **2026-11-14:** PR #74's review questions answered (ADR-078): skipped rows change nothing, conflicts are held, item on / off, main unit fixed once it has conversions. PR #74 changes to match.
 
-### Step side-sheets - count a side sheet; usage shows as you type  [parked: after roster-fill (2026-11-17 note)]
+### Step side-sheets - count a side sheet; usage shows as you type  [parked: after the logins track (2026-12-13)]
 Touches: server/db/schema.sql, server/engines/sideCounts.js, server/engines/sideCounts.test.js, server/routes/sideSheets.js, server/routes/sideSheets.test.js, server/index.js, public/side-sheets.html, public/index.html
 ADR-063: ending in any unit, out of stock, remark, PO; Used = yesterday + received - ending as you
 type. PUBLIC -> click-through. Full spec: session-status.md -> "Step side-sheets".
 
 #### Supply (A9)
 
-### Step supply-tags - how each restaurant meat is bought  [blocked: staff-meal-settings, cost-guard]
+### Step supply-tags - how each restaurant meat is bought  [parked: after the logins track (2026-12-13)]
 Touches: server/db/schema.sql, server/db/migrate.js, server/db/connection.js, server/db/migrate.test.js, server/routes/settings.js, server/routes/settings.test.js, public/settings.html
 ADR-067: meats gain how_bought (Supplier / Buyer / Commi, default Commi; side items already have
 it); Settings -> Meats gets the select. Schema step. Full spec: session-status.md -> "Step
 supply-tags".
 
-### Step suppliers - the supplier list and the sort screen  [blocked: roster-fill (order)]
+### Step suppliers - the supplier list and each item's main supplier, by dropdowns  [runnable after PR #141 merges (both add tables)]
 Touches: server/db/schema.sql, server/engines/suppliers.js, server/engines/suppliers.test.js, server/routes/suppliers.js, server/routes/suppliers.test.js, server/index.js, server/db/permissions.js, server/db/permissions.test.js, public/suppliers.html, public/shell.js, public/roles.html
-ADR-119, ADR-123: one supplier list; each side item a main and an optional backup supplier, placed on a
-sort screen (tap a card, tap a box); the main sets how_bought; switch edit_suppliers (supervisor,
-head-chef). New tables. PUBLIC -> click-through. Full spec: session-status.md -> "Step suppliers".
+ADR-119, ADR-123: one supplier list; each side item a main and an optional backup supplier, picked
+from dropdowns in a table (ADR-143: no sort screen for now); the main sets how_bought; switch
+edit_suppliers (supervisor, head-chef). New tables. Read the spec's 2026-12-13 block first. PUBLIC -> click-through. Full spec: session-status.md -> "Step suppliers".
 
-### Step purchaser-run - the purchaser's run: receipts, fares, cash, the short  [blocked: suppliers, backup-restore]
+### Step purchaser-run - the purchaser's run: receipts, fares, cash, the short  [blocked: po-lines (order)]
 Touches: server/db/schema.sql, server/engines/purchaseRuns.js, server/engines/purchaseRuns.test.js, server/routes/purchases.js, server/routes/purchases.test.js, server/index.js, server/db/permissions.js, server/db/permissions.test.js, server/db/backup.js, server/db/backup.test.js, scripts/backup-db.js, public/purchases.html, public/shell.js, public/roles.html, .gitignore
 ADR-117, ADR-122, ADR-123: cash given, each receipt's store, restaurant, grand total and optional
 photo, fares and tips, cash counted; the short shown; the supervisor marks it checked; photos beside
-the database, mirrored once by the backup. The run replaces the logbook page, never adds to it. New
-tables. PUBLIC -> click-through. Full spec: session-status.md -> "Step purchaser-run".
+the database, mirrored once by the backup. The run replaces the logbook page, never adds to it.
+2026-12-13: the restaurants come from the restaurants list (Likod once added, ADR-144). New tables. PUBLIC -> click-through. Full spec: session-status.md -> "Step purchaser-run".
 **2026-11-26:** + "Cash out" lines (who, amount, what for; no restaurant) and a shared receipt as two
 receipts (ADR-126); the short's payroll charge comes with the charges list (ADR-125). See the spec's
 2026-11-26 block.
 
-### Step po-lines - a day's PO per restaurant, typed  [blocked: purchaser-run (order)]
-Touches: server/db/schema.sql, server/engines/poLines.js, server/engines/poLines.test.js, server/routes/poLines.js, server/routes/poLines.test.js, server/index.js, scripts/write-path-allowlist.json, public/po.html, public/shell.js
+### Step po-lines - a day's PO per restaurant, typed  [blocked: suppliers (order)]
+Touches: server/db/schema.sql, server/engines/poLines.js, server/engines/poLines.test.js, server/routes/poLines.js, server/routes/poLines.test.js, server/index.js, server/db/permissions.js, server/db/permissions.test.js, scripts/write-path-allowlist.json, public/po.html, public/shell.js, public/roles.html
 ADR-120: the amount to buy, typed; on hand optional; a catalog item or a typed name; in blocks by
-category; the supplier from the item's main. Admins type it for now (the podium test). New table.
+category; the supplier from the item's main. 2026-12-13 (ADR-143): the landing writes it (switch
+write_po), typed lines pick a block (Meat included), Picture and Copy text for the suppliers' group
+chats. New table.
 PUBLIC -> click-through. Full spec: session-status.md -> "Step po-lines".
 
-### Step receive - the receive screen: groups, ticks, counts, All here  [blocked: po-lines, cost-guard]
+### Step receive - the receive screen: groups, ticks, counts, All here  [blocked: purchaser-run (order)]
 Touches: server/db/schema.sql, server/engines/receive.js, server/engines/receive.test.js, server/routes/receive.js, server/routes/receive.test.js, server/routes/settings.js, server/routes/settings.test.js, server/routes/purchases.js, server/index.js, server/db/permissions.js, server/db/permissions.test.js, scripts/write-path-allowlist.json, public/receive.html, public/settings.html, public/shell.js, public/roles.html
 ADR-121, ADR-123: group buttons by supplier (Kitchen | Podium), weights ticked with a leeway, pieces
 filled in with - / +, "All here" per group, Waiting and + Extra, the run's receipt on its group;
-Settings -> Receiving; switch receive (supervisor, head-chef). New table. PUBLIC -> click-through. Full
-spec: session-status.md -> "Step receive".
+Settings -> Receiving; switch receive (supervisor, head-chef). 2026-12-13: Meat lines are not received
+here; the cashier types a delivery receipt's total (other-expenses). New table. PUBLIC ->
+click-through. Full spec: session-status.md -> "Step receive".
+
+### Step other-expenses - the cashier's Other expenses: the day's receipts and their sum  [blocked: receive (order)]
+Touches: server/engines/otherExpenses.js, server/engines/otherExpenses.test.js, server/routes/otherExpenses.js, server/routes/otherExpenses.test.js, server/routes/purchases.js, server/index.js, server/db/permissions.js, server/db/permissions.test.js, public/other-expenses.html, public/shell.js, public/roles.html
+ADR-143: the day's run receipts and delivery receipts for a restaurant, their sum to copy onto the
+tally; the cashier types only a delivery receipt's total (+ Receipt for one with no photo); switch
+other_expenses (supervisor; a Cashier role on the Roles page). No new table. PUBLIC -> click-through.
+Full spec: session-status.md -> "Step other-expenses".
 
 ### 3. Step 25a — commissary stock receipts (supplier intake)
 **REVISED — quantity-only; the intake weigh-in is CANCELLED. Needs the rewritten quantity-only prompt before dispatch.**
@@ -1084,15 +1104,22 @@ lands, so it is written against the code it builds on. Roughly in order:
   table of words per site, the defaults until then), after roster-fill.
 - **Supply:** supply-tags, and suppliers, purchaser-run, po-lines and receive (specced 2026-11-23: in
   the Queue under Supply; the podium and purchaser tests, ADR-119 to ADR-123);
-  supplier-orders (the landing's consolidation with history, picture plus text, estimated cost
-  behind see_costs); buyer-list (ticks, "not found" to tomorrow, receipt photos, ADR-068; a line a
+  supplier-orders (ADR-143: the counters' own lines from the company tablet or their phone; the
+  landing's review on a tablet - amounts, a removed line with a reason the counter sees - with
+  history; estimated cost behind see_costs; the picture is in po-lines; needs login-tonight); buyer-list (ticks, "not found" to tomorrow, receipt photos, ADR-068; a line a
   supplier reports out of stock moves to the buyer's list in one tap); arrivals
   (the receiver's check, including the podium's name-and-quantity log and Misc; moving a line to
   the other restaurant; FC's direct meats onto FC's landing; fills the side sheets' Received);
-  bills (the bills-only cashier role, ADR-020, ADR-059); meat-request (ADR-092: the request record;
+  bills (per-line unit prices and the last billed cost, ADR-020, ADR-059; waits, ADR-143: the
+  cashier's totals are step other-expenses); meat-request (ADR-092: the request record;
   from-the-commi PO lines on any count sheet and a "Request meat" button; filled by a shipment,
   Received by the receiver; the commi stays on paper in Beta); sides-valuation (pesos used, wasted
   and on hand, ADR-057).
+- **Logins (ADR-145):** pins (a 4-digit PIN per person, set at first login, reset by a supervisor
+  or admin, five wrong tries lock the name for 15 minutes; admins keep the admin password), between
+  tonight-picks and login-tonight; Cowork specs it before the logins track.
+- **Likod (ADR-144):** Likod's grill count lines (as fc-landing-lines), after the PO and arrivals
+  chain. No Likod roster for now.
 - **Pages (ADR-093):** no-popups (in-page messages and an in-page "Are you sure?" instead of
   alert / confirm; settings.html 27, commissary.html 5, stock-receipts.html 5, sales.html 1), after
   cost-guard and supply-tags.

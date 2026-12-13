@@ -132,9 +132,36 @@ the runner reads the last count line in each file.
 **Decision records - from 2026-10-20 (ADR-001).** New and harvested decisions live in
 `docs/decisions/` (one file each, with the why); retired handoffs live in
 `docs/archive/handoffs/` (history, not current). Recorded so far: ADR-001
-to ADR-142; the index, and a map from handoff item numbers to records, is in
+to ADR-145; the index, and a map from handoff item numbers to records, is in
 `docs/decisions/README.md`. If an entry here and an ADR
 disagree, that is a bug: ask Naoki and fix both the same day.
+
+### 2026-12-13 Cowork (architecture: the queue after the roster; PO and arrivals; Likod; PINs) - decided (ADR-143 to ADR-145, in the steps)
+
+- **The queue after the roster** (roster-fill closed 12-05, so every "after roster-fill" tag was
+  stale): the PO and arrivals chain next, simplified (ADR-143): suppliers -> po-lines ->
+  purchaser-run -> receive -> other-expenses, after tonight-picks (PR #141, started the same
+  evening, finishes first). Then staff meals (staff-meal-log -> check -> view), then the rest of
+  the logins track (pins -> login-tonight -> write-permission), then the rest
+  of sides and supply (side-sheets, supplier-orders, allocation-requests, sheet-close, supply-tags,
+  Likod's grill lines). The A9 specs date from 11-23, older than the roster code: Code checks each
+  step's Touches against the code before it builds (schema and money).
+- **The flow of the pages built so far:** Naoki tests it himself and shows staff in person (no
+  tablets yet); what he finds comes to Cowork as IRL notes. New pages are one job per screen.
+- **PO and arrivals (ADR-143):** one list (the order lines) read by every role. The landing types
+  the whole order in the first version and sends one picture of it (Picture, Copy text). Meat is on
+  the order (a Meat block, typed) but received on the commissary page as today. Suppliers by
+  dropdowns, no sort screen. The cashier reads the day's Other expenses and types only a delivery
+  receipt's total; cashier expenses, per-line prices and valuation at the last billed cost wait. The
+  counters' own lines with the landing's review on a tablet come later (supplier-orders). New
+  switches write_po and other_expenses; new step other-expenses (below receive).
+- **Likod (ADR-144):** a restaurant in the app (code RC, added in Settings before the first PO
+  test) with its own order and arrivals; its grill count lines later; no Likod roster for now.
+- **PINs (ADR-145):** 4 digits for everyone, set by the person at first login, reset by a
+  supervisor or an admin; five wrong tries lock the name for 15 minutes; admins also type the admin
+  password. Step pins before login-tonight, specced by Cowork before the logins track.
+- **Leftover branches:** naoki/db-start and naoki/npm-audit were merged on 11-22 (#87, #85); their
+  remote branches went in workflow-v2's housekeeping.
 
 ### 2026-12-13 Cowork (process: the Cowork/Code split) - decided (ADR-142, in the step)
 
@@ -7731,6 +7758,23 @@ ADR-115.
 Not in scope: a main supplier per restaurant; icons per item; the purchaser's list (buyer-list); PO
 lines (po-lines); importing suppliers from the settings workbook (later, if the list is long).
 
+**Decisions 2026-12-13 (ADR-143; Naoki).** These override the text above where they differ.
+- No sort screen. public/suppliers.html: the supplier list at the top (one row each: the name, a
+  mark for the kind, how many items have it as main; "+ Supplier" and tapping a row as above). Below,
+  the items table: category chips (All, then each category), one row per item: its name, "Main" (a
+  dropdown of the active suppliers, with "Any shop" for none) and "Backup" (the same list without the
+  main; off until a main is set). A change saves at once and shows "Saved"; a refused change puts the
+  dropdown back with the reason. No cards, boxes, dragging, icons or Undo.
+- Server, schema, the switch and the tests: unchanged. setItemSuppliers serves the dropdowns (Any
+  shop = main null, which clears both as unsort did); board(db) feeds the table.
+- Order: the first of the PO and arrivals chain; it waits on nothing (the roster chain is done).
+- Click-through, in place of the sort steps: as Test Head Chef RA - add two suppliers (one of each
+  kind); set three items' Main from the dropdown, one Backup, put one back to Any shop; a duplicate
+  name shows its message; Settings -> Side items (as Test Admin) shows the new how-it-is-bought; as
+  Test Counter RA - read only, with its line. You check: setting the main supplier of 20 items takes
+  about as long as you expect.
+- Touches: unchanged.
+
 ## Step purchaser-run - the purchaser's run: receipts, fares, cash, the short (A9, 2026-11-23)
 
 Decided 2026-11-23 (ADR-117, ADR-122, ADR-123; Naoki). After suppliers (stores come from its list)
@@ -7876,6 +7920,14 @@ deleting old photos (kept for now, ADR-068); a free-space warning (the health li
   Spent.
 - Edge states add nothing new: a cash out is a line like the others (the spec's Edge states line).
 
+**Decisions 2026-12-13 (ADR-143, ADR-144; Naoki).** These override the text above where they differ.
+- Order: after po-lines and before receive (receive reads purchase_receipts and serves its photos).
+- Which restaurant: the active restaurants (big buttons with their names) in place of the fixed
+  RA / LIKOD / FC list; for_site is an active restaurant's code (400 "Pick the restaurant."). Likod
+  is one once an admin adds it (code RC, ADR-144).
+- Tests: "a for_site off the list refused" becomes "an unknown or switched-off restaurant refused".
+  Everything else stands.
+
 ## Step po-lines - a day's PO per restaurant, typed (A9, 2026-11-23)
 
 Decided 2026-11-23 (ADR-120; Naoki). After purchaser-run (one schema step at a time; receive reads
@@ -7947,6 +7999,39 @@ PO from one of your PO photos takes about as long as you expect.
 Not in scope: the counters' own lines and the landing's cut with estimated cost (supplier-orders,
 ADR-021); the supplier picture and text; a par (ADR-120); the purchaser's list (buyer-list); Likod's
 PO (A12).
+
+**Decisions 2026-12-13 (ADR-143, ADR-144; Naoki).** These override the text above where they differ.
+- Order: right after suppliers (no longer after purchaser-run). The page is "Order" under Buying
+  (the file stays public/po.html).
+- Who writes: a new switch `write_po` at that restaurant (permissions.can), admins always, in place
+  of "admins only". permissions.js: `write_po` joins SWITCHES; DEFAULT_SETS gains 'po-switches' {
+  'head-chef': ['write_po'], supervisor: ['write_po'] } (applied once per database); roles.html's
+  TOGGLES: ['write_po', null, 'Writes the order']. 403 "You need the Write the order switch.";
+  read-only refused (ADR-084). Without the switch: the list reads, no "+ Line", "Only the landing
+  writes the order."
+- A typed line picks its block: big buttons for that restaurant's side-sheet categories, "Meat" and
+  "Other" ("Other" to start). Schema: po_lines gains `block TEXT` (a typed line's block; NULL for a
+  catalog line, whose block is its item's first category as above). Meat lines are typed (the commi's
+  raw meat, a restaurant's direct meats); step receive leaves them out (ADR-143).
+- "Picture" (top of the page): a full-screen view of the order: the restaurant's name and "Order for
+  <day>", then the blocks in order with each line's item, amount and unit; no on hand, no supplier,
+  no prices, cancelled lines left out; black text on white, big enough to read in a phone screenshot
+  (a long order runs onto a second screen, "1/2" and "2/2"). "Copy text" copies the same as plain
+  lines (`<item> - <amount> <unit>`, the block names as headings, a blank line between blocks).
+  "Close". No server change; anyone who may read the order may open it.
+- Restaurants: the site switch lists the active restaurants; Likod is one once an admin adds it
+  (code RC, ADR-144). "Likod waits for A12" and "Likod's PO (A12)" no longer apply.
+- Tests add: a typed line in block Meat; a block off the list refused (400 "Pick the block."); a
+  catalog line's block ignored if sent; write_po at RA refused at FC; 'po-switches' applied once.
+- Click-through, in place of the one above: as Test Head Chef RA (write_po by default) - for
+  tomorrow at RA, a catalog line in kg, a typed line in pcs in another block, a typed Meat line in kg;
+  change a line's supplier, remove one; Picture shows the blocks without on hand or suppliers and
+  without the removed line; Copy text; as Test Counter RA - read only, with its line. You check:
+  typing a 10-line order from one of your PO photos takes about as long as rewriting it onto the
+  landing, and the picture reads like the cropped landing photo.
+- Touches add: server/db/permissions.js, server/db/permissions.test.js, public/roles.html.
+- Not in scope add: the counters' own lines and the landing's review (supplier-orders); one picture
+  per supplier; an image file (the picture is a screenshot of the view).
 
 ## Step receive - the receive screen: groups, ticks, counts, All here (A9, 2026-11-23)
 
@@ -8050,3 +8135,96 @@ and colours read at a glance.
 Not in scope: moving a line to the other restaurant (arrivals, ADR-023); FC's direct meats on FC's
 landing; the side sheets' Received (side-sheets); the cashier's bills (bills, ADR-020); a leeway per
 item; supervisors' alerts on a waiting line (later, ADR-068).
+
+**Decisions 2026-12-13 (ADR-143; Naoki).** These override the text above where they differ.
+- Order: after purchaser-run (cost-guard is closed).
+- Meat: a line in block Meat (po-lines' 2026-12-13 block) is left out of dayFor, Waiting and the
+  groups' counts: the commi records raw meat on the commissary page as today. + Extra offers no Meat
+  block.
+- A delivery receipt: the photo-only receipt (run_id NULL, total NULL) as above; its total is typed
+  later by the cashier (step other-expenses), never by the receiver. The group shows "Receipt photo
+  added" once it is sent.
+- Not in scope: "the cashier's bills (bills, ADR-020)" becomes "the cashier's totals
+  (other-expenses)".
+- Tests add: a Meat line is in no group and not in Waiting.
+
+## Step other-expenses - the cashier's Other expenses: the day's receipts and their sum (A9, 2026-12-13)
+
+Decided 2026-12-13 (ADR-143; Naoki). After receive (it lists the run receipts and the receivers'
+delivery photos). No new table.
+
+What the cashier sees (a phone or the PC; ADR-115's pass):
+- Buying -> Other expenses: the restaurant (a site switch: only sites where they hold
+  other_expenses) and the business day (today to start; < and > to move).
+- One row per receipt of that day for that restaurant, by store: the store, where it came from ("Run
+  - <purchaser>" or "Delivery"), a photo mark (tap to open it full size) and the total. A run
+  receipt's total is read only here (the purchaser fixes it in his run). A delivery receipt with no
+  total shows a number box, "Type the total", and Save beside it; a typed total can be changed.
+- "+ Receipt": a delivery receipt that reached the cashier with no photo taken at arrival: the store
+  (big buttons, most used first, then a find box over the supplier list; a name not on the list can
+  be typed) and the grand total. No photo here.
+- At the bottom: "Other expenses: <sum>" (every total of that day for that restaurant) and "<n>
+  without a total" in the needs-attention colour while any is missing. Fares, tips and cash outs are
+  not in this list (the tally's Other expenses lists the stores only).
+- Cashier expenses (paid from the till) are not here (ADR-117, ADR-143).
+
+Server:
+1. server/engines/otherExpenses.js (new): dayFor(db, site, date) -> { receipts: [{ id, store (the
+   supplier's name or store_name), source ('RUN' when run_id is set, else 'DELIVERY'), purchaser (a
+   run receipt's), total_cents or null, has_photo }], sum_cents, missing } from the active
+   purchase_receipts rows with that for_site and business_date; setTotal(db, receiptId, pesos, ctx)
+   (DELIVERY receipts only: 400 "This receipt is in the purchaser's run." for a run receipt);
+   addDelivery(db, { site, date, supplier_id or store_name, pesos }, ctx) (a purchase_receipts row
+   with run_id NULL). Each write logs before and after to activity_log (MANUAL).
+2. Money as purchaser-run's: whole centavos, typed as pesos with at most two decimals, above 0 and at
+   most 1,000,000 pesos (400 "Type an amount like 1250 or 1250.50."). A store needs a supplier or a
+   name (400 "Pick or type the store."). The site is an active restaurant; a receipt of another
+   restaurant is refused (400 "That receipt is not for this restaurant."). The day is today's or
+   yesterday's business day (400 "Only today's or yesterday's receipts can be changed."); an admin,
+   any day.
+3. server/routes/otherExpenses.js (new), mounted in index.js: GET /api/other-expenses?site=&date=,
+   PUT /api/other-expenses/receipts/:id/total, POST /api/other-expenses/receipts. Every route needs a
+   login (401 "Log in first.") and other_expenses at that site (permissions.can; 403 "You need the
+   Other expenses switch."); read-only roles read only (ADR-084). Ids are whole numbers above 0
+   (ADR-074). server/routes/purchases.js: GET /api/purchase-receipts/:id/photo also serves a holder
+   of other_expenses at the receipt's restaurant.
+4. permissions.js: `other_expenses` joins SWITCHES; DEFAULT_SETS gains 'expense-switches' {
+   supervisor: ['other_expenses'] } (applied once per database). A cashier gets it through a role an
+   admin makes on the Roles page. public/roles.html's TOGGLES: ['other_expenses', null, "Sees the
+   day's Other expenses and types delivery totals"].
+
+Schema: none (purchase_receipts comes from purchaser-run; total_cents is NULL for a receiver's
+photo).
+
+Page: public/other-expenses.html (new); public/shell.js: Other expenses under Buying. Number boxes
+open the number pad (`inputmode="decimal"`); pesos show as "1,250.50"; no browser dialogs (ADR-093).
+
+Edge states: Empty - no receipts that day: "No receipts for <day> yet." and "+ Receipt". Loading -
+"Loading...". Failure - a failed save keeps what was typed with "Not saved: <why>. Try again."
+Partial - some totals missing: the sum of those typed and "<n> without a total". Stale - the
+purchaser changed a run receipt: the list re-reads after every save. Blocked - no switch: the 403
+message; logged out: the login link. Two devices - two people typing the same delivery total: the
+last save wins, both are logged.
+
+Tests (server/engines/otherExpenses.test.js, server/routes/otherExpenses.test.js,
+permissions.test.js): a day with two run receipts and two delivery receipts (one with a total, one
+without): the sum and the missing count; a run receipt's total refused; a delivery total typed, then
+changed, each logged; + Receipt with a supplier and with a typed store; bad amounts refused; another
+restaurant's receipt refused; a day two back refused for a cashier, allowed for an admin; no switch
+403, read-only reads only, logged out 401; the photo route serves other_expenses at the receipt's
+restaurant and refuses it at another; 'expense-switches' applied once.
+
+Touches: server/engines/otherExpenses.js (new), server/engines/otherExpenses.test.js (new),
+server/routes/otherExpenses.js (new), server/routes/otherExpenses.test.js (new),
+server/routes/purchases.js, server/index.js, server/db/permissions.js, server/db/permissions.test.js,
+public/other-expenses.html (new), public/shell.js, public/roles.html.
+
+Click-through (390px and desktop). Claude checks (click-checker): with a run of two receipts for RA
+(Test Admin "For" Test Counter RA) and a delivery photo from receive - as Test Admin, on the Roles
+page make a "Cashier" role with Other expenses on and give it to Test Counter RA; as Test Counter RA
+- the four rows, the run totals read only, type the delivery total, + Receipt with a typed store, the
+sum and "0 without a total"; as Test Head Chef FC - refused at RA. You check: the list reads like the
+tally's Other expenses for that day, and copying it takes less time than adding the receipts by hand.
+
+Not in scope: cashier expenses (A13); fares, tips and cash outs; unit prices and receipt lines
+(ADR-020 waits); a photo taken by the cashier; checking the sum against the tally.

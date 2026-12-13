@@ -1,6 +1,6 @@
 # ADR-120 A PO line is the amount to buy, typed; a catalog item or a typed name
 
-- Status: Accepted 2026-11-23
+- Status: Accepted 2026-11-23; amended by ADR-143 (the landing writes the lines; the picture; a Meat block)
 - Decided by: Naoki
 - Supersedes: none (narrows ADR-021 for the first tests)
 

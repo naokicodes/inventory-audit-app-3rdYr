@@ -1,6 +1,6 @@
 # ADR-011 Write permission is enforced; process is not
 
-- Status: Accepted 2026-10-22
+- Status: Accepted 2026-10-22; its "PINs before Live: decided later" settled by ADR-145
 - Decided by: Naoki
 - Supersedes: none (sharpens scope.md's "assists, not enforces")
 
