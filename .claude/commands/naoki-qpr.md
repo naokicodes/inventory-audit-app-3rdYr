@@ -66,7 +66,7 @@ rest as "not reviewed yet, run again". Draft PRs are claims by a running
 
 ## 5. Write the report
 
-Save to `~/Downloads/naoki-qpr-<yyyy-mm-dd-hhmm>.md`. In the terminal print only
+Save to `~/Desktop/Naoki/AuditApp-Assets/exports/naoki-qpr-<yyyy-mm-dd-hhmm>.md`. In the terminal print only
 the file path and the count per group.
 
 ```

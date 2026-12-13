@@ -131,7 +131,7 @@ than an invented step.
 
 ## Git rules
 
-- Branch from up-to-date `main`, named `marble/<short-description>`
+- Branch from up-to-date `main`, named `naoki/<short-description>`
 - One branch per task. Never reuse a branch after it has been merged
 - **Never** push to `main`. **Never** `git push --force`, on any branch.
   **Never** merge your own pull request

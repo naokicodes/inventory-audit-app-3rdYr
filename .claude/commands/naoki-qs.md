@@ -78,7 +78,11 @@ report repeats this list, so a skipped claim is always visible.
    author,isCrossRepository`; never a fork or another author) and its files are all under `docs/` (`gh pr view <n> --json files`) and CI is
    green, `gh pr merge <n> --merge --admin`, then `git pull --ff-only`. Anything else in such a PR
    (a file outside `docs/`, red CI): leave it and name it in the report. These are decisions Cowork
-   already made with Naoki; they are not reviewed again. Then go on choosing as below.
+   already made with Naoki; they are not reviewed again. After merging one: for each
+   `Answers: to-cowork-<...>.md` line in its body whose note exists in
+   `%USERPROFILE%\Desktop\Naoki\AuditApp-Assets\exports`, write `<note>.answered` beside it holding the PR
+   link and the date (never over a newer marker), and name each marker written in the report.
+   `Closes #<n>` is GitHub's job on merge. Then go on choosing as below.
 0. **Your own unfinished claim**: `gh pr list --author @me --draft`. A run of
    yours stopped part-way. Resume it on its branch from section 4 (or section 5
    if the build is complete).
@@ -86,13 +90,13 @@ a. **An open, non-draft PR for a queue step that is waiting** (for review, or
    marked "Ready to merge" by a builder run). Oldest first. Go to section 5.
 b. **A sent-back PR** (`start.md` section 2b). Fix it the way `/continue`
    describes for a sent-back PR, then go to section 5.
-c. **The next runnable step**, chosen exactly by `start.md` section 3. One
+c. **The next runnable step**, chosen exactly by `start.md` section 3. (A step already on a `marble/` branch is finished on it; new branches are `naoki/`.) One
    addition: if `docs/dispatch-queue.md` has an "Order this week" note, take the
    runnable steps it names first, in its order. Then **claim it before building**:
    ```
-   git checkout -b marble/<short-description> origin/main
+   git checkout -b naoki/<short-description> origin/main
    git commit --allow-empty -m "chore(<step-id>): claim - building now"
-   git push -u origin marble/<short-description>
+   git push -u origin naoki/<short-description>
    gh pr create --draft --title "<type>(<step-id>): <short summary>" --body "Claimed, building now. Not ready for review."
    ```
    The title must contain `(<step-id>)` exactly, so `/start` and other runs see
@@ -240,11 +244,11 @@ At most eight short lines, no jargon, no file names unless someone must act on o
 
 **A stop that waits on Cowork** (a `needs-architect` issue opened or found, "Waiting on Cowork", a
 domain question): before the report, run
-`node scripts/status-report.js --out "$env:USERPROFILE\Downloads\naoki-status-<yyyy-mm-dd-hhmm>.md"`
-and copy that file to the clipboard
+`node scripts/status-report.js --out "$env:USERPROFILE\Desktop\Naoki\AuditApp-Assets\exports\naoki-status-<yyyy-mm-dd-hhmm>.md"`
+and copy that file to the clipboard (for a chat without a sandbox)
 (`powershell -NoProfile -Command "Get-Content -Raw -Encoding UTF8 '<file>' | Set-Clipboard"`).
 It carries the issue, the PR's left-out points and any to-cowork note in full (ADR-139), so the
-report's **You need to:** line is "Paste the clipboard into a fresh Cowork chat", never a summary
+report's **You need to:** line is "Open a fresh Cowork chat and say: answer #<n>" (or "notes" for a to-cowork note), never a summary
 of the question.
 
 Verify, don't assert: every gate above cites real command output, never a belief.
