@@ -132,9 +132,19 @@ the runner reads the last count line in each file.
 **Decision records - from 2026-10-20 (ADR-001).** New and harvested decisions live in
 `docs/decisions/` (one file each, with the why); retired handoffs live in
 `docs/archive/handoffs/` (history, not current). Recorded so far: ADR-001
-to ADR-145; the index, and a map from handoff item numbers to records, is in
+to ADR-146; the index, and a map from handoff item numbers to records, is in
 `docs/decisions/README.md`. If an entry here and an ADR
 disagree, that is a bug: ask Naoki and fix both the same day.
+
+### 2026-12-14 Cowork (budget-skip build night) - decided (ADR-146; #149 in step po-lines)
+
+- **A budget-skip Cowork chat builds (ADR-146):** when Naoki skips the usage budget and says to
+  build, the Cowork chat builds queue steps itself and merges them through `/naoki-qs` sections 5
+  to 7's gates (verify, CI, a fresh reviewer, cubic sorted, a looks pass with Playwright in its
+  sandbox). Decisions still reach main first as a `cowork/` PR; nothing goes to the restaurant PC.
+- **#149 (po-lines):** the three choices stay as built; the empty day reads "No order for <day>
+  yet."; PR #148 gets cubic's six fixes (Cowork's call, for Naoki to confirm; spec block
+  2026-12-14).
 
 ### 2026-12-13 Cowork (architecture: the queue after the roster; PO and arrivals; Likod; PINs) - decided (ADR-143 to ADR-145, in the steps)
 
@@ -8058,6 +8068,27 @@ PO (A12).
 - Touches add: server/db/permissions.js, server/db/permissions.test.js, public/roles.html.
 - Not in scope add: the counters' own lines and the landing's review (supplier-orders); one picture
   per supplier; an image file (the picture is a screenshot of the view).
+
+**Decisions 2026-12-14 (issue #149; Cowork's call in a budget-skip chat, ADR-146; Naoki confirms or
+changes them in the next architecture chat).** These override the text above where they differ.
+- A catalog item's block: this restaurant's first sheet category for the item; if it is on no sheet
+  here, its first category at any restaurant; else "Other" (as built). The order reads like this
+  restaurant's paper first, and an item from elsewhere still sits under a heading that names it.
+- An item whose main supplier is switched off starts at "Any shop" (as built): a line takes only an
+  active supplier or none, and the person can still pick another.
+- A typed line's unit is trimmed and lowercased, 1 to 20 characters (as built), so "KG" and "kg"
+  read the same in the list, the Picture and later at receive. Over 20: "Keep the unit to 20
+  characters."
+- The empty day reads "No order for <day> yet." (the page is named Order since ADR-143; this
+  replaces the Edge states line's "No PO for <day> yet."). Page only.
+- The counts at the top count every line that is not removed, received lines included (as built):
+  they are the groups the receiver sees. Step receive keeps this.
+- PR #148's fix round (cubic on 8c27e73, all inside this step's files): "Saved" shows after the
+  reload; a second Save while one runs is ignored; an amount or on hand over 100000 says it is too
+  large; a typed line whose block was switched off keeps that block on edit (the unchanged stored
+  block is accepted); the Picture is a labelled dialog (role="dialog", aria-modal, aria-label); a
+  path id must be a safe whole number (400).
+- docs/data-model.md gains po_lines when the step closes (Cowork's doc).
 
 ## Step receive - the receive screen: groups, ticks, counts, All here (A9, 2026-11-23)
 
