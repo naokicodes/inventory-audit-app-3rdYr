@@ -7776,6 +7776,30 @@ lines (po-lines); importing suppliers from the settings workbook (later, if the 
   about as long as you expect.
 - Touches: unchanged.
 
+**Decisions 2026-12-13b (issue #145; Naoki).** These override the text above where they differ.
+- Touches gains server/uiShell.test.js (one more page and the Buying link move its counts; it also
+  checks the Buying -> Suppliers link itself, not only the count) and server/routes/roles.test.js
+  (the supervisor's switch list gains edit_suppliers). The step makes their old numbers wrong.
+- A read-only login's write gets 403, as built (server item 4, ADR-084). The Tests line's "(400)"
+  is the bad id's only.
+- A kind change carries over (ADR-119: the tag follows the main). When updateSupplier changes a
+  supplier's kind, the same write sets side_items.how_bought on every item whose main is that
+  supplier (DELIVERS -> 'SUPPLIER', PICKUP -> 'BUYER') and logs one `side_item_suppliers` UPDATE row
+  per item whose tag changed (before/after how_bought), besides the supplier's own row. Items that
+  have it only as a backup, a rename and a switch-off change no tags. Engine test: a kind change
+  moves its main items' tags, leaves backup-only items and other suppliers' items alone, and logs.
+- Picking an item's Backup as its Main swaps them: the page sends the old backup as the main and the
+  old main as the backup in one save, then shows "Saved" with both dropdowns swapped. Page only
+  (public/suppliers.html); the engine's rules are unchanged.
+- Left as built: Main lists every active supplier (the swap covers the backup); canAnySite as
+  specced (the read-only refusal stays in the route until write-permission's guard, ADR-084); ids
+  from the page are numbers, digit strings stay refused (ADR-074).
+- Click-through adds: as Test Head Chef RA - pick an item's Backup as its Main (they swap); change
+  a supplier's kind, then Settings -> Side items (as Test Admin) shows its items' new
+  how-it-is-bought.
+- Later, not this step: the Roles page's switch rows are about 36px tall at 390px (from before this
+  step) -> the ui-checks list.
+
 ## Step purchaser-run - the purchaser's run: receipts, fares, cash, the short (A9, 2026-11-23)
 
 Decided 2026-11-23 (ADR-117, ADR-122, ADR-123; Naoki). After suppliers (stores come from its list)
