@@ -27,6 +27,12 @@
     "commissary_ending_actual": {
       "photo_path": "Rule 13 - photo attachments are references only."
     },
+    "po_lines": {
+      "qty_received": "step receive - the receive screen writes what arrived.",
+      "received_by_user_id": "step receive - the receive screen writes who received it.",
+      "received_at": "step receive - the receive screen writes when it arrived.",
+      "extra": "step receive - the receive screen marks a line that came without being ordered."
+    },
     "activity_log": {
       "timestamp": "Declared DEFAULT (datetime('now')) in schema.sql - written by SQLite, correctly never named by a route."
     }

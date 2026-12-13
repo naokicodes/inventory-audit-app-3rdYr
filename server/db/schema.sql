@@ -675,6 +675,34 @@ CREATE TABLE IF NOT EXISTS side_item_suppliers (
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
+-- Step po-lines (ADR-120, ADR-143): a day's order per restaurant, one row per
+-- line. server/engines/poLines.js is the only writer and checks exactly one of
+-- side_item_id and item_name, the unit, the block and the status (ORDERED,
+-- RECEIVED, WAITING, CANCELLED). block is a typed line's block; NULL for a
+-- catalog line, whose block is its item's first sheet category. A line is
+-- cancelled (status), never deleted. The receive columns are step receive's.
+CREATE TABLE IF NOT EXISTS po_lines (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  site_code TEXT NOT NULL,
+  for_date TEXT NOT NULL,
+  side_item_id INTEGER REFERENCES side_items(id),
+  item_name TEXT,
+  block TEXT,
+  qty_ordered REAL NOT NULL,
+  unit TEXT NOT NULL,
+  on_hand REAL,
+  supplier_id INTEGER REFERENCES suppliers(id),
+  status TEXT NOT NULL DEFAULT 'ORDERED',
+  qty_received REAL,
+  received_by_user_id INTEGER REFERENCES users(id),
+  received_at TEXT,
+  extra INTEGER NOT NULL DEFAULT 0,
+  created_by_user_id INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_po_lines_site_date ON po_lines(site_code, for_date);
+
 -- 18. Role switches and role assignments (step role-assignments, ADR-034 /
 -- ADR-038). server/db/permissions.js is the only writer and answers every
 -- capability question; canUseSite in server/db/siteAccess.js also reads
