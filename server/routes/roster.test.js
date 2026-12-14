@@ -340,6 +340,9 @@ test('POST /api/roster/day-offs: 401 logged out; a head chef refused for a bar p
 // Step tonight-picks: the Tonight panel's three routes.
 test('tonight picks: read for anyone at the site, pick and end need pick_tonight, 401 / 403 / 400 answers', async () => {
   const today = require('../businessDay.js').businessDate(new Date());
+  // The tests above write fixed dates (DAY = 2026-12-14, the swap on 12-15, 12-21, 12-22). On those
+  // real days today is one of them, so start today's roster empty here: this test needs today.
+  db.prepare('DELETE FROM roster_entries WHERE business_date = ?').run(today);
   db.prepare("INSERT INTO sheet_definitions (site_code, category, engine_type) VALUES ('RA', 'Landing', 'MEAT')").run();
   stations.linkSheet(db, st.grill, db.prepare("SELECT id FROM sheet_definitions WHERE category = 'Landing'").get().id, setup);
   const anaLogin = login('Login Ana', 'checker', ['RA']);
