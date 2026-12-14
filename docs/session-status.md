@@ -143,9 +143,9 @@ disagree, that is a bug: ask Naoki and fix both the same day.
   person's number always stays (differences are listed, never written). END, NEW, and a meat's
   in-house and allocations (OUT, MOVE) go in; POS never; the bar counts stay in their Sheet. No
   schema change; built before purchaser-run (step photo-import).
-- **Open for Naoki (ADR-147 point 4):** a dish's in-house (Silingan's portions out) has no home in
-  the app. Recommended: a portions-out list per dish and day that the portion audit takes off the
-  expected END (step portion-out, a new table), parked until he picks.
+- **A dish's in-house (ADR-147 point 4; Naoki 12:04, the recommendation):** Silingan's portions
+  out get their own list per dish and day, taken off the portion audit's expected END and written
+  by the import (step portion-out, a new table; specced in the next architecture chat).
 
 ### 2026-12-14 Cowork (budget skip: the budget and division, #149) - decided (ADR-146; #149 in step po-lines)
 

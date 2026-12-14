@@ -201,7 +201,7 @@ is. Read the step's own section in `session-status.md` before starting.
 
 > **2026-12-14 (ADR-147) - Order this week: photo-import, then purchaser-run**, then the chain in
 > the 12-13 note (Naoki, 11:19). photo-import changes no schema, so the one-table-at-a-time order
-> is unaffected. portion-out (a dish's in-house) is parked on Naoki's choice (ADR-147 point 4).
+> is unaffected. portion-out (a dish's in-house) waits for its spec (ADR-147 point 4, decided 12:04).
 > Main was red on 12-14 with no code change: a roster test's fixed dates met the real today. PR #152
 > (test only, `3ad322c`) fixed it; verify is green again.
 
@@ -890,12 +890,11 @@ switch import_photos (admins). allocations.js only if the conversion's two-row w
 Permissions and data integrity: Opus, High. PUBLIC -> click-through. Full spec: session-status.md ->
 "Step photo-import".
 
-### Step portion-out - a dish's portions out (Silingan's in-house) in the portion audit  [parked: Naoki's choice, ADR-147 point 4]
-Not specced. (1) Recommended: a new table of portions out per dish and day; computeDishAudit takes
-them off the expected END; the import writes them (schema yes: schema.sql, auditEngine.js,
-photoImport.js, daily-audit.html). (2) A dish's out turned into meat adjustments through recipe_bom
-(no schema; the portion audit stays short). (3) Not imported; the note goes in the remark (no
-schema). Specced after photo-import merges and Naoki picks.
+### Step portion-out - a dish's portions out (Silingan's in-house) in the portion audit  [parked: not specced yet]
+**2026-12-14 (ADR-147 point 4, Naoki 12:04):** option 1. A new table of portions out per dish and
+day; computeDishAudit takes them off the expected END; the import writes them (schema yes:
+schema.sql, auditEngine.js, photoImport.js, daily-audit.html). Cowork specs it in the next
+architecture chat; it builds after photo-import (photoImport.js is shared).
 
 ### Step purchaser-run - the purchaser's run: receipts, fares, cash, the short  [blocked: photo-import (order)]
 Touches: server/db/schema.sql, server/engines/purchaseRuns.js, server/engines/purchaseRuns.test.js, server/routes/purchases.js, server/routes/purchases.test.js, server/index.js, server/db/permissions.js, server/db/permissions.test.js, server/db/backup.js, server/db/backup.test.js, scripts/backup-db.js, public/purchases.html, public/shell.js, public/roles.html, .gitignore, server/uiShell.test.js, server/routes/roles.test.js
