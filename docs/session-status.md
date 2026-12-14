@@ -132,9 +132,20 @@ the runner reads the last count line in each file.
 **Decision records - from 2026-10-20 (ADR-001).** New and harvested decisions live in
 `docs/decisions/` (one file each, with the why); retired handoffs live in
 `docs/archive/handoffs/` (history, not current). Recorded so far: ADR-001
-to ADR-146; the index, and a map from handoff item numbers to records, is in
+to ADR-147; the index, and a map from handoff item numbers to records, is in
 `docs/decisions/README.md`. If an entry here and an ADR
 disagree, that is a bug: ask Naoki and fix both the same day.
+
+### 2026-12-14 Cowork (the photos into the app: a paste import) - decided (ADR-147, in the step)
+
+- **Photo import (ADR-147):** Cowork reads the landing photos into our Landing Sheet; an admin
+  pastes the Sheet's lines into Admin -> Photo import, checks the preview and presses Import. A
+  person's number always stays (differences are listed, never written). END, NEW, and a meat's
+  in-house and allocations (OUT, MOVE) go in; POS never; the bar counts stay in their Sheet. No
+  schema change; built before purchaser-run (step photo-import).
+- **Open for Naoki (ADR-147 point 4):** a dish's in-house (Silingan's portions out) has no home in
+  the app. Recommended: a portions-out list per dish and day that the portion audit takes off the
+  expected END (step portion-out, a new table), parked until he picks.
 
 ### 2026-12-14 Cowork (budget skip: the budget and division, #149) - decided (ADR-146; #149 in step po-lines)
 
@@ -7812,6 +7823,164 @@ lines (po-lines); importing suppliers from the settings workbook (later, if the 
   how-it-is-bought.
 - Later, not this step: the Roles page's switch rows are about 36px tall at 390px (from before this
   step) -> the ui-checks list.
+
+## Step photo-import - Photo import: paste the numbers read from the landing photos, check, import (A0, 2026-12-14)
+
+Decided 2026-12-14 (ADR-147; Naoki at 11:19, the format and rules Cowork's for him to confirm). No
+schema change. Before purchaser-run (Naoki). The step builds the app's side only: our Landing Sheet
+and its Import tab are Cowork's (off the repo).
+
+Why: the landings' paper sheets are photographed into the group chats and Cowork reads them into
+our Landing Sheet to check the shortages. Typing those numbers into the app is slow and Claude never
+types into the live app (ADR-146). This page takes the lines the Sheet writes, shows what each
+would do, and writes them on one press. A person checks the preview first. Staff pages do not
+change.
+
+What an admin sees (Admin -> Photo import):
+- A big box, "Paste the lines from the Sheet", and Preview. Nothing is saved before Import.
+- The preview, by restaurant and day: one row per line with the item, what (END, NEW, OUT, MOVE),
+  the photo's number, what is stored now and who entered it, and what Import will do:
+  - "New": nothing stored; Import writes it.
+  - "Same": the same number is stored; nothing to do.
+  - "Changed": an earlier import's number; Import replaces it.
+  - "Replaces the system's guess": a dish's NEW where Sync batch stock wrote prepped = sold.
+  - "Steps aside": a person entered after an earlier import (see "Whose number it is"); Import
+    withdraws the import's own row so the day is not counted twice. Also on the Differences list.
+  - "Staff entered": a person entered a different number. Theirs stays; the row goes on the
+    Differences list.
+  - "Not imported: <reason>": the reasons under "The lines" and "Where each value goes".
+- At the top: "<n> to import - <s> step aside - <m> same - <k> differences - <j> not imported";
+  <k> counts every row on the Differences list (Staff entered and Steps aside).
+  The button reads "Import <n>" (or "Import <n>, step aside <s>") and is off when both are 0.
+- After Import: "Imported <n>. Stepped aside <s>." The Differences list stays on the page as text lines,
+  `<date> <site> <item> <what>: photo <x>, stored <y> (<who>)`, with Copy, for our Sheet.
+- The same lines pasted again all show Same.
+
+The lines: tab-separated, as copied from the Sheet's Import tab. Blank lines and a first line that
+starts with "date" are skipped. At most 2000 lines and 200 KB a paste ("Paste at most 2000 lines at
+a time.").
+`date <tab> site <tab> item <tab> what <tab> number [<tab> type or into] [<tab> note] [<tab> photo]`
+1. date: YYYY-MM-DD, a real date (isIsoDate), not after today's business date, not before the first
+   of last month ("Not imported: <date> is outside last month and this month").
+2. site: an active restaurant's code or name, any capitals.
+3. item: an active dish or meat of that restaurant by name, ignoring capitals and repeated spaces.
+   A name that is both a dish and a meat there (Pompano at RA) needs "dish:" or "meat:" in front;
+   without it: "Not imported: a dish and a meat have this name - put dish: or meat: in front".
+4. what: END (the ending count), NEW (what came in or was made), OUT (in-house or an allocation out
+   of the item), MOVE (out of the item into another item).
+5. number: the pages' rule, quantity() in server/validate.js: 0 or more, at most 100000, "1,5" refused.
+6. type or into: for OUT, an active adjustment type by name that needs no locations and no
+   conversion target; for MOVE, the meat it went into, at the same restaurant, and when it became
+   a different number, " = " and that number ("Half = 2": one Whole Chicken became two halves;
+   without " = " the same number). The into number follows rule 5; a MOVE's two numbers are above 0,
+   except a 0 that clears the import's own pair. Otherwise empty.
+7. note: optional, up to 200 characters.
+8. photo: optional, up to 500 characters: the photo's link, a reference only (rule 13). Kept where
+   the row has a photo_path (an END, a meat's NEW); a dish's NEW, an OUT and a MOVE do not store it
+   (our Sheet keeps every line's photo).
+
+Where each value goes (the same rows the pages write):
+- END of a meat: ending_actual (notes = the note when given, photo_path = the photo) and one
+  count_entries row, entry_type 'IMPORT', user = the importer, remark = the note. The Landing's
+  month-opening block applies (isBlocked): "Not imported: <meat> has no month opening for <month>".
+- END of a dish: portion_ending_actual (photo_path) and the count_entries row as above.
+- NEW of a dish: prepped (portions_produced).
+- NEW of a meat: one stock_receipts row, source DIRECT, notes "From the landing photo" plus the
+  note, photo_path.
+- OUT of a meat: one adjustments row: quantity = the number (positive is out, as on Allocations),
+  the type, notes = the note.
+- MOVE of a meat: the two linked rows POST /api/allocations/conversion writes ('Portion
+  Conversion'; + the number on the item, - the into number on the one it went into). A missing or inactive 'Portion
+  Conversion' type: "Not imported: the Portion Conversion type is missing".
+- OUT or MOVE of a dish: "Not imported: a dish's in-house waits on portion-out (ADR-147)".
+- No POS line exists: sales stay with Loyverse and Kitchen Sales.
+
+Whose number it is (the import never overwrites a person):
+- Every data row the import writes (ending_actual, portion_ending_actual, prepped, stock_receipts,
+  adjustments) has created_by 'IMPORT:photo' and created_by_user_id = the importer; an END's
+  count_entries row has entry_type 'IMPORT' and the importer as user_id and user_name. An END is
+  the import's own when its newest count_entries row is 'IMPORT'.
+- For each restaurant, day, item and what (and OUT's type, MOVE's into): nothing stored -> New.
+  The import's own -> Same, or Changed (the row is updated in place; an END gains another 'IMPORT'
+  history row). A prepped row marked 'SYSTEM:sync-batch-stock' -> Replaces the system's guess.
+  Anything else is a person's -> Same when the numbers match, else Staff entered; never written.
+- A meat's NEW is a person's when any receipt not marked 'IMPORT:photo' exists that day (typed, or
+  from a shipment); their total is compared with the photo's. OUT: a person's adjustment of that
+  meat that day of the same type. MOVE: a person's conversion between the same two meats that day.
+  A person's other adjustments that day do not block a line; the preview shows them beside it, for
+  the person checking.
+- A person's rows entered after an import, beside the import's own row for the same line (a
+  receipt that day; an adjustment of the same type; a conversion between the same two meats):
+  "Steps aside". Import withdraws the import's own row (its receipt soft-deleted, its adjustment or
+  conversion pair set to 0), so the day is never counted twice.
+- A 0: an END of 0 is a count and is written. A NEW, OUT or MOVE of 0 writes nothing where nothing
+  is stored (on paper a blank and a 0 look alike); over the import's own row it sets it to 0 (its
+  own receipt is soft-deleted instead).
+
+Server:
+1. server/engines/photoImport.js (new): parseLines(text) (each line with its number and any error);
+   previewLines(db, user, lines) (one result per line: status, the stored number and who, what
+   Import does); importLines(db, user, text): parses and previews again inside ONE transaction and
+   writes only the New, Changed, Replaces and Steps aside lines; returns { imported, steppedAside,
+   same, differences, notImported }. Each write logs to activity_log as the page that normally writes that row does
+   (source MANUAL, actor = the importer's name).
+2. server/engines/blindCount.js: ENTRY_TYPES gains 'IMPORT', and one helper writes an END's upsert
+   and its 'IMPORT' history row in one transaction. saveCount keeps COUNT, RECOUNT and EDIT for the
+   pages; open recount orders are left as they are.
+3. server/routes/photoImport.js (new), mounted in index.js: POST /api/photo-import/preview { text }
+   (writes nothing) and POST /api/photo-import { text }. A line at a site where the user lacks
+   import_photos is "Not imported: not allowed at <site>"; logged out 401; a read-only login 403
+   (ADR-084).
+4. server/db/permissions.js: the switch import_photos, in no default set (admins have it through
+   admin). public/roles.html labels it "Photo import".
+5. public/daily-audit.html, the count history: an 'IMPORT' row reads "from the photo (<n>), imported
+   by <name>"; "counted by" uses the first COUNT or RECOUNT row only.
+6. scripts/write-path-allowlist.json: the photo_path entries of ending_actual, portion_ending_actual
+   and stock_receipts leave (a write path now exists).
+
+Page: public/photo-import.html (new); public/shell.js: "Photo import" under Admin, after Typed sales.
+
+Edge states: Empty - nothing pasted: "Paste the lines first."; nothing to import: "Nothing to
+import." and Import off. Loading - "Checking..." and "Importing...". Failure - a failed Import writes
+nothing (one transaction) and shows the reason; the pasted text stays. Partial - none: Import writes
+all its lines or none; Not imported lines are shown, never half-written. Stale - a staff save
+between Preview and Import: Import checks again inside its transaction, so the staff number stays,
+and the result says what was imported. Blocked - without the switch at any site: "Only someone with
+Photo import can use this page." and no Preview. Two devices - two imports of the same lines: the
+second finds them Same.
+
+Tests (server/engines/photoImport.test.js, server/routes/photoImport.test.js): parsing - the header,
+blank lines, a bad, future or too old date, an unknown site or item, too few columns, a bad number;
+END - New written with its 'IMPORT' row, pasted again Same, a new number Changed with a second
+history row, a person's count kept and listed with both numbers; NEW of a dish over a Sync batch
+stock row replaced, over a person's prepped listed; NEW of a meat beside a shipment's receipt listed,
+nothing written, and an earlier import's receipt that day soft-deleted; OUT of a meat - New, Same, Changed, 0 over its own row, a person's adjustment of that
+type listed, one of another type shown beside it but not blocking, a person's entry after an
+import Steps aside, a type needing locations Not imported; MOVE writes the two linked rows, and
+"Half = 2" writes +1 and -2; a dish's OUT Not
+imported; a meat with no month opening Not imported; a shared dish and meat name Not imported until
+"dish:" or "meat:"; a failure on the last line leaves nothing written; logged out 401, read-only 403,
+a head chef without the switch not allowed, the switch at RA only leaves FC's lines not allowed;
+audit-write-paths stays clean.
+
+Touches: server/engines/photoImport.js (new), server/engines/photoImport.test.js (new),
+server/routes/photoImport.js (new), server/routes/photoImport.test.js (new), server/index.js,
+server/engines/blindCount.js, server/db/permissions.js, server/db/permissions.test.js,
+server/routes/allocations.js (only if the conversion's two-row write moves into a shared helper),
+scripts/write-path-allowlist.json, public/photo-import.html (new), public/shell.js,
+public/roles.html, public/daily-audit.html, server/uiShell.test.js, server/routes/roles.test.js.
+
+Click-through (desktop and 390px). Claude checks: as Test Admin, paste made-up lines for one day at
+RA and FC (an END, a NEW and an OUT each, one unknown name); Preview shows New and one Not imported;
+Import; paste again, all Same; as Test Head Chef RA enter a count on the Landing, then paste a
+different number for it as Test Admin: Staff entered, listed, the Landing keeps theirs; the Landing's
+history says "from the photo". You check: one real week's lines from the Sheet import in one go on
+the restaurant PC, and the Differences list makes sense against the photos.
+
+Not in scope: a dish's OUT and MOVE (step portion-out, ADR-147 point 4); the bar counts (they stay
+in the bar Sheet); sales; commissary out; reading photos in the app (rule 13); an undo button (an
+imported END changes on the Landing like any count; an imported NEW or OUT by pasting the right
+number).
 
 ## Step purchaser-run - the purchaser's run: receipts, fares, cash, the short (A9, 2026-11-23)
 
