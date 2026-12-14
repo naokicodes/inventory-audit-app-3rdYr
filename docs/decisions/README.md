@@ -189,6 +189,7 @@ flight. (ADR-001 explains the split.)
 | ADR-144 | Likod in the app: inventory, PO and arrivals only | Accepted 2026-12-13 |
 | ADR-145 | Per-person PINs before Live | Accepted 2026-12-13 |
 | ADR-146 | The budget is skipped only to fix a major cross-divide problem; then Cowork builds and merges through Code's gates | Accepted 2026-12-14 |
+| ADR-147 | The numbers read from the landing photos go into the app by an admin paste import; a person's number always stays | Accepted 2026-12-14; point 4 (a dish's in-house) open for Naoki |
 
 **Reversal pairs (A14a, recorded 2026-11-12).** ADR-048 to ADR-059 record swings decided before
 these records existed, in pairs: each older record is marked superseded by the one after it, and

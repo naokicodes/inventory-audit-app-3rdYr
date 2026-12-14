@@ -199,6 +199,12 @@ is. Read the step's own section in `session-status.md` before starting.
 > PO test an admin adds Likod in Settings -> Restaurants (code RC). naoki/db-start and
 > naoki/npm-audit were merged on 11-22 (#87, #85).
 
+> **2026-12-14 (ADR-147) - Order this week: photo-import, then purchaser-run**, then the chain in
+> the 12-13 note (Naoki, 11:19). photo-import changes no schema, so the one-table-at-a-time order
+> is unaffected. portion-out (a dish's in-house) is parked on Naoki's choice (ADR-147 point 4).
+> Main was red on 12-14 with no code change: a roster test's fixed dates met the real today. PR #152
+> (test only, `3ad322c`) fixed it; verify is green again.
+
 #### Fable fixes (2026-11-17)
 
 ### Step stale-saves - a row nobody touched never saves  [runnable]
@@ -874,6 +880,22 @@ edit_suppliers (supervisor, head-chef). New tables. Read the spec's 2026-12-13 b
 **2026-12-13b (#145):** PR #144 gets a fix round: a supplier's kind change carries over to its main
 items' how_bought; picking the Backup as the Main swaps them; the two test files join Touches;
 read-only stays 403. See the spec's 2026-12-13b block.
+
+### Step photo-import - Photo import: paste the landing photos' numbers, check, import  [runnable]
+Touches: server/engines/photoImport.js, server/engines/photoImport.test.js, server/routes/photoImport.js, server/routes/photoImport.test.js, server/index.js, server/engines/blindCount.js, server/db/permissions.js, server/db/permissions.test.js, server/routes/allocations.js, scripts/write-path-allowlist.json, public/photo-import.html, public/shell.js, public/roles.html, public/daily-audit.html, server/uiShell.test.js, server/routes/roles.test.js
+**2026-12-14:** ADR-147. An admin pastes lines from our Landing Sheet, checks the preview by
+restaurant and day, presses Import. A person's number always stays (the differences are listed);
+END, NEW, and a meat's OUT and MOVE go in; a dish's OUT waits on portion-out. No schema change;
+switch import_photos (admins). allocations.js only if the conversion's two-row write is shared.
+Permissions and data integrity: Opus, High. PUBLIC -> click-through. Full spec: session-status.md ->
+"Step photo-import".
+
+### Step portion-out - a dish's portions out (Silingan's in-house) in the portion audit  [parked: Naoki's choice, ADR-147 point 4]
+Not specced. (1) Recommended: a new table of portions out per dish and day; computeDishAudit takes
+them off the expected END; the import writes them (schema yes: schema.sql, auditEngine.js,
+photoImport.js, daily-audit.html). (2) A dish's out turned into meat adjustments through recipe_bom
+(no schema; the portion audit stays short). (3) Not imported; the note goes in the remark (no
+schema). Specced after photo-import merges and Naoki picks.
 
 ### Step purchaser-run - the purchaser's run: receipts, fares, cash, the short  [runnable]
 Touches: server/db/schema.sql, server/engines/purchaseRuns.js, server/engines/purchaseRuns.test.js, server/routes/purchases.js, server/routes/purchases.test.js, server/index.js, server/db/permissions.js, server/db/permissions.test.js, server/db/backup.js, server/db/backup.test.js, scripts/backup-db.js, public/purchases.html, public/shell.js, public/roles.html, .gitignore, server/uiShell.test.js, server/routes/roles.test.js
