@@ -2,8 +2,8 @@
 
 - Status: Accepted 2026-12-14
 - Decided by: Naoki (a paste import, a person's number stays, END + NEW + in-house and allocations,
-  before purchaser-run); the format and the rules by Cowork, for Naoki to confirm or change in the
-  next architecture chat. Point 4's choice is open: Naoki's (schema).
+  before purchaser-run; point 4's choice at 12:04); the format and the rules by Cowork, for Naoki
+  to confirm or change in the next architecture chat.
 - Supersedes: none
 
 ## Context
@@ -29,13 +29,13 @@ and allocations are included.
    receipt), and in-house and allocations for meats (OUT with an adjustment type; MOVE from one item
    into another as the conversion's two linked rows). POS is never imported (Loyverse and Kitchen
    Sales are the sales); the bar counts stay in the bar Sheet.
-4. **A dish's in-house (Silingan's portions out) has no home in the app yet:** the portion audit is
-   BEG + prepped - sold against the count, with no adjustments. Naoki's choice (schema):
-   (1) recommended: a portions-out list per dish and day that the portion audit takes off the
-   expected END, written by the import (step portion-out); (2) turn a dish's out into meat
-   adjustments through the recipe, which balances the meat audit but leaves the portion audit
-   short; (3) not imported: the sheet's note goes in the count's remark and the audit keeps showing
-   them short. Until he picks, the preview lists a dish's OUT and MOVE as waiting.
+4. **A dish's in-house (Silingan's portions out) gets its own list (Naoki, 12:04, option 1):** the
+   portion audit is BEG + prepped - sold against the count, with no adjustments, so a new
+   portions-out list per dish and day is taken off the expected END, and the import writes it
+   (step portion-out, a new table, specced in the next architecture chat). Turning a dish's out
+   into meat adjustments through the recipe (it leaves the portion audit short) and not importing
+   them (only a note in the remark) were the other options. Until portion-out is built, the preview
+   lists a dish's OUT and MOVE as waiting.
 5. **No table for the import itself.** Every data row it writes (ending_actual,
    portion_ending_actual, prepped, stock_receipts, adjustments) carries created_by `IMPORT:photo` and
    the importer's user id, as Sync batch stock marks its rows `SYSTEM:sync-batch-stock`; an imported
@@ -65,11 +65,12 @@ instead of adding a table keeps the step small and reuses the stamp the app alre
 
 ## Reopen only if
 The staff enter every day in the app (then the import is only for missed days), an import
-overwrites a person's number, or point 4's choice changes what a dish's OUT line means.
+overwrites a person's number, or portion-out's spec changes what a dish's OUT line means.
 
 ## Sources
 Cowork 2026-12-14 11:07 (Naoki: "So how are we gonna import data from our findings? Prioritize
 efficiency when its us working, and simplicity when staff uses it. we won't always use the staff
-pages.") and 11:19 ("RECS. but on the in-house... allocations should be included..."); ADR-146;
+pages.") and 11:19 ("RECS. but on the in-house... allocations should be included..."), 12:04 (point 4:
+"I'll follow your rec."); ADR-146;
 rules-for-claude-code.md rule 13; step stale-saves (ADR-104); Sync batch stock
 (server/routes/commands.js).
