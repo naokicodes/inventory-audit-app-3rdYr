@@ -36,10 +36,11 @@ and allocations are included.
    adjustments through the recipe, which balances the meat audit but leaves the portion audit
    short; (3) not imported: the sheet's note goes in the count's remark and the audit keeps showing
    them short. Until he picks, the preview lists a dish's OUT and MOVE as waiting.
-5. **No table for the import itself.** Every row it writes carries created_by `IMPORT:photo` and the
-   importer's user id, as Sync batch stock marks its rows `SYSTEM:sync-batch-stock`; an imported END's
-   history row in count_entries has entry_type `IMPORT`. That mark is how a later paste knows its own
-   rows from a person's.
+5. **No table for the import itself.** Every data row it writes (ending_actual,
+   portion_ending_actual, prepped, stock_receipts, adjustments) carries created_by `IMPORT:photo` and
+   the importer's user id, as Sync batch stock marks its rows `SYSTEM:sync-batch-stock`; an imported
+   END's history row in count_entries has entry_type `IMPORT`, with the importer as its user. That
+   mark is how a later paste knows its own rows from a person's.
 6. **A new switch, import_photos,** with no default set: admins have it through admin, and an admin
    can give it to others on the Roles page.
 7. **Built before purchaser-run** (Naoki). It changes no schema, so the one-table-at-a-time order is
@@ -56,9 +57,9 @@ instead of adding a table keeps the step small and reuses the stamp the app alre
   side, off the repo). A name the app does not know is listed, never guessed.
 - The Landing's count history says when a count came from a photo and who imported it.
 - An imported END is changed on the Landing like any count; an imported OUT or NEW by pasting the
-  right number (0 clears the import's own row). When a person enters a receipt or an adjustment
-  after an import, the import's own row steps aside on the next Import, so a day is never counted
-  twice.
+  right number (0 clears the import's own row). When a person enters the same receipt, adjustment
+  type or conversion after an import, the import's own row steps aside on the next Import (shown
+  as "Steps aside" in the preview), so a day is never counted twice.
 - Three write-path allowlist entries (photo_path on ending_actual, portion_ending_actual and
   stock_receipts) leave, as a write path now exists.
 

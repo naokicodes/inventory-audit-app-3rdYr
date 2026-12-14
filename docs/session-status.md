@@ -7844,12 +7844,14 @@ What an admin sees (Admin -> Photo import):
   - "Same": the same number is stored; nothing to do.
   - "Changed": an earlier import's number; Import replaces it.
   - "Replaces the system's guess": a dish's NEW where Sync batch stock wrote prepped = sold.
+  - "Steps aside": a person entered after an earlier import (see "Whose number it is"); Import
+    withdraws the import's own row so the day is not counted twice. Also on the Differences list.
   - "Staff entered": a person entered a different number. Theirs stays; the row goes on the
     Differences list.
   - "Not imported: <reason>": the reasons under "The lines" and "Where each value goes".
-- At the top: "<n> to import - <m> same - <k> differences - <j> not imported". The button reads
-  "Import <n>" and is off when n is 0.
-- After Import: "Imported <n>." The Differences list stays on the page as text lines,
+- At the top: "<n> to import - <s> step aside - <m> same - <k> differences - <j> not imported".
+  The button reads "Import <n>" (or "Import <n>, step aside <s>") and is off when both are 0.
+- After Import: "Imported <n>. Stepped aside <s>." The Differences list stays on the page as text lines,
   `<date> <site> <item> <what>: photo <x>, stored <y> (<who>)`, with Copy, for our Sheet.
 - The same lines pasted again all show Same.
 
@@ -7867,9 +7869,13 @@ a time.").
    of the item), MOVE (out of the item into another item).
 5. number: the pages' rule, quantity() in server/validate.js: 0 or more, at most 100000, "1,5" refused.
 6. type or into: for OUT, an active adjustment type by name that needs no locations and no
-   conversion target; for MOVE, the meat it went into, at the same restaurant. Otherwise empty.
+   conversion target; for MOVE, the meat it went into, at the same restaurant, and when it became
+   a different number, " = " and that number ("Half = 2": one Whole Chicken became two halves;
+   without " = " the same number). Otherwise empty.
 7. note: optional, up to 200 characters.
-8. photo: optional, up to 500 characters: the photo's link, kept as a reference (rule 13).
+8. photo: optional, up to 500 characters: the photo's link, a reference only (rule 13). Kept where
+   the row has a photo_path (an END, a meat's NEW); a dish's NEW, an OUT and a MOVE do not store it
+   (our Sheet keeps every line's photo).
 
 Where each value goes (the same rows the pages write):
 - END of a meat: ending_actual (notes = the note when given, photo_path = the photo) and one
@@ -7882,24 +7888,29 @@ Where each value goes (the same rows the pages write):
 - OUT of a meat: one adjustments row: quantity = the number (positive is out, as on Allocations),
   the type, notes = the note.
 - MOVE of a meat: the two linked rows POST /api/allocations/conversion writes ('Portion
-  Conversion'; + on the item, - on the one it went into). A missing or inactive 'Portion
+  Conversion'; + the number on the item, - the into number on the one it went into). A missing or inactive 'Portion
   Conversion' type: "Not imported: the Portion Conversion type is missing".
 - OUT or MOVE of a dish: "Not imported: a dish's in-house waits on portion-out (ADR-147)".
 - No POS line exists: sales stay with Loyverse and Kitchen Sales.
 
 Whose number it is (the import never overwrites a person):
-- Every row the import writes has created_by 'IMPORT:photo' and created_by_user_id = the importer.
-  An END is the import's own when its newest count_entries row is 'IMPORT'.
+- Every data row the import writes (ending_actual, portion_ending_actual, prepped, stock_receipts,
+  adjustments) has created_by 'IMPORT:photo' and created_by_user_id = the importer; an END's
+  count_entries row has entry_type 'IMPORT' and the importer as user_id and user_name. An END is
+  the import's own when its newest count_entries row is 'IMPORT'.
 - For each restaurant, day, item and what (and OUT's type, MOVE's into): nothing stored -> New.
   The import's own -> Same, or Changed (the row is updated in place; an END gains another 'IMPORT'
   history row). A prepped row marked 'SYSTEM:sync-batch-stock' -> Replaces the system's guess.
   Anything else is a person's -> Same when the numbers match, else Staff entered; never written.
 - A meat's NEW is a person's when any receipt not marked 'IMPORT:photo' exists that day (typed, or
-  from a shipment); their total is compared with the photo's. OUT: any adjustment of that meat that
-  day not marked 'IMPORT:photo'. MOVE: the same, on either meat.
-- A person's rows entered after an import, beside the import's own receipt or adjustment: the
-  import's own row steps aside on the next Import (its receipt soft-deleted, its adjustment set to
-  0), so the day is never counted twice, and the line is listed as Staff entered.
+  from a shipment); their total is compared with the photo's. OUT: a person's adjustment of that
+  meat that day of the same type. MOVE: a person's conversion between the same two meats that day.
+  A person's other adjustments that day do not block a line; the preview shows them beside it, for
+  the person checking.
+- A person's rows entered after an import, beside the import's own row for the same line (a
+  receipt that day; an adjustment of the same type; a conversion between the same two meats):
+  "Steps aside". Import withdraws the import's own row (its receipt soft-deleted, its adjustment or
+  conversion pair set to 0), so the day is never counted twice.
 - A 0: an END of 0 is a count and is written. A NEW, OUT or MOVE of 0 writes nothing where nothing
   is stored (on paper a blank and a 0 look alike); over the import's own row it sets it to 0 (its
   own receipt is soft-deleted instead).
@@ -7908,8 +7919,8 @@ Server:
 1. server/engines/photoImport.js (new): parseLines(text) (each line with its number and any error);
    previewLines(db, user, lines) (one result per line: status, the stored number and who, what
    Import does); importLines(db, user, text): parses and previews again inside ONE transaction and
-   writes only the New, Changed and Replaces lines; returns { imported, same, differences,
-   notImported }. Each write logs to activity_log as the page that normally writes that row does
+   writes only the New, Changed, Replaces and Steps aside lines; returns { imported, steppedAside,
+   same, differences, notImported }. Each write logs to activity_log as the page that normally writes that row does
    (source MANUAL, actor = the importer's name).
 2. server/engines/blindCount.js: ENTRY_TYPES gains 'IMPORT', and one helper writes an END's upsert
    and its 'IMPORT' history row in one transaction. saveCount keeps COUNT, RECOUNT and EDIT for the
@@ -7941,8 +7952,10 @@ blank lines, a bad, future or too old date, an unknown site or item, too few col
 END - New written with its 'IMPORT' row, pasted again Same, a new number Changed with a second
 history row, a person's count kept and listed with both numbers; NEW of a dish over a Sync batch
 stock row replaced, over a person's prepped listed; NEW of a meat beside a shipment's receipt listed,
-nothing written, and an earlier import's receipt that day soft-deleted; OUT of a meat - New, Same, Changed, 0 over its own row, a person's adjustment that
-day listed, a type needing locations Not imported; MOVE writes the two linked rows; a dish's OUT Not
+nothing written, and an earlier import's receipt that day soft-deleted; OUT of a meat - New, Same, Changed, 0 over its own row, a person's adjustment of that
+type listed, one of another type shown beside it but not blocking, a person's entry after an
+import Steps aside, a type needing locations Not imported; MOVE writes the two linked rows, and
+"Half = 2" writes +1 and -2; a dish's OUT Not
 imported; a meat with no month opening Not imported; a shared dish and meat name Not imported until
 "dish:" or "meat:"; a failure on the last line leaves nothing written; logged out 401, read-only 403,
 a head chef without the switch not allowed, the switch at RA only leaves FC's lines not allowed;

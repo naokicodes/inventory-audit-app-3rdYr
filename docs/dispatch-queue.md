@@ -897,8 +897,9 @@ photoImport.js, daily-audit.html). (2) A dish's out turned into meat adjustments
 (no schema; the portion audit stays short). (3) Not imported; the note goes in the remark (no
 schema). Specced after photo-import merges and Naoki picks.
 
-### Step purchaser-run - the purchaser's run: receipts, fares, cash, the short  [runnable]
+### Step purchaser-run - the purchaser's run: receipts, fares, cash, the short  [blocked: photo-import (order)]
 Touches: server/db/schema.sql, server/engines/purchaseRuns.js, server/engines/purchaseRuns.test.js, server/routes/purchases.js, server/routes/purchases.test.js, server/index.js, server/db/permissions.js, server/db/permissions.test.js, server/db/backup.js, server/db/backup.test.js, scripts/backup-db.js, public/purchases.html, public/shell.js, public/roles.html, .gitignore, server/uiShell.test.js, server/routes/roles.test.js
+**2026-12-14b:** after photo-import (order; ADR-147, Naoki 11:19): runnable once it is merged.
 **2026-12-14:** runnable (po-lines merged, PR #148). Touches gains uiShell.test.js (the Purchases page
 and its Buying link move its counts) and roles.test.js ('run-switches' gives the supervisor
 check_runs), as po-lines did. Checked against main: backup.js' runBackup, dbPath.js' resolveDbPath,
