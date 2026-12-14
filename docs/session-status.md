@@ -7849,7 +7849,8 @@ What an admin sees (Admin -> Photo import):
   - "Staff entered": a person entered a different number. Theirs stays; the row goes on the
     Differences list.
   - "Not imported: <reason>": the reasons under "The lines" and "Where each value goes".
-- At the top: "<n> to import - <s> step aside - <m> same - <k> differences - <j> not imported".
+- At the top: "<n> to import - <s> step aside - <m> same - <k> differences - <j> not imported";
+  <k> counts every row on the Differences list (Staff entered and Steps aside).
   The button reads "Import <n>" (or "Import <n>, step aside <s>") and is off when both are 0.
 - After Import: "Imported <n>. Stepped aside <s>." The Differences list stays on the page as text lines,
   `<date> <site> <item> <what>: photo <x>, stored <y> (<who>)`, with Copy, for our Sheet.
@@ -7871,7 +7872,8 @@ a time.").
 6. type or into: for OUT, an active adjustment type by name that needs no locations and no
    conversion target; for MOVE, the meat it went into, at the same restaurant, and when it became
    a different number, " = " and that number ("Half = 2": one Whole Chicken became two halves;
-   without " = " the same number). Otherwise empty.
+   without " = " the same number). The into number follows rule 5; a MOVE's two numbers are above 0,
+   except a 0 that clears the import's own pair. Otherwise empty.
 7. note: optional, up to 200 characters.
 8. photo: optional, up to 500 characters: the photo's link, a reference only (rule 13). Kept where
    the row has a photo_path (an END, a meat's NEW); a dish's NEW, an OUT and a MOVE do not store it
