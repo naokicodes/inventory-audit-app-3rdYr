@@ -7258,21 +7258,24 @@ Server (server/routes/settings.js):
   business day (server/businessDay.js); the new line's effective_from = today's business day.
 - DELETE /settings/recipes/:id: effective_until = the business day before today's (the line stops
   counting from today).
-- POST (a new line): effective_from = today's business day (unchanged, but from businessDay.js).
+- POST (a new line): effective_from = today's business day (from businessDay.js); refused with 409
+  "This dish already has a line for that meat - change that line instead." when an open line for
+  the same dish and meat exists, so a dish never has two open lines for one meat.
 - A line made and removed on the same business day ends before it starts and never counts.
 - PUT and DELETE take only a line that is still open (effective_until null); a closed line answers
   409 "This recipe line was changed already - reload Settings." The close and the insert run in one
   transaction (withTransaction): a failure leaves the old line as it was.
 
 Edge states: Stale - a Settings page open on another device that edits a line already changed gets
-the 409 and changes nothing, so a day never has two open lines for it. Two devices - as Stale.
+the 409 and changes nothing, so an edit never leaves two open lines for one dish and meat. Two devices - as Stale.
 Failure - 404 for an unknown id; a failed insert rolls the close back.
 
 Tests (server/routes/settings.test.js): an edit today leaves getUsage counting one line today (the
 new amount) and the old amount yesterday; a removed line counts yesterday, not today; a removal plus
 an add for another meat counts only the new meat today; a line added and removed the same day never
 counts; the dates follow the business day (a change at 2 AM belongs to the night before, as
-businessDay.js says); a second PUT or DELETE on the old id is 409 and writes nothing; an insert that
+businessDay.js says); a second PUT or DELETE on the old id is 409 and writes nothing; a POST for a dish and meat
+that already have an open line is 409; an insert that
 fails leaves the old line open.
 
 Touches: server/routes/settings.js, server/routes/settings.test.js.
