@@ -7260,16 +7260,20 @@ Server (server/routes/settings.js):
   counting from today).
 - POST (a new line): effective_from = today's business day (unchanged, but from businessDay.js).
 - A line made and removed on the same business day ends before it starts and never counts.
+- PUT and DELETE take only a line that is still open (effective_until null); a closed line answers
+  409 "This recipe line was changed already - reload Settings." The close and the insert run in one
+  transaction (withTransaction): a failure leaves the old line as it was.
 
-Edge states: Stale - none (one row each). Two devices - two edits of the same line the same day: the
-second ends the first's new line the day before and starts its own today, so today still counts
-one line. Failure - unchanged (404 for an unknown id).
+Edge states: Stale - a Settings page open on another device that edits a line already changed gets
+the 409 and changes nothing, so a day never has two open lines for it. Two devices - as Stale.
+Failure - 404 for an unknown id; a failed insert rolls the close back.
 
 Tests (server/routes/settings.test.js): an edit today leaves getUsage counting one line today (the
 new amount) and the old amount yesterday; a removed line counts yesterday, not today; a removal plus
 an add for another meat counts only the new meat today; a line added and removed the same day never
 counts; the dates follow the business day (a change at 2 AM belongs to the night before, as
-businessDay.js says).
+businessDay.js says); a second PUT or DELETE on the old id is 409 and writes nothing; an insert that
+fails leaves the old line open.
 
 Touches: server/routes/settings.js, server/routes/settings.test.js.
 
