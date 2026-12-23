@@ -102,7 +102,7 @@ test('parsing: the header and blank lines are skipped, and a line keeps its plac
 
 test('parsing: dates - not real, after today, and before the first of last month', () => {
   assert.match(parsedOne(line('2026-02-30', 'RA', 'Beef', 'END', '1')).error, /is not a date/);
-  assert.strictEqual(parsedOne(line('2026-12-25', 'RA', 'Beef', 'END', '1')).error, '2026-12-25 is after today');
+  assert.strictEqual(parsedOne(line('2026-12-25', 'RA', 'Beef', 'END', '1')).error, '2026-12-25 is outside last month and this month');
   assert.strictEqual(parsedOne(line('2026-10-31', 'RA', 'Beef', 'END', '1')).error, '2026-10-31 is outside last month and this month');
   assert.strictEqual(parsedOne(line('2026-11-01', 'RA', 'Beef', 'END', '1')).error, undefined);
   assert.strictEqual(parsedOne(line('2026-12-24', 'RA', 'Beef', 'END', '1')).error, undefined);

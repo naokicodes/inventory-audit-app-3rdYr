@@ -57,10 +57,9 @@ function pasteError(text) {
 
 function dateError(date, today) {
   if (!isIsoDate(date)) return `"${date}" is not a date like 2026-12-14`;
-  if (date > today) return `${date} is after today`;
   const [year, month] = today.split('-').map(Number);
   const firstOfLastMonth = new Date(Date.UTC(year, month - 2, 1)).toISOString().slice(0, 10);
-  return date < firstOfLastMonth ? `${date} is outside last month and this month` : null;
+  return date > today || date < firstOfLastMonth ? `${date} is outside last month and this month` : null;
 }
 
 // MOVE's sixth column: "Half", or "Half = 2" when it became another number.

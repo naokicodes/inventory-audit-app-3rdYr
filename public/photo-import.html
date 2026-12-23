@@ -158,11 +158,11 @@
     function showRows(rows) {
       const groups = new Map();
       for (const row of rows) {
-        const title = `${row.restaurant || row.site || 'No restaurant'} - ${row.date || 'no date'}`;
-        if (!groups.has(title)) groups.set(title, []);
-        groups.get(title).push(row);
+        const key = JSON.stringify([row.site, row.date]);   // two restaurants may share a name, never a code
+        if (!groups.has(key)) groups.set(key, { title: `${row.restaurant || row.site || 'No restaurant'} - ${row.date || 'no date'}`, list: [] });
+        groups.get(key).list.push(row);
       }
-      $('rows').replaceChildren(...[...groups].sort((a, b) => a[0].localeCompare(b[0])).flatMap(([title, list]) => {
+      $('rows').replaceChildren(...[...groups.values()].sort((a, b) => a.title.localeCompare(b.title)).flatMap(({ title, list }) => {
         const head = el('tr', '', el('th', '', 'Item'), el('th', '', 'What'), el('th', 'num', 'Photo'),
           el('th', '', 'Stored now'), el('th', '', 'Import will do'));
         const table = el('table', '', el('thead', '', head), el('tbody', '', ...list.map(rowNode)));
