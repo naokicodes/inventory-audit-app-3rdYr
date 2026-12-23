@@ -7234,10 +7234,46 @@ follows (prep_type BATCH_PREPPED, recipe M12 0.3). An existing database: an admi
 prep type in Settings -> Dishes (the edit exists) and, in Settings -> Recipes, on the switch day:
 ends the braised beef's and the nilaga's old meat lines on the day before, adds their Forequarter
 lines (0.3 kg per portion) from the switch day, and adds Kare-Kare's Forequarter line (0.3 kg) from
-the switch day, so no day counts both. If Settings cannot set a line's end date, the step parks
-with a needs-architect issue instead of guessing.
+the switch day, so no day counts both. Settings' recipe edits end the old line on the edit day
+itself today, so that day counts both lines (found 2026-12-24, cubic on #155): step
+recipe-change-day fixes it, and the restaurant PC's switch waits until that step is deployed. This
+step (the seed) does not wait.
 Portions of braised beef or nilaga moved into Kare-Kare are counted once by step portion-out
 (ADR-149); the two steps share no file. Data only, still no click-through. Runnable.
+
+## Step recipe-change-day - a recipe change counts from the whole day it is made, never twice (A0, 2026-12-24)
+
+Found 2026-12-24 (cubic on PR #155; Cowork checked settings.js and auditEngine.js getUsage): a
+recipe edit in Settings ends the old line on today's date and starts the new one on the same date,
+and getUsage counts every line whose range covers the day, so on the edit day a meat's use from that
+dish is counted twice (once at the old amount, once at the new). Removing a line and adding one for
+another meat (the forequarter switch) counts both meats that day. The date is also UTC, not the
+business day. No schema change. Sonnet, High.
+
+What an admin sees: nothing new. A recipe change (or a removed or added line) counts for the whole
+business day it is made, and only once.
+
+Server (server/routes/settings.js):
+- PUT /settings/recipes/:id: the old line's effective_until = the business day before today's
+  business day (server/businessDay.js); the new line's effective_from = today's business day.
+- DELETE /settings/recipes/:id: effective_until = the business day before today's (the line stops
+  counting from today).
+- POST (a new line): effective_from = today's business day (unchanged, but from businessDay.js).
+- A line made and removed on the same business day ends before it starts and never counts.
+
+Edge states: Stale - none (one row each). Two devices - two edits of the same line the same day: the
+second ends the first's new line the day before and starts its own today, so today still counts
+one line. Failure - unchanged (404 for an unknown id).
+
+Tests (server/routes/settings.test.js): an edit today leaves getUsage counting one line today (the
+new amount) and the old amount yesterday; a removed line counts yesterday, not today; a removal plus
+an add for another meat counts only the new meat today; a line added and removed the same day never
+counts; the dates follow the business day (a change at 2 AM belongs to the night before, as
+businessDay.js says).
+
+Touches: server/routes/settings.js, server/routes/settings.test.js.
+
+Not in scope: changing past recipe lines; the forequarter seed (its own step).
 
 ## Step token-diet - the click-through in its own subagent; the rules digest (A17, 2026-11-23)
 **CLOSED 2026-11-23, PR #96 (`12b5e65`).**

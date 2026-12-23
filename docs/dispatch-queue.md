@@ -212,6 +212,7 @@ is. Read the step's own section in `session-status.md` before starting.
 > purchaser-run, receive or other-expenses, Cowork checks each once against our workbook's receipts
 > and tally tabs (a docs PR names it checked). forequarter is runnable (the switch is official;
 > Kare-Kare becomes a portion row): data only, any time, shares no file with the chain.
+> recipe-change-day (new, 2 files): before the restaurant PC switches its recipes to Forequarter.
 
 #### Fable fixes (2026-11-17)
 
@@ -287,6 +288,12 @@ Data only; an existing database changes in Settings. Naoki's lane, after the off
 forequarter".
 **2026-12-24:** runnable: the switch is official (Naoki); D044 Kare-Kare becomes BATCH_PREPPED (a
 portion row, 0.3 kg forequarter per portion made). Sonnet, High. See the spec's 2026-12-24 block.
+
+### Step recipe-change-day - a recipe change counts from the whole day it is made, never twice  [runnable]
+Touches: server/routes/settings.js, server/routes/settings.test.js
+**2026-12-24:** found by cubic on #155: a recipe edit counts both the old and the new line on the
+edit day. The old line ends the business day before; the new starts today. Before the restaurant
+PC moves to Forequarter. Sonnet, High. Full spec: session-status.md -> "Step recipe-change-day".
 
 ### Step token-diet - the click-through in its own subagent; the rules digest  [runnable]
 **CLOSED 2026-11-23, PR #96 (`12b5e65`).**
