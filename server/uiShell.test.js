@@ -26,8 +26,8 @@ function pngSize(file) {
 
 console.log('UI Shell Tests (ui-shell)\n');
 
-test('there are 18 pages', () => {
-  assert.strictEqual(pages.length, 18, pages.join(', '));
+test('there are 19 pages', () => {
+  assert.strictEqual(pages.length, 19, pages.join(', '));
 });
 
 test('every page has one empty <nav></nav> and loads shell.js (no old link list)', () => {
@@ -46,7 +46,7 @@ test('the login page asks for the logo only', () => {
 test('every href in shell.js is a file in public/; Kitchen Sales in Kitchen, Staff in Roster, Typed sales in Admin', () => {
   const js = read('shell.js');
   const hrefs = [...js.matchAll(/href: '([^']+)'/g)].map((m) => m[1]);
-  assert.strictEqual(hrefs.length, 16);
+  assert.strictEqual(hrefs.length, 17);
   for (const h of hrefs) assert.ok(existsSync(join(PUBLIC, h)) && statSync(join(PUBLIC, h)).isFile(), `missing ${h}`);
   const kitchen = js.slice(js.indexOf("name: 'Kitchen'"), js.indexOf("name: 'Commissary'"));
   assert.ok(kitchen.includes("{ label: 'Kitchen Sales', href: 'kitchen-sales.html' }"));
@@ -58,6 +58,8 @@ test('every href in shell.js is a file in public/; Kitchen Sales in Kitchen, Sta
   assert.ok(roster.indexOf("{ label: 'Staff', href: 'staff.html' }") < roster.indexOf("{ label: 'Roster', href: 'roster.html' }"), 'Roster after Staff');
   const admin = js.slice(js.indexOf("name: 'Admin'"));
   assert.ok(admin.includes("{ label: 'Typed sales', href: 'sales.html' }"));
+  // Step photo-import (ADR-147): Photo import after Typed sales.
+  assert.ok(admin.indexOf("{ label: 'Typed sales', href: 'sales.html' }") < admin.indexOf("{ label: 'Photo import', href: 'photo-import.html' }"), 'Photo import after Typed sales');
   // Step suppliers (ADR-143): a Buying group between Management and Admin, with Suppliers.
   const buyingAt = js.indexOf("name: 'Buying'");
   assert.ok(js.indexOf("name: 'Management'") < buyingAt && buyingAt < js.indexOf("name: 'Admin'"), 'Buying between Management and Admin');
@@ -87,6 +89,29 @@ test('no page keeps an inline body max-width; Home and Login narrow, the rest wi
     const wide = /class="page-wide"/.test(body);
     assert.strictEqual(wide, !['index.html', 'login.html'].includes(f), `${f}: ${body}`);
   }
+});
+
+test("photo-import: the Landing's history reads an IMPORT row as from the photo; counted by is a person's first count", () => {
+  const html = read('daily-audit.html');
+  const source = html.slice(html.indexOf('function historyText(list)'), html.indexOf('async function loadHistory()'));
+  const historyText = new Function('fmt', `${source}; return historyText;`)(String);
+  const entry = (entry_type, quantity, user_name) => ({ entry_type, quantity, user_name });
+  assert.strictEqual(historyText([]), 'not counted');
+  assert.strictEqual(historyText([entry('IMPORT', 5, 'Ada')]), 'from the photo (5), imported by Ada');
+  assert.strictEqual(historyText([entry('IMPORT', 5, 'Ada'), entry('IMPORT', 6, 'Bea'), entry('EDIT', 7, 'Hugo')]),
+    'from the photo (5), imported by Ada · from the photo (6), imported by Bea · changed by Hugo');
+  assert.strictEqual(historyText([entry('IMPORT', 5, 'Ada'), entry('RECOUNT', 7, 'Cara')]),
+    'counted by Cara (first 7) · from the photo (5), imported by Ada · recounted by Cara (7)');
+  assert.strictEqual(historyText([entry('COUNT', 5, 'Cara'), entry('RECOUNT', 7, 'Dee')]), 'counted by Cara (first 5) · recounted by Dee (7)');
+});
+
+test("photo-import: the page's words, and no browser pop-ups", () => {
+  const html = read('photo-import.html');
+  for (const words of ["Paste the lines from our workbook's Import tab", 'Only someone with Photo import can use this page.',
+    'Paste the lines first.', 'Nothing to import.', 'Checking...', 'Importing...', "Replaces the system's guess"]) {
+    assert.ok(html.includes(words), words);
+  }
+  assert.ok(!/\b(alert|confirm|prompt)\(/.test(html));
 });
 
 test('the typed sales page reads "Typed sales"', () => {

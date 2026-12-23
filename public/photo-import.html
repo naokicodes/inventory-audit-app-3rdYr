@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Photo import - Inventory Audit App</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/favicon-32.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="theme-color" content="#222121">
+  <style>
+    label.paste { display: block; font-weight: 600; margin-bottom: 0.4rem; }
+    #text, #copy-text { display: block; box-sizing: border-box; width: 100%; padding: 0.6rem; font-size: 0.95rem; white-space: pre; overflow: auto; }
+    #text { min-height: 12rem; }
+    .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; margin: 0.8rem 0; }
+    .actions button { min-height: 48px; }
+    button.main { background: var(--accent); color: var(--card); border-color: var(--accent); }
+    button:disabled { opacity: 0.5; cursor: default; }
+    #summary { font-weight: 600; margin: 1rem 0 0.4rem; }
+    h2 { margin: 1.4rem 0 0.5rem; font-size: 1.1rem; }
+    .grid-scroll { overflow-x: auto; }
+    table { width: 100%; font-size: 0.9rem; }
+    th, td { text-align: left; vertical-align: top; }
+    th.num, td.num { text-align: right; font-variant-numeric: tabular-nums; }
+    td.item { min-width: 8rem; font-weight: 600; }
+    td.stored { min-width: 8rem; }
+    td.will { min-width: 11rem; }
+    .sub { display: block; font-weight: 400; font-size: 0.85rem; color: var(--ink2); }
+    .will-write { color: var(--accent-ink); font-weight: 600; }
+    .will-same { color: var(--ink2); }
+    .will-look { color: var(--warn-ink, var(--warn)); background: var(--warn-tint); border-radius: 6px; padding: 0.1rem 0.4rem; }
+    .will-not { color: var(--danger); }
+    .lines { margin: 0 0 0.6rem; padding: 0; list-style: none; font-variant-numeric: tabular-nums; }
+    .lines li { padding: 0.3rem 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+  </style>
+</head>
+<body class="page-wide">
+  <nav></nav>
+  <script src="shell.js"></script>
+  <!-- Step photo-import (ADR-147): paste the lines, look at what each would do,
+       then Import. Nothing is saved before Import, and the server checks every
+       line again when it writes. -->
+  <h1>Photo import</h1>
+  <p id="blocked" hidden></p>
+  <div id="page" hidden>
+    <label class="paste" for="text">Paste the lines from our workbook's Import tab</label>
+    <textarea id="text" spellcheck="false" autocomplete="off" wrap="off"></textarea>
+    <div class="actions">
+      <button type="button" id="preview" class="main">Preview</button>
+      <span id="status" class="status-message" role="status"></span>
+    </div>
+
+    <p id="summary" hidden></p>
+    <div class="actions" id="import-bar" hidden>
+      <button type="button" id="import" class="main">Import</button>
+    </div>
+    <div id="rows"></div>
+
+    <section id="not-imported" hidden>
+      <h2>Not imported</h2>
+      <ul class="lines" id="not-imported-lines"></ul>
+    </section>
+    <section id="differences" hidden>
+      <h2>Differences</h2>
+      <ul class="lines" id="difference-lines"></ul>
+      <div class="actions">
+        <button type="button" id="copy">Copy</button>
+        <span id="copy-status" class="status-message" role="status"></span>
+      </div>
+      <textarea id="copy-text" rows="4" readonly hidden aria-label="Differences to copy"></textarea>
+    </section>
+  </div>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const MAX_BYTES = 200 * 1024;   // the server's limit, said before sending
+    const WILL = {
+      NEW: ['New', 'will-write'],
+      SAME: ['Same', 'will-same'],
+      CHANGED: ['Changed', 'will-write'],
+      REPLACES: ["Replaces the system's guess", 'will-write'],
+      STEPS_ASIDE: ['Steps aside', 'will-look'],
+      STAFF: ['Staff entered', 'will-look'],
+    };
+    let previewed = null;   // the text the preview on screen was made from
+    let differences = [];   // the text lines Copy copies
+
+    function el(tag, className, ...children) {
+      const node = document.createElement(tag);
+      if (className) node.className = className;
+      node.append(...children.filter((c) => c !== null && c !== undefined && c !== ''));
+      return node;
+    }
+    function say(text, kind) {
+      $('status').textContent = text;
+      $('status').className = 'status-message' + (kind ? ' ' + kind : '');
+    }
+
+    async function send(url, text) {
+      let res;
+      try {
+        res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text }),
+        });
+      } catch (err) {
+        throw new Error('No answer from the app. Nothing was changed on this page - try again.');
+      }
+      let body = {};
+      try { body = await res.json(); } catch (err) { /* keep {} */ }
+      if (!res.ok) throw new Error(body.error || 'Something went wrong. Try again.');
+      return body;
+    }
+
+    // ---------- What is on screen ----------
+
+    function clearPreview() {
+      previewed = null;
+      $('summary').hidden = true;
+      $('import-bar').hidden = true;
+      $('rows').replaceChildren();
+      $('preview').className = 'main';
+    }
+    function showDifferences(lines) {
+      differences = lines;
+      $('differences').hidden = lines.length === 0;
+      $('difference-lines').replaceChildren(...lines.map((l) => el('li', '', l)));
+      $('copy-status').textContent = '';
+      $('copy-status').className = 'status-message';
+      $('copy-text').hidden = true;
+    }
+    function showNotImported(rows) {
+      $('not-imported').hidden = rows.length === 0;
+      $('not-imported-lines').replaceChildren(...rows.map((r) => el('li', '', `Line ${r.line}: ${r.reason}`)));
+    }
+
+    function rowNode(row) {
+      const [label, className] = row.status === 'NOT_IMPORTED'
+        ? [`Not imported: ${row.reason}`, 'will-not'] : WILL[row.status];
+      const stored = row.stored === null ? '-' : row.stored;
+      return el('tr', '',
+        el('td', 'item', row.item || '-', row.kind === 'PORTION' ? el('span', 'sub', 'dish') : ''),
+        el('td', '', row.what || '-', row.detail ? el('span', 'sub', row.detail) : ''),
+        el('td', 'num', row.photo || '-'),
+        el('td', 'stored', stored, row.who ? el('span', 'sub', row.who) : '',
+          row.beside.length ? el('span', 'sub', `Also that day: ${row.beside.join(', ')}`) : ''),
+        el('td', 'will', el('span', className, label)));
+    }
+
+    // One table per restaurant and day, in that order.
+    function showRows(rows) {
+      const groups = new Map();
+      for (const row of rows) {
+        const title = `${row.restaurant || row.site || 'No restaurant'} - ${row.date || 'no date'}`;
+        if (!groups.has(title)) groups.set(title, []);
+        groups.get(title).push(row);
+      }
+      $('rows').replaceChildren(...[...groups].sort((a, b) => a[0].localeCompare(b[0])).flatMap(([title, list]) => {
+        const head = el('tr', '', el('th', '', 'Item'), el('th', '', 'What'), el('th', 'num', 'Photo'),
+          el('th', '', 'Stored now'), el('th', '', 'Import will do'));
+        const table = el('table', '', el('thead', '', head), el('tbody', '', ...list.map(rowNode)));
+        return [el('h2', '', title), el('div', 'grid-scroll', table)];
+      }));
+    }
+
+    function showPreview(rows) {
+      const count = (...statuses) => rows.filter((r) => statuses.includes(r.status)).length;
+      const n = count('NEW', 'CHANGED', 'REPLACES');
+      const s = count('STEPS_ASIDE');
+      $('summary').textContent = `${n} to import - ${s} step aside - ${count('SAME')} same - `
+        + `${count('STAFF', 'STEPS_ASIDE')} differences - ${count('NOT_IMPORTED')} not imported`;
+      $('summary').hidden = false;
+      $('import').textContent = s ? `Import ${n}, step aside ${s}` : `Import ${n}`;
+      $('import').disabled = n + s === 0;
+      $('import-bar').hidden = false;
+      $('preview').className = n + s === 0 ? 'main' : '';   // one main button at a time
+      showRows(rows);
+      showNotImported([]);   // each one is in its table
+      showDifferences(rows.map((r) => r.difference).filter(Boolean));
+      say(n + s === 0 ? 'Nothing to import.' : '');
+    }
+
+    // ---------- Preview and Import ----------
+
+    function busy(on) {
+      $('preview').disabled = on;
+      $('text').readOnly = on;
+      if (on) $('import').disabled = true;
+    }
+
+    $('preview').addEventListener('click', async () => {
+      const text = $('text').value;
+      clearPreview();
+      showDifferences([]);
+      showNotImported([]);
+      if (text.trim() === '') { say('Paste the lines first.', 'error'); return; }
+      if (new Blob([text]).size > MAX_BYTES) { say('Paste at most 2000 lines at a time.', 'error'); return; }
+      busy(true);
+      say('Checking...');
+      try {
+        const { rows } = await send('/api/photo-import/preview', text);
+        previewed = text;
+        showPreview(rows);
+      } catch (err) {
+        say(err.message, 'error');
+      }
+      $('preview').disabled = false;
+      $('text').readOnly = false;
+    });
+
+    $('import').addEventListener('click', async () => {
+      if (previewed === null) return;
+      busy(true);
+      say('Importing...');
+      try {
+        const done = await send('/api/photo-import', previewed);
+        clearPreview();
+        showNotImported(done.notImported);
+        showDifferences(done.differences);
+        say(`Imported ${done.imported}. Stepped aside ${done.steppedAside}.`, 'success');
+      } catch (err) {
+        $('import').disabled = false;
+        say(err.message, 'error');
+      }
+      $('preview').disabled = false;
+      $('text').readOnly = false;
+    });
+
+    // Another paste: what is on screen no longer describes it.
+    $('text').addEventListener('input', () => {
+      if (previewed === null) return;
+      clearPreview();
+      showDifferences([]);
+      say('');
+    });
+
+    // navigator.clipboard needs HTTPS or localhost; a LAN http:// address
+    // falls back to execCommand, then to the text box for a manual copy.
+    $('copy').addEventListener('click', async () => {
+      const text = differences.join('\n');
+      const box = $('copy-text');
+      let ok = false;
+      if (navigator.clipboard && window.isSecureContext) {
+        try { await navigator.clipboard.writeText(text); ok = true; } catch (e) { ok = false; }
+      }
+      if (!ok) {
+        box.value = text;
+        box.hidden = false;
+        box.select();
+        try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+        if (ok) box.hidden = true;
+      }
+      $('copy-status').className = ok ? 'status-message success' : 'status-message error';
+      $('copy-status').textContent = ok ? 'Copied' : 'Copy failed - select the text below and copy it';
+    });
+
+    // Who may use the page: the switch at any site (admins have it), and not a
+    // read-only login. The server checks every line again.
+    (async function start() {
+      const blocked = $('blocked');
+      let who;
+      try {
+        const res = await fetch('/api/auth/me');
+        if (!res.ok) throw new Error('not ok');
+        who = await res.json();
+      } catch (err) {
+        blocked.textContent = 'Could not load. Try again.';
+        blocked.hidden = false;
+        return;
+      }
+      const user = who.user;
+      const has = Object.values(who.capabilities_by_site || {}).some((caps) => caps.includes('import_photos'));
+      if (user && has && (user.read_only !== 1 || user.can_admin === 1)) {
+        $('page').hidden = false;
+        return;
+      }
+      blocked.textContent = 'Only someone with Photo import can use this page.';
+      blocked.hidden = false;
+    }());
+  </script>
+</body>
+</html>

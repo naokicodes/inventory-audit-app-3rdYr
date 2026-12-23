@@ -70,12 +70,15 @@ const staffRoutes = require('./routes/staff.js');
 const rosterRoutes = require('./routes/roster.js');
 const suppliersRoutes = require('./routes/suppliers.js');
 const poLinesRoutes = require('./routes/poLines.js');
+const photoImportRoutes = require('./routes/photoImport.js');
 const requireSiteAccess = require('./middleware/requireSiteAccess.js');
 const { apiNotFound, apiErrorHandler } = require('./middleware/errors.js');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
 
+// Step photo-import: a paste may be 200 KB, over express.json's 100 KB default.
+app.use('/api/photo-import', express.json({ limit: '1mb' }));
 app.use(express.json());
 app.use(express.static(path.join(__dirname, '..', 'public')));
 // Step stub-login: every /api request gets req.user (null if not logged in).
@@ -98,6 +101,7 @@ app.use('/api', staffRoutes);
 app.use('/api', rosterRoutes);
 app.use('/api', suppliersRoutes);
 app.use('/api', poLinesRoutes);
+app.use('/api', photoImportRoutes);
 // Step save-safety-ii (rule 9): after every router - an unknown /api path is
 // 404 JSON, and an error answers plain JSON, never a page of code.
 app.use('/api', apiNotFound);

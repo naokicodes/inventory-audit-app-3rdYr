@@ -614,6 +614,26 @@ test('po-lines: write_po at RA is not write_po at FC; an admin is an admin every
   assert.strictEqual(isAdmin(mem, person('boss', 'admin', [])), true);
 });
 
+test('photo-import: import_photos is in no default set; an admin has it, a head chef only once the switch is given, per site', () => {
+  const mem = preStepDb();
+  ensureRoleDefaults(mem);
+  assert.ok(!switchRows(mem).some(s => s.endsWith(':import_photos')));
+  mem.prepare("INSERT INTO restaurants (name, code) VALUES ('Food Court', 'FC'), ('Restaurant A', 'RA')").run();
+  const role = name => mem.prepare('SELECT id FROM roles WHERE name = ?').get(name).id;
+  const person = (name, roleName, sites) => {
+    const id = Number(mem.prepare('INSERT INTO users (name, default_role_id) VALUES (?, ?)').run(name, role(roleName)).lastInsertRowid);
+    for (const code of sites) mem.prepare('INSERT INTO user_sites (user_id, site_code) VALUES (?, ?)').run(id, code);
+    return { id };
+  };
+  const boss = { ...person('boss', 'admin', []), can_admin: 1 };
+  assert.strictEqual(can(mem, boss, 'import_photos', 'FC'), true);
+  const chef = person('chef RA', 'head-chef', ['RA']);
+  assert.strictEqual(can(mem, chef, 'import_photos', 'RA'), false);
+  mem.prepare("INSERT INTO role_capabilities (role_id, capability) VALUES (?, 'import_photos')").run(role('head-chef'));
+  assert.strictEqual(can(mem, chef, 'import_photos', 'RA'), true);
+  assert.strictEqual(can(mem, chef, 'import_photos', 'FC'), false);
+});
+
 // --- seed.js (subprocess on a scratch file) ---
 
 test('the seed is idempotent and never re-adds a removed switch', () => {
