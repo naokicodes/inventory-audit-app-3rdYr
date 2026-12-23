@@ -1,6 +1,8 @@
 # ADR-147 The numbers read from the landing photos go into the app by an admin paste import; a person's number always stays
 
-- Status: Accepted 2026-12-14
+- Status: Accepted 2026-12-14; the format and rules confirmed by Naoki 2026-12-24; superseded in part by
+  ADR-148 (the lines come from our workbook's Import tab and import through a Drive folder) and
+  detailed by ADR-149 (point 4, portions out)
 - Decided by: Naoki (a paste import, a person's number stays, END + NEW + in-house and allocations,
   before purchaser-run; point 4's choice at 12:04); the format and the rules by Cowork, for Naoki
   to confirm or change in the next architecture chat.

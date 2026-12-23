@@ -132,9 +132,41 @@ the runner reads the last count line in each file.
 **Decision records - from 2026-10-20 (ADR-001).** New and harvested decisions live in
 `docs/decisions/` (one file each, with the why); retired handoffs live in
 `docs/archive/handoffs/` (history, not current). Recorded so far: ADR-001
-to ADR-147; the index, and a map from handoff item numbers to records, is in
+to ADR-149; the index, and a map from handoff item numbers to records, is in
 `docs/decisions/README.md`. If an entry here and an ADR
 disagree, that is a bug: ask Naoki and fix both the same day.
+
+### 2026-12-24 Cowork (architecture: Cowork's calls confirmed; portion-out; the folder import; landing and PO notes) - decided (ADR-148, ADR-149, in the steps)
+
+- **Confirmed by Naoki (05:15, 05:19, "recs"):** #149's five choices as built (step po-lines' 2026-12-14
+  block); ADR-146's details; ADR-147's line format and rules. The queue stands: photo-import, then
+  photo-import-folder, then portion-out, then purchaser-run, receive and other-expenses. Before Code
+  builds any of those last three, Cowork checks it once against our workbook's receipts and tally
+  tabs (off the repo), so the app and the workbook do not each build a receipts system.
+- **The lines come from our workbook (ADR-148):** Claude Duet reads the landing photos every day into
+  our workbook (the Hub) and marks each line sure or unsure; its Import tab replaces the Landing Sheet
+  as the source. For Silingan's meats the END is the kitchen's first count where there is one (the
+  landing's END is often worked out, not counted). Off the repo; nothing in photo-import changes.
+- **Duet's lines import by themselves (ADR-148; Naoki, "Duet for this one", 05:15; the folder way,
+  05:22):** a script in the workbook writes the sure and checked lines every hour to a private Drive
+  folder; Drive for desktop copies it onto the restaurant PC; the app checks the folder at start and
+  every 30 minutes and imports with ADR-147's rules. The first file is pressed by a person, then it
+  runs alone. A folder import is marked as Duet's, with no login. New step photo-import-folder, right
+  after photo-import. This reverses ADR-147 point 1 and ADR-146 point 5 for these lines (Naoki).
+- **The app stays on the restaurant PC (Naoki, 05:19, "Recs"):** the live database stays on its own
+  disk (a synced folder can damage it); every backup is also copied to a Drive folder beside the import
+  folder, private to Naoki (ADR-105's copy folder; not shared with the management, since the backups
+  hold logins and the roster). Hosting is decided with the purpose talk, not now.
+- **Portion-out (ADR-149; P1, P2, P3, M1 "rec", 05:28, 05:37):** the import writes a dish's portions
+  out; staff see them on the Landing but do not type them yet. Reasons are the adjustment types plus
+  "into another item"; into never adds to the item (its own NEW already has them), and the meat of a
+  portion moved into a dish the app has is counted once. A carpenter's lunch and "c/o" lines are Staff
+  Meal / In-House with the words in the note.
+- **Forequarter is official (L1, 05:33; Naoki's words 05:28):** Naoki says the braised beef, the nilaga and Kare-Kare are
+  all forequarter, portioned by grams only at prepping; once portioned, grams no longer matter. Step
+  forequarter is runnable, and **Kare-Kare becomes a portion row (L2)** like the other two.
+- **Landing and PO notes (IRL):** in docs/areas/meat-landing.md and supplier-orders.md, 2026-12-24.
+  The meat requests to the commi (where they are written) go against older notes: see commissary.md.
 
 ### 2026-12-14 Cowork (the photos into the app: a paste import) - decided (ADR-147, in the step)
 
@@ -7193,6 +7225,16 @@ nilaga and Kare-Kare, from the kitchen's latest data (replaces 0.2 kg above); a 
 replaces it. The kitchen has used Forequarter for all three since 2026-12-01; the step still waits
 for Naoki's word that the switch is official.
 
+**Added 2026-12-24 (Naoki, L1 and L2).** The switch is official: the braised beef, the nilaga and
+Kare-Kare are all forequarter, portioned by grams only at prepping (05:28). **Kare-Kare becomes a
+portion row:** in server/db/seed-data.json D044 Kare-Kare's prep_type becomes BATCH_PREPPED, so the
+Landing counts its portions like the other two (the landing paper does: BEG, NEW, POS, END) and its
+forequarter use comes from portions made (0.3 kg each), not sold. seedData.test.js' D044 test
+follows (prep_type BATCH_PREPPED, recipe M12 0.3). An existing database: an admin sets Kare-Kare's
+prep type in Settings -> Dishes (the edit exists) on the day the restaurant PC moves to Forequarter.
+Portions of braised beef or nilaga moved into Kare-Kare are counted once by step portion-out
+(ADR-149); the two steps share no file. Data only, still no click-through. Runnable.
+
 ## Step token-diet - the click-through in its own subagent; the rules digest (A17, 2026-11-23)
 **CLOSED 2026-11-23, PR #96 (`12b5e65`).**
 
@@ -7982,6 +8024,193 @@ in the bar Sheet); sales; commissary out; reading photos in the app (rule 13); a
 imported END changes on the Landing like any count; an imported NEW or OUT by pasting the right
 number).
 
+**Changed 2026-12-24 (ADR-148; Naoki confirmed ADR-147's format and rules).** The lines come from our
+workbook's Import tab (sure and checked lines only), not the Landing Sheet; the folder way comes in
+step photo-import-folder, right after this step. Build this step as written: nothing above changes.
+
+## Step photo-import-folder - the photo lines import by themselves from a Drive folder (A0, 2026-12-24)
+
+Decided 2026-12-24 (ADR-148; Naoki). After photo-import (it reuses photoImport.js's parse, preview
+and import). No schema change. Permissions and data integrity: Opus, High.
+
+Why: Claude Duet reads the landing photos into our workbook every day and marks each line sure or
+unsure. A script there writes the sure and checked lines every hour as one file in a private Drive
+folder; Drive for desktop copies it onto the restaurant PC. This step lets the app pick that file up,
+so nobody copies and pastes. Nothing reaches into the PC: the PC reads a file on its own disk.
+
+What an admin sees (Admin -> Photo import, above the paste box), only when .env sets the folder:
+- "From the folder: <file time>, <n> lines" and the last run: "Last run <time>: imported <n>, stepped
+  aside <s>, same <m>, <k> differences, <j> not imported", with the Differences lines and Copy, as
+  after a paste. A failed run shows its reason and wrote nothing.
+- With the automatic import off (the first file, the rehearsal): "Preview the folder's file" and
+  "Import the folder's file" - the same preview and Import as a paste, with the person as the
+  importer.
+- With it on: "Imports by itself every 30 minutes." and the last run. The paste stays as it is.
+- Without the switch import_photos at any site: the page's blocked state, unchanged.
+
+The file (written by our workbook's script; Cowork's side):
+- One file, `app-import.tsv`, replaced each hour; UTF-8; the paste's line format exactly (the
+  photo-import spec, "The lines"), a first line starting with "date" (skipped), at most 2000 lines
+  and 200 KB.
+- Its last line is `# end <tab> <number of lines above it, header left out>`. A file without that
+  line, or whose number does not match, is still being copied: the run waits for the next check and
+  says "The folder's file is not complete yet." Nothing is written.
+
+How the app reads it:
+1. .env: `PHOTO_IMPORT_DIR` (the folder's path on the restaurant PC) and `PHOTO_IMPORT_AUTO` (`on`
+   to import by itself; anything else, or unset, off). Unset folder: the step does nothing and the
+   page shows no folder block. .env.example and scripts/restaurant-pc.bat ask for both, as they do
+   for BACKUP_COPY_DIR.
+2. At start and every 30 minutes the server reads the file when its modified time or size differs
+   from the last run's (kept in memory; after a restart the first check always reads it - the same
+   lines show Same, so a second read writes nothing).
+3. With PHOTO_IMPORT_AUTO on, a complete file goes through importLines with the folder as the
+   importer: created_by 'IMPORT:photo', created_by_user_id null, an END's count_entries row
+   entry_type 'IMPORT' with user_id null and user_name 'Duet (photo import)'; activity_log actor
+   'Duet (photo import)', source SYSTEM. Every active restaurant is allowed (the folder is the gate).
+   Off: nothing is written until a person presses "Import the folder's file".
+4. One run at a time; a run is one transaction, as a paste (ADR-147). A run while a paste is
+   importing waits for it.
+5. The Landing's count history reads "from the photo (<n>), imported by Duet (photo import)".
+
+Server:
+- server/engines/photoImport.js: importLines takes an importer that is either a user or the folder
+  ({ system: 'Duet (photo import)' }); the "Whose number it is" rules are unchanged (the import's own
+  rows are told by created_by 'IMPORT:photo' or entry_type 'IMPORT', whoever imported them).
+- server/engines/photoImportFolder.js (new): readFolderFile(dir) (the file's lines, or why not:
+  missing folder, missing file, not complete, too long), runFolderImport(db, env, now) and the last
+  run's result; startFolderWatch(db, env) (start + every 30 minutes, cleared on shutdown).
+- server/routes/photoImport.js: GET /api/photo-import/folder (the file's time, line count, the last
+  run), POST /api/photo-import/folder/preview and POST /api/photo-import/folder (a person's press;
+  import_photos as the paste; 404 "No folder is set." when .env has none).
+- server/index.js starts the watch after the database opens.
+- public/photo-import.html: the folder block.
+
+Edge states: Empty - no folder set: no block; the folder has no file: "No file in the folder yet."
+Loading - "Reading the folder..." Failure - a missing folder, a damaged or too long file: the reason,
+nothing written; the next check tries again. Partial - none: a run imports all its lines or none.
+Stale - the file changes between Preview and Import: Import reads the file again and says how many
+lines it imported. Two devices - two presses at once: the second finds the lines Same.
+
+Tests (server/engines/photoImportFolder.test.js, server/routes/photoImport.test.js): a complete file
+imports with auto on and writes nothing with it off; no trailer, or a wrong count, writes nothing and
+says why; the same file twice writes nothing the second time; a changed number in the next file is
+Changed; a staff count stays and is listed; the folder's rows have created_by 'IMPORT:photo', a null
+user id and 'Duet (photo import)' in count_entries and activity_log; a person's later paste of the
+same lines finds them Same; GET folder with no folder set is 404; a head chef without the switch
+cannot press; the watch is cleared when the server closes (the test run ends).
+
+Touches: server/engines/photoImport.js, server/engines/photoImportFolder.js (new),
+server/engines/photoImportFolder.test.js (new), server/routes/photoImport.js,
+server/routes/photoImport.test.js, server/index.js, public/photo-import.html, .env.example,
+scripts/restaurant-pc.bat.
+
+Click-through (desktop and 390px). Claude checks: with a test folder holding a made-up file and
+auto off, the folder block shows its time and count; Preview; Import as Test Admin; turn auto on,
+change one number in the file, wait for (or trigger in the test) a run: the page shows Changed 1;
+a file without its last line shows "not complete yet". You check: on the restaurant PC, the first
+real file pressed by hand, then PHOTO_IMPORT_AUTO=on and the next hour's run on the page.
+
+Not in scope: the workbook's script (Cowork's); reading photos (rule 13); the app writing files
+back to the folder (later, after the purpose talk); a dish's OUT and MOVE until portion-out.
+
+## Step portion-out - a dish's portions out (Silingan's in-house) in the portion audit (A0, 2026-12-24)
+
+Decided 2026-12-24 (ADR-149; ADR-147 point 4; Naoki). After photo-import-folder (photoImport.js is
+shared). One new table. Schema and data integrity: Opus, High.
+
+Why: a batch-prepped dish's portions also leave as meals (staff, a carpenter's lunch, "c/o" a name)
+and into other dishes (braised beef and nilaga into Kare-Kare). The portion audit counts only BEG +
+prepped - sold, so each of those shows as a shortage. Today they are written on paper and read from
+the photos; this step gives them a list per dish and day, written by the import.
+
+What staff and supervisors see (the Landing, a dish row):
+- A new **Out** number beside Sold (0 when none; the portion audit's Ending (calc) now takes it off).
+  Tapping it lists each out: "<n> Staff Meal / In-House - lunch staff", "<n> into Kare-Kare", with
+  "from the photo, imported by <name>" (or Duet). Nobody types outs on the Landing yet.
+- A blind counter sees no Out (blindView's list of fields is unchanged), as with the other numbers
+  behind the expected END.
+
+What an admin sees (Admin -> Photo import): a dish's OUT and MOVE lines preview and import like a
+meat's (New, Same, Changed, Staff entered, Not imported) instead of "waits on portion-out".
+
+The lines (added to the photo-import spec's rules 6, for a dish):
+- OUT of a dish: `<date> <site> <dish> OUT <n> <type> [note] [photo]`: the type is an active
+  adjustment type that needs no locations and no conversion target (as a meat's OUT). The photo is
+  not stored (our workbook keeps it).
+- MOVE of a dish: `<date> <site> <dish> MOVE <n> <into> [note]`: into is an active dish or meat of the
+  same restaurant by name ("dish:" or "meat:" in front when both have it), or `other:<name>` (1 to
+  60 characters) for something the app does not have (Bfast pork steak). A name the app does not know
+  without "other:": "Not imported: <name> is not a dish or meat here - put other: in front if the app
+  does not have it". " = " on a dish's MOVE: "Not imported: a dish's MOVE takes no = number".
+- The number: rule 5 (quantity()); 0 follows ADR-147 (writes nothing where nothing is stored; over
+  the import's own row sets it to 0).
+- Whose number it is: an OUT is matched by restaurant, day, dish and type; a MOVE by restaurant, day,
+  dish and into. The import's own row (created_by 'IMPORT:photo') -> Same or Changed (updated in
+  place); any other row is a person's -> Same or Staff entered, never written (none exist until staff
+  entry is built). Steps aside as ADR-147.
+
+Schema (server/db/schema.sql, CREATE TABLE IF NOT EXISTS, so beta.db gains it at its next start):
+```
+CREATE TABLE IF NOT EXISTS portion_outs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  restaurant_id INTEGER NOT NULL REFERENCES restaurants(id),
+  dish_id INTEGER NOT NULL REFERENCES dishes(id),
+  business_date TEXT NOT NULL,
+  quantity REAL NOT NULL CHECK (quantity >= 0),
+  adjustment_type_id INTEGER REFERENCES adjustment_types(id),
+  into_dish_id INTEGER REFERENCES dishes(id),
+  into_meat_id INTEGER REFERENCES meats(id),
+  into_name TEXT,
+  notes TEXT,
+  created_by TEXT,
+  created_by_user_id INTEGER REFERENCES users(id),
+  CHECK ((adjustment_type_id IS NOT NULL) + (into_dish_id IS NOT NULL)
+       + (into_meat_id IS NOT NULL) + (into_name IS NOT NULL) = 1)
+);
+CREATE INDEX IF NOT EXISTS idx_portion_outs_day ON portion_outs (restaurant_id, business_date, dish_id);
+CREATE INDEX IF NOT EXISTS idx_portion_outs_into ON portion_outs (restaurant_id, business_date, into_dish_id);
+```
+One reason per row: a type, or one into. Every write logs to activity_log (entity portion_outs).
+
+The audit (server/engines/auditEngine.js):
+1. getPortionOut(db, restaurantId, dishId, date): SUM(quantity) for that dish and day (0 when none).
+   computeDishAudit returns `out` in every status and portionEndingCalculated = portionBeginning +
+   prepped - sold - out. The oversold check (commands.js) follows without a change.
+2. getUsage (a meat's use from dishes): for each recipe dish, its driver (sold for DIRECT, prepped for
+   BATCH_PREPPED) less the portions moved into it that day (SUM(quantity) where into_dish_id = that
+   dish), never below 0, times the recipe amount. A MOVE into a meat or an `other:` name changes no
+   usage. So a braised beef portion that went into Kare-Kare uses its forequarter once, when the
+   braised beef was made.
+3. computeMixedDailyAudit's DISH rows carry `out` and `outs` (the lines: number, reason or into,
+   note, created_by, the importer's name); server/routes/dailyAudit.js passes them; blindView
+   unchanged.
+4. public/daily-audit.html: the Out column (table and card), its lines on tap, and the page's own
+   recalculation (recalc for a dish row) subtracts out, matching computeDishAudit exactly.
+
+Tests (server/engines/auditEngine.test.js, server/engines/photoImport.test.js,
+server/routes/dailyAudit.test.js): a dish with 3 out and no other change ends 3 lower in the
+calculation; status OK when the count matches it; MISSING_* statuses still return out; 2 portions
+of a batch dish moved into another batch dish lower the second dish's meat use by 2 x its recipe
+amount and leave the first's unchanged; moved-in above the driver stops at 0; a MOVE into a meat or
+other: changes no usage; the import: a dish's OUT New, Same, Changed, 0 over its own row; a type
+needing locations Not imported; a MOVE into an unknown name Not imported, with other: written; a
+dish's MOVE with " = " Not imported; the CHECK refuses a row with two reasons; a blind counter's
+rows carry no out; audit-write-paths stays clean (portion_outs gets its write path here).
+
+Touches: server/db/schema.sql, server/engines/auditEngine.js, server/engines/auditEngine.test.js,
+server/engines/photoImport.js, server/engines/photoImport.test.js, server/routes/dailyAudit.js,
+server/routes/dailyAudit.test.js, public/daily-audit.html, scripts/write-path-allowlist.json (only if
+the audit asks), server/uiShell.test.js (only if the Landing's counts move).
+
+Click-through (desktop and 390px). Claude checks: as Test Admin, import a made-up dish OUT and a
+MOVE into another dish at RA; the Landing shows Out on the source dish, its lines on tap, and
+Ending (calc) lower by the out; as a blind counter, no Out; the receiving dish's meat use is lower on
+the meat row. You check: one real night's in-house lines from the folder, against the photo.
+
+Not in scope: staff typing outs on the Landing (a later step, ADR-149 point 1); FC's outs (face
+value, D-011 in our workbook); a dish's out into another restaurant; Sync batch stock (unchanged).
+
 ## Step purchaser-run - the purchaser's run: receipts, fares, cash, the short (A9, 2026-11-23)
 
 Decided 2026-11-23 (ADR-117, ADR-122, ADR-123; Naoki). After suppliers (stores come from its list)
@@ -8261,6 +8490,7 @@ changes them in the next architecture chat).** These override the text above whe
   block is accepted); the Picture is a labelled dialog (role="dialog", aria-modal, aria-label); a
   path id must be a safe whole number (400).
 - docs/data-model.md gains po_lines when the step closes (Cowork's doc).
+- **Confirmed by Naoki 2026-12-24:** every choice in this block, as written.
 
 ## Step receive - the receive screen: groups, ticks, counts, All here (A9, 2026-11-23)
 

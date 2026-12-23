@@ -147,7 +147,7 @@ flight. (ADR-001 explains the split.)
 | ADR-102 | Which switch allows which write | Accepted 2026-11-17 |
 | ADR-103 | Tailscale counts as inside the restaurant for ADR-040 | Accepted 2026-11-17; superseded in part by ADR-110 (a share, not an invite) |
 | ADR-104 | A row nobody touched never saves | Accepted 2026-11-17 |
-| ADR-105 | Beta's database: one-file backups, a restore, a copy off the PC, its name | Accepted 2026-11-17 |
+| ADR-105 | Beta's database: one-file backups, a restore, a copy off the PC, its name | Accepted 2026-11-17; the copy folder private to Naoki (ADR-148) |
 | ADR-106 | An audit fix may move a patch version inside package.json's range | Accepted 2026-11-22 |
 | ADR-107 | A person can hold any number of jobs a day; Purchaser is a station | Accepted 2026-11-17 (recorded 2026-11-22); superseded in part by ADR-136 (head chef: Absent, Sick and Leave) |
 | ADR-108 | Sheet finalization is not planned | Accepted 2026-11-17 (recorded 2026-11-22) |
@@ -188,8 +188,10 @@ flight. (ADR-001 explains the split.)
 | ADR-143 | PO and arrivals, simplified: one list, one screen per job, built in the order of the day | Accepted 2026-12-13 |
 | ADR-144 | Likod in the app: inventory, PO and arrivals only | Accepted 2026-12-13 |
 | ADR-145 | Per-person PINs before Live | Accepted 2026-12-13 |
-| ADR-146 | The budget is skipped only to fix a major cross-divide problem; then Cowork builds and merges through Code's gates | Accepted 2026-12-14 |
-| ADR-147 | The numbers read from the landing photos go into the app by an admin paste import; a person's number always stays | Accepted 2026-12-14; point 4: a dish's in-house gets its own portions-out list (step portion-out) |
+| ADR-146 | The budget is skipped only to fix a major cross-divide problem; then Cowork builds and merges through Code's gates | Accepted 2026-12-14; confirmed 2026-12-24; point 5 in part by ADR-148 |
+| ADR-147 | The numbers read from the landing photos go into the app by an admin paste import; a person's number always stays | Accepted 2026-12-14; point 4: a dish's in-house gets its own portions-out list (step portion-out); confirmed 2026-12-24; the source and the press by ADR-148; point 4 detailed by ADR-149 |
+| ADR-148 | The photo lines reach the app through a Drive folder and import by themselves; backups go to the same folder, private | Accepted 2026-12-24 |
+| ADR-149 | A dish's portions out: written by the import, shown to staff, never added to the dish they went into; their meat is counted once | Accepted 2026-12-24 |
 
 **Reversal pairs (A14a, recorded 2026-11-12).** ADR-048 to ADR-059 record swings decided before
 these records existed, in pairs: each older record is marked superseded by the one after it, and

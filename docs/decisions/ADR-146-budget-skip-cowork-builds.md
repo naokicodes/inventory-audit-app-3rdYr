@@ -1,6 +1,7 @@
 # ADR-146 The budget is skipped only to fix a major cross-divide problem; then Cowork builds and merges through Code's gates
 
-- Status: Accepted 2026-12-14
+- Status: Accepted 2026-12-14; the gate details confirmed by Naoki 2026-12-24; point 5 superseded in part by
+  ADR-148 (sure photo lines import through a Drive folder)
 - Decided by: Naoki (when the budget is skipped; that Cowork merges); the gate details by Cowork,
   for Naoki to confirm or change in the next architecture chat
 - Supersedes: none; amends ADR-142 (Code builds, Cowork decides) for budget-skip chats only, and
