@@ -128,7 +128,7 @@ and are ignored (Naoki, 2026-11-17).
   count at closing is the count (our workbook's findings). The photo import takes the first count
   where there is one (ADR-148, off the repo).
 - FC (our workbook's recipes, Naoki 2026-12-20): a whole chicken from the commi is written as 4
-  quarters at FC; dinuguan is counted in pieces (about 120 g of jowl each).
+  quarters at FC; dinuguan is counted in pieces, not kg (the portion weight is off the repo).
 
 ## FLOW - how they will use the app (drafted)
 1. Tonight's kitchen counter (the Kitchen Window dispatcher, picked by the head

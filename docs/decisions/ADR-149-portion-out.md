@@ -21,7 +21,7 @@ another dish had its meat counted twice.
    entry is its own later step, when the Landing is used every day in the app (ADR-147's reopen line).
 2. **The portion audit:** expected END = BEG + prepped - sold - out.
 3. **Reasons** are the existing adjustment types that need no locations and no conversion target
-   (Staff Meal / In-House, Wastage, Spoilage, Damaged, Other; admin-managed), plus **into another
+   (Staff Meal / In-House, Wastage, Spoilage, Damaged, Other / Uncategorized; admin-managed), plus **into another
    item**: an active dish or meat of the same restaurant, or a typed name for something the app
    does not have. A carpenter's lunch and "c/o" lines are Staff Meal / In-House with the words in
    the note, until Naoki learns what "c/o" means.

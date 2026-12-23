@@ -46,7 +46,8 @@ Sheet "Commissary Inventory" (source: photos 2026-10-23 and 2026-10-24).
 ## FLOW - drafted 2026-11-15 (the commi stays on paper during Beta)
 
 1. A restaurant's request reaches the commi from its count sheet's PO lines for commi meats, or
-   from "Request meat" in the day: meat and quantity.
+   from "Request meat" in the day: meat and quantity. (Provisional since 2026-12-24: Silingan's
+   requests are mostly live, not written - see IRL; revise before meat-request is specced.)
 2. The commi person fills it with a shipment (kg and portions, as built); if he was on a break when
    someone took the meat, he records it when he is back, the same day.
 3. The receiver taps Received. On rest days the substitute placed on the Commissary station, or a
@@ -73,4 +74,6 @@ Sheet "Commissary Inventory" (source: photos 2026-10-23 and 2026-10-24).
   (Likod grillers); enforced by write-permission (3zr). Never blind.
 
 ## Open questions
-- None open.
+- 2026-12-24: where do Silingan's meat requests to the commi come from, now that they are mostly
+  taken live (IRL, 2026-12-24)? ADR-092 names Silingan's kitchen meat sheet. Decide before
+  meat-request is specced (not built; nothing waits on it).

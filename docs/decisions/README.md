@@ -190,7 +190,7 @@ flight. (ADR-001 explains the split.)
 | ADR-145 | Per-person PINs before Live | Accepted 2026-12-13 |
 | ADR-146 | The budget is skipped only to fix a major cross-divide problem; then Cowork builds and merges through Code's gates | Accepted 2026-12-14; confirmed 2026-12-24; point 5 in part by ADR-148 |
 | ADR-147 | The numbers read from the landing photos go into the app by an admin paste import; a person's number always stays | Accepted 2026-12-14; point 4: a dish's in-house gets its own portions-out list (step portion-out); confirmed 2026-12-24; the source and the press by ADR-148; point 4 detailed by ADR-149 |
-| ADR-148 | The photo lines reach the app through a Drive folder and import by themselves; backups go to the same folder, private | Accepted 2026-12-24 |
+| ADR-148 | The photo lines reach the app through a Drive folder and import by themselves; backups go to a second private folder beside it | Accepted 2026-12-24 |
 | ADR-149 | A dish's portions out: written by the import, shown to staff, never added to the dish they went into; their meat is counted once | Accepted 2026-12-24 |
 
 **Reversal pairs (A14a, recorded 2026-11-12).** ADR-048 to ADR-059 record swings decided before

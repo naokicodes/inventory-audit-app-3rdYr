@@ -282,7 +282,7 @@ spec: session-status.md -> "Step ui-shell".
 ### Step forequarter - the seed's Forequarter replaces Shortplate  [runnable]
 Touches: server/db/seed-data.json, server/db/commissary-seed-data.json, server/db/seedData.test.js (and each test that reads M05 from the seed files)
 ADR-116: Silingan's "Kare-Kare meat" (M12) becomes Forequarter for the braised beef, the nilaga and
-Kare-Kare (0.2 kg each); Shortplate leaves the seed; the commissary's Shortplate becomes Forequarter.
+Kare-Kare (0.3 kg each since 2026-12-07); Shortplate leaves the seed; the commissary's Shortplate becomes Forequarter.
 Data only; an existing database changes in Settings. Naoki's lane, after the official switch. Full spec: session-status.md -> "Step
 forequarter".
 **2026-12-24:** runnable: the switch is official (Naoki); D044 Kare-Kare becomes BATCH_PREPPED (a
@@ -893,7 +893,7 @@ read-only stays 403. See the spec's 2026-12-13b block.
 
 ### Step photo-import - Photo import: paste the landing photos' numbers, check, import  [runnable]
 Touches: server/engines/photoImport.js, server/engines/photoImport.test.js, server/routes/photoImport.js, server/routes/photoImport.test.js, server/index.js, server/engines/blindCount.js, server/db/permissions.js, server/db/permissions.test.js, server/routes/allocations.js, scripts/write-path-allowlist.json, public/photo-import.html, public/shell.js, public/roles.html, public/daily-audit.html, server/uiShell.test.js, server/routes/roles.test.js
-**2026-12-14:** ADR-147. An admin pastes lines from our Landing Sheet, checks the preview by
+**2026-12-14:** ADR-147. An admin pastes lines from our workbook's Import tab (2026-12-24; it was the Landing Sheet), checks the preview by
 restaurant and day, presses Import. A person's number always stays (the differences are listed);
 END, NEW, and a meat's OUT and MOVE go in; a dish's OUT waits on portion-out. No schema change;
 switch import_photos (admins). allocations.js only if the conversion's two-row write is shared.
@@ -906,7 +906,7 @@ Build as written.
 Touches: server/engines/photoImport.js, server/engines/photoImportFolder.js, server/engines/photoImportFolder.test.js, server/routes/photoImport.js, server/routes/photoImport.test.js, server/index.js, public/photo-import.html, .env.example, scripts/restaurant-pc.bat
 **2026-12-24:** ADR-148. .env's PHOTO_IMPORT_DIR and PHOTO_IMPORT_AUTO; the app reads the folder's
 app-import.tsv at start and every 30 minutes and imports a complete file (its "# end" line) with
-ADR-147's rules, marked as Duet's (no login, user id null). The first file is pressed by a person;
+ADR-147's rules, marked as Duet's (no login, user id null); the file is signed (PHOTO_IMPORT_KEY). The first file is pressed by a person;
 then auto. No schema change. Permissions and data integrity: Opus, High. PUBLIC -> click-through.
 Full spec: session-status.md -> "Step photo-import-folder".
 

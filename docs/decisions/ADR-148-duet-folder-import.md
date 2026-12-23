@@ -1,4 +1,4 @@
-# ADR-148 The photo lines reach the app through a Drive folder and import by themselves; backups go to the same folder, private
+# ADR-148 The photo lines reach the app through a Drive folder and import by themselves; backups go to a second private folder beside it
 
 - Status: Accepted 2026-12-24
 - Decided by: Naoki (Duet does the import, 05:15; the folder way and its options, "yes, recs",
@@ -32,9 +32,16 @@ the account that owns the workbook (2026-12-12).
    as the fallback and the page shows each folder run's result.
 5. **Who it was:** a folder import writes the same marks as a paste (created_by `IMPORT:photo`)
    with no user id, and its count history names a system actor, "Duet (photo import)", as Sync
-   batch stock does. No login and no new switch: the folder is the gate, and only Naoki and Duet
-   can write to it.
-6. **Backups:** ADR-105's "copy backups to" folder is a second folder beside the import folder,
+   batch stock does. No login and no new permission; the automatic import is turned on by one
+   `.env` setting, `PHOTO_IMPORT_AUTO`.
+6. **The file proves where it came from:** its last line carries the line count and an HMAC-SHA256
+   of the lines above it, made with a key kept only in the workbook script's properties and the
+   restaurant PC's `.env` (`PHOTO_IMPORT_KEY`). A file whose key does not match is refused and
+   nothing is written. So someone who can only edit the Drive folder (a wrong share, a synced copy
+   elsewhere) cannot put numbers into the app. Someone with the restaurant PC's own login could
+   already open its database, so the boundary is that login and Naoki's Google account. A bad file
+   that passes still never overwrites a person's number, and every row it writes is marked.
+7. **Backups:** ADR-105's "copy backups to" folder is a second folder beside the import folder,
    private to Naoki (the backups hold staff logins and the roster), set on the restaurant PC at the
    next deploy. The live database never sits in a synced folder.
 
@@ -49,7 +56,8 @@ truth during Beta (ADR-007).
 - Step photo-import builds the paste as specced; step photo-import-folder adds the folder after it.
 - The Hub script is Cowork's (pasted by Naoki, like the sales script); the folder names live in our
   own decisions list, off the repo.
-- The restaurant PC's `.env` gains the import folder's path (and the backup copy folder, ADR-105).
+- The restaurant PC's `.env` gains the import folder's path, the signing key and the automatic
+  switch (and the backup copy folder, ADR-105); the workbook script holds the same key.
 
 ## Reopen only if
 A sure line imports a wrong number that a person then has to fix more than once a week, Drive for

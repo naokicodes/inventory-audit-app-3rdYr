@@ -7231,7 +7231,9 @@ portion row:** in server/db/seed-data.json D044 Kare-Kare's prep_type becomes BA
 Landing counts its portions like the other two (the landing paper does: BEG, NEW, POS, END) and its
 forequarter use comes from portions made (0.3 kg each), not sold. seedData.test.js' D044 test
 follows (prep_type BATCH_PREPPED, recipe M12 0.3). An existing database: an admin sets Kare-Kare's
-prep type in Settings -> Dishes (the edit exists) on the day the restaurant PC moves to Forequarter.
+prep type in Settings -> Dishes (the edit exists) and adds its recipe line in Settings -> Recipes
+(Forequarter, 0.3 kg per portion), with the braised beef's and the nilaga's lines moved to
+Forequarter, on the day the restaurant PC moves to Forequarter.
 Portions of braised beef or nilaga moved into Kare-Kare are counted once by step portion-out
 (ADR-149); the two steps share no file. Data only, still no click-through. Runnable.
 
@@ -8025,8 +8027,10 @@ imported END changes on the Landing like any count; an imported NEW or OUT by pa
 number).
 
 **Changed 2026-12-24 (ADR-148; Naoki confirmed ADR-147's format and rules).** The lines come from our
-workbook's Import tab (sure and checked lines only), not the Landing Sheet; the folder way comes in
-step photo-import-folder, right after this step. Build this step as written: nothing above changes.
+workbook's Import tab (sure and checked lines only), not the Landing Sheet: wherever this step says
+"our Landing Sheet" or "the Sheet" (the page's box, the Differences' Copy, the click-through's "You
+check"), read "our workbook's Import tab". The folder way comes in step photo-import-folder, right
+after this step. The code is built as written; only the words for the source change.
 
 ## Step photo-import-folder - the photo lines import by themselves from a Drive folder (A0, 2026-12-24)
 
@@ -8052,13 +8056,17 @@ The file (written by our workbook's script; Cowork's side):
 - One file, `app-import.tsv`, replaced each hour; UTF-8; the paste's line format exactly (the
   photo-import spec, "The lines"), a first line starting with "date" (skipped), at most 2000 lines
   and 200 KB.
-- Its last line is `# end <tab> <number of lines above it, header left out>`. A file without that
-  line, or whose number does not match, is still being copied: the run waits for the next check and
-  says "The folder's file is not complete yet." Nothing is written.
+- Its last line is `# end <tab> <number of lines above it, header left out> <tab> <signature>`: the
+  signature is the HMAC-SHA256 (hex) of every byte above that line, keyed with `PHOTO_IMPORT_KEY`
+  (ADR-148 point 6). A file without that line, or whose number does not match, is still being copied:
+  the run waits for the next check and says "The folder's file is not complete yet." A wrong
+  signature: "The folder's file is not signed with this PC's key." Both write nothing. A missing
+  PHOTO_IMPORT_KEY in .env: the folder block says so and nothing is read.
 
 How the app reads it:
-1. .env: `PHOTO_IMPORT_DIR` (the folder's path on the restaurant PC) and `PHOTO_IMPORT_AUTO` (`on`
-   to import by itself; anything else, or unset, off). Unset folder: the step does nothing and the
+1. .env: `PHOTO_IMPORT_DIR` (the folder's path on the restaurant PC), `PHOTO_IMPORT_KEY` (the
+   signing key, a long random text, the same as the workbook script's) and `PHOTO_IMPORT_AUTO` (`on`
+   to import by itself; anything else, or unset, off). The key is never logged or shown. Unset folder: the step does nothing and the
    page shows no folder block. .env.example and scripts/restaurant-pc.bat ask for both, as they do
    for BACKUP_COPY_DIR.
 2. At start and every 30 minutes the server reads the file when its modified time or size differs
@@ -8094,7 +8102,8 @@ lines it imported. Two devices - two presses at once: the second finds the lines
 
 Tests (server/engines/photoImportFolder.test.js, server/routes/photoImport.test.js): a complete file
 imports with auto on and writes nothing with it off; no trailer, or a wrong count, writes nothing and
-says why; the same file twice writes nothing the second time; a changed number in the next file is
+says why; a wrong signature (or one changed byte in the lines) writes nothing; no key set reads
+nothing; the same file twice writes nothing the second time; a changed number in the next file is
 Changed; a staff count stays and is listed; the folder's rows have created_by 'IMPORT:photo', a null
 user id and 'Duet (photo import)' in count_entries and activity_log; a person's later paste of the
 same lines finds them Same; GET folder with no folder set is 404; a head chef without the switch
@@ -8105,8 +8114,8 @@ server/engines/photoImportFolder.test.js (new), server/routes/photoImport.js,
 server/routes/photoImport.test.js, server/index.js, public/photo-import.html, .env.example,
 scripts/restaurant-pc.bat.
 
-Click-through (desktop and 390px). Claude checks: with a test folder holding a made-up file and
-auto off, the folder block shows its time and count; Preview; Import as Test Admin; turn auto on,
+Click-through (desktop and 390px). Claude checks: with a test folder holding a made-up file signed
+with a test key and auto off, the folder block shows its time and count; Preview; Import as Test Admin; turn auto on,
 change one number in the file, wait for (or trigger in the test) a run: the page shows Changed 1;
 a file without its last line shows "not complete yet". You check: on the restaurant PC, the first
 real file pressed by hand, then PHOTO_IMPORT_AUTO=on and the next hour's run on the page.
