@@ -151,8 +151,8 @@ disagree, that is a bug: ask Naoki and fix both the same day.
   05:22):** a script in the workbook writes the sure and checked lines every hour to a private Drive
   folder; Drive for desktop copies it onto the restaurant PC; the app checks the folder at start and
   every 30 minutes and imports with ADR-147's rules. The first file is pressed by a person, then it
-  runs alone. A folder import is marked as Duet's, with no login. New step photo-import-folder, right
-  after photo-import. This reverses ADR-147 point 1 and ADR-146 point 5 for these lines (Naoki).
+  runs alone. A folder import is marked as Duet's, with no login. New step photo-import-folder, after
+  photo-import and dev-guards. This reverses ADR-147 point 1 and ADR-146 point 5 for these lines (Naoki).
 - **The app stays on the restaurant PC (Naoki, 05:19, "Recs"):** the live database stays on its own
   disk (a synced folder can damage it); every backup is also copied to a Drive folder beside the import
   folder, private to Naoki (ADR-105's copy folder; not shared with the management, since the backups
@@ -167,7 +167,7 @@ disagree, that is a bug: ask Naoki and fix both the same day.
   forequarter is runnable, and **Kare-Kare becomes a portion row (L2)** like the other two.
 - **Dev guards (ADR-150; Naoki 06:21, from the Claude Code Setup recommender):** a hook stops Claude
   reading `.env`; a script checks each PR's added lines for private words from a list kept off the
-  repo (no model sees the list); a schema-change checklist. Step dev-guards, after photo-import. **From 12-24 every
+  repo (no model sees the list); a schema-change checklist. Step dev-guards, after photo-import and before photo-import-folder. **From 12-24 every
   Code run is Opus 5.6** (Low to High); Sonnet 5.6 only for the smoke list and subagents (Naoki).
 - **Landing and PO notes (IRL):** in docs/areas/meat-landing.md and supplier-orders.md, 2026-12-24.
   The meat requests to the commi (where they are written) go against older notes: see commissary.md.
@@ -8161,8 +8161,8 @@ number).
 **Changed 2026-12-24 (ADR-148; Naoki confirmed ADR-147's format and rules).** The lines come from our
 workbook's Import tab (sure and checked lines only), not the Landing Sheet: wherever this step says
 "our Landing Sheet" or "the Sheet" (the page's box, the Differences' Copy, the click-through's "You
-check"), read "our workbook's Import tab". The folder way comes in step photo-import-folder, right
-after this step. The code is built as written; only the words for the source change.
+check"), read "our workbook's Import tab". The folder way comes in step photo-import-folder, after
+this step and dev-guards. The code is built as written; only the words for the source change.
 
 ## Step photo-import-folder - the photo lines import by themselves from a Drive folder (A0, 2026-12-24)
 
