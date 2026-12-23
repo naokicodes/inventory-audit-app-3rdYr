@@ -1,6 +1,7 @@
 # ADR-105 Beta's database: one-file backups, a restore, a copy off the PC, its name
 
-- Status: Accepted 2026-11-17
+- Status: Accepted 2026-11-17; the copy folder superseded in part by ADR-148 (private to Naoki, beside the
+  import folder)
 - Decided by: Naoki
 - Supersedes: ADR-007 in part (its Backups line)
 

@@ -115,6 +115,21 @@ The map is final for beta-3 (2026-11-22): every name above is an item in FC's Lo
 Stroganoff, Pot Roast Beef w/Mashed Potato, Squeaky Gud, Chicken de Oro Pasta) are no longer sold
 and are ignored (Naoki, 2026-11-17).
 
+**2026-12-24 (from the landing photos, 2026-12-13 to 12-22, draft readings; Naoki):**
+- Silingan writes a dish's meals in the IN-HOUSE column ("lunch staff", a carpenter's lunch - the
+  carpenter does the restaurant's construction work - and "c/o" a name), and a dish going into
+  another in REMARKS ("4 allocated to kare2x": braised beef and nilaga into Kare-Kare, pan fry into
+  other dishes). The dish it goes into counts those portions in its own NEW (Naoki). About six such
+  lines in ten nights for the app's batch-prepped dishes (ADR-149).
+- The braised beef, the nilaga and Kare-Kare are all forequarter, portioned by grams only at
+  prepping; once portioned, grams no longer matter (Naoki). Kare-Kare is counted in portions on the
+  landing like the other two (step forequarter, 2026-12-24).
+- Silingan's landing END is often worked out (BEG + NEW - POS), not counted; the kitchen's first
+  count at closing is the count (our workbook's findings). The photo import takes the first count
+  where there is one (ADR-148, off the repo).
+- FC (our workbook's recipes, Naoki 2026-12-20): a whole chicken from the commi is written as 4
+  quarters at FC; dinuguan is counted in pieces, not kg (the portion weight is off the repo).
+
 ## FLOW - how they will use the app (drafted)
 1. Tonight's kitchen counter (the Kitchen Window dispatcher, picked by the head
    chef) opens the endings-only sheet and enters END for
@@ -163,4 +178,7 @@ and are ignored (Naoki, 2026-11-17).
   lines with two meal slots (fc-landing-lines, PR #91). On the restaurant PC from beta-3.
 
 ## Open questions
-- None open. (Pieces AND weight: closed 2026-10-28 - one unit per meat.)
+- 2026-12-24: FC's chicken pork adobo: the map above takes its pork from Bagnet (1/2 solo, 1
+  platter); our workbook (2026-12-20) takes it from the Dinuguan row (the same small cubes), "until
+  Naoki confirms which row goes down". Which one? Ask FC's head chef. Nothing built waits on it.
+- (Pieces AND weight: closed 2026-10-28 - one unit per meat.)

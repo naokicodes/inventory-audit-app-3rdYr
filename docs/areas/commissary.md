@@ -31,6 +31,13 @@ Sheet "Commissary Inventory" (source: photos 2026-10-23 and 2026-10-24).
 - Requests: at Silingan the kitchen meat sheet's QTY column is the request the commi reads; sudden
   requests in the day go by word. At FC the landing's meat lines. The paper form is skipped because
   everyone is busy.
+- **2026-12-24 (Naoki, told on the floor) - goes against the line above for Silingan:** Silingan's
+  requests to the commi are mostly not written: they are taken live at the commi, or the commi person
+  sometimes writes them at the bottom of his own commissary sheet, in each branch's column. Likod's
+  are often written there. FC's are on FC's meats landing sheet. The meats on Silingan's landing PO
+  are the order to the meat supplier (Silingan does most of the meat work). ADR-092's "Silingan's
+  kitchen meat sheet" as a request source is to be checked again when meat-request is specced
+  (not built; nothing waits on it).
 - Shortages: when the commi person is away, people take meat with no note. On a short break they
   fix the paper after service.
 - FC's sirloin (for beef tapa) is a direct delivery, portioned at FC (about 95%, no shrinkage worth
@@ -39,7 +46,8 @@ Sheet "Commissary Inventory" (source: photos 2026-10-23 and 2026-10-24).
 ## FLOW - drafted 2026-11-15 (the commi stays on paper during Beta)
 
 1. A restaurant's request reaches the commi from its count sheet's PO lines for commi meats, or
-   from "Request meat" in the day: meat and quantity.
+   from "Request meat" in the day: meat and quantity. (Provisional since 2026-12-24: Silingan's
+   requests are mostly live, not written - see IRL; revise before meat-request is specced.)
 2. The commi person fills it with a shipment (kg and portions, as built); if he was on a break when
    someone took the meat, he records it when he is back, the same day.
 3. The receiver taps Received. On rest days the substitute placed on the Commissary station, or a
@@ -66,4 +74,6 @@ Sheet "Commissary Inventory" (source: photos 2026-10-23 and 2026-10-24).
   (Likod grillers); enforced by write-permission (3zr). Never blind.
 
 ## Open questions
-- None open.
+- 2026-12-24: where do Silingan's meat requests to the commi come from, now that they are mostly
+  taken live (IRL, 2026-12-24)? ADR-092 names Silingan's kitchen meat sheet. Decide before
+  meat-request is specced (not built; nothing waits on it).

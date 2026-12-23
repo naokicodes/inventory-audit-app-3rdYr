@@ -41,6 +41,13 @@ Status: IRL Written - FLOW Written (the sort, the typed PO) - APP Specced (suppl
   more may come). Each mall and supermarket is its own store. One veggie source is a group at the
   public market that gathers the day's order; the purchaser picks it up (ADR-119's "we pick up").
   The cashier's tally may show a buy as "P.O" when no store was named (money.md).
+- 2026-12-24 (Naoki): the same in every restaurant. Each counter writes its PO on a small separate
+  slip for the cold-station head chef, who checks it against the budget and how busy tomorrow is and
+  writes it all onto the landing. Only the bar writes its PO first in its own sheet's PO section,
+  then copies it onto a slip; veggies probably go straight onto a slip (not sure). The most senior
+  person there photographs the landing, crops it to the PO and sends it to every supplier (meats to
+  the meat supplier, veggies to the veggie supplier, and so on). This replaces "on their own sheet"
+  in the first line above. Meat requests to the commi: commissary.md, 2026-12-24.
 
 ## FLOW - how they will use the app (drafted)
 1. Counters add PO lines for their items while counting.
@@ -85,3 +92,7 @@ optional; a par later. For the tests an admin types the PO.
 
 ## Open questions
 - The A9 questions are in arrivals-and-bills.md.
+- 2026-12-24: the PO at the bottom of the commissary sheet: is it the commi person's own order to the
+  meat supplier (our workbook's decisions, 2026-12-21), the branches' requests in their columns
+  (Naoki, 2026-12-24), or both? And does it repeat the meats on Silingan's landing PO? Ask the
+  Silingan head chef or the commi person. Nothing built waits on it.

@@ -205,6 +205,15 @@ is. Read the step's own section in `session-status.md` before starting.
 > Main was red on 12-14 with no code change: a roster test's fixed dates met the real today. PR #152
 > (test only, `3ad322c`) fixed it; verify is green again.
 
+> **2026-12-24 (ADR-148, ADR-149) - Order now: photo-import -> photo-import-folder -> portion-out ->
+> purchaser-run -> receive -> other-expenses.** Naoki confirmed #149, ADR-146 and ADR-147's rules.
+> The photo lines come from our workbook and import by themselves from a Drive folder
+> (photo-import-folder, new); a dish's portions out are specced (portion-out). Before Code builds
+> purchaser-run, receive or other-expenses, Cowork checks each once against our workbook's receipts
+> and tally tabs (a docs PR names it checked). forequarter is runnable (the switch is official;
+> Kare-Kare becomes a portion row): data only, any time, shares no file with the chain.
+> recipe-change-day (new, 2 files): before the restaurant PC switches its recipes to Forequarter.
+
 #### Fable fixes (2026-11-17)
 
 ### Step stale-saves - a row nobody touched never saves  [runnable]
@@ -271,12 +280,20 @@ files from AuditApp-Assets). Everyone sees every link for now. Front end only. N
 after sales-cache, before sign-the-cookie. PUBLIC -> click-through (390px and 1366px). Full
 spec: session-status.md -> "Step ui-shell".
 
-### Step forequarter - the seed's Forequarter replaces Shortplate  [blocked: the official switch (Naoki)]
+### Step forequarter - the seed's Forequarter replaces Shortplate  [runnable]
 Touches: server/db/seed-data.json, server/db/commissary-seed-data.json, server/db/seedData.test.js (and each test that reads M05 from the seed files)
 ADR-116: Silingan's "Kare-Kare meat" (M12) becomes Forequarter for the braised beef, the nilaga and
-Kare-Kare (0.2 kg each); Shortplate leaves the seed; the commissary's Shortplate becomes Forequarter.
+Kare-Kare (0.3 kg each since 2026-12-07); Shortplate leaves the seed; the commissary's Shortplate becomes Forequarter.
 Data only; an existing database changes in Settings. Naoki's lane, after the official switch. Full spec: session-status.md -> "Step
 forequarter".
+**2026-12-24:** runnable: the switch is official (Naoki); D044 Kare-Kare becomes BATCH_PREPPED (a
+portion row, 0.3 kg forequarter per portion made). Sonnet, High. See the spec's 2026-12-24 block.
+
+### Step recipe-change-day - a recipe change counts from the whole day it is made, never twice  [runnable]
+Touches: server/routes/settings.js, server/routes/settings.test.js
+**2026-12-24:** found by cubic on #155: a recipe edit counts both the old and the new line on the
+edit day. The old line ends the business day before; the new starts today. Before the restaurant
+PC moves to Forequarter. Sonnet, High. Full spec: session-status.md -> "Step recipe-change-day".
 
 ### Step token-diet - the click-through in its own subagent; the rules digest  [runnable]
 **CLOSED 2026-11-23, PR #96 (`12b5e65`).**
@@ -889,15 +906,33 @@ END, NEW, and a meat's OUT and MOVE go in; a dish's OUT waits on portion-out. No
 switch import_photos (admins). allocations.js only if the conversion's two-row write is shared.
 Permissions and data integrity: Opus, High. PUBLIC -> click-through. Full spec: session-status.md ->
 "Step photo-import".
+**2026-12-24:** Naoki confirmed the format and rules; the lines now come from our workbook (ADR-148).
+Build as written.
 
-### Step portion-out - a dish's portions out (Silingan's in-house) in the portion audit  [parked: not specced yet]
+### Step photo-import-folder - the photo lines import by themselves from a Drive folder  [blocked: photo-import (code)]
+Touches: server/engines/photoImport.js, server/engines/photoImportFolder.js, server/engines/photoImportFolder.test.js, server/routes/photoImport.js, server/routes/photoImport.test.js, server/index.js, public/photo-import.html, .env.example, scripts/restaurant-pc.bat
+**2026-12-24:** ADR-148. .env's PHOTO_IMPORT_DIR and PHOTO_IMPORT_AUTO; the app reads the folder's
+app-import.tsv at start and every 30 minutes and imports a complete file (its "# end" line) with
+ADR-147's rules, marked as Duet's (no login, user id null); the file is signed (PHOTO_IMPORT_KEY). The first file is pressed by a person;
+then auto. No schema change. Permissions and data integrity: Opus, High. PUBLIC -> click-through.
+Full spec: session-status.md -> "Step photo-import-folder".
+
+### Step portion-out - a dish's portions out (Silingan's in-house) in the portion audit  [blocked: photo-import-folder (order)]
+Touches: server/db/schema.sql, server/engines/auditEngine.js, server/engines/auditEngine.test.js, server/engines/photoImport.js, server/engines/photoImport.test.js, server/routes/dailyAudit.js, server/routes/dailyAudit.test.js, public/daily-audit.html, scripts/write-path-allowlist.json, server/uiShell.test.js
+**2026-12-24:** specced (ADR-149; Naoki: P1, P2, P3, M1 "rec"). New table portion_outs; the portion
+audit takes the outs off Ending (calc); a portion moved into a dish the app has is taken off that
+dish's meat use, so its meat counts once; the import writes a dish's OUT and MOVE; staff see Out on
+the Landing but do not type it; a blind counter sees none. Schema and data integrity: Opus, High.
+PUBLIC -> click-through. Full spec: session-status.md -> "Step portion-out".
 **2026-12-14 (ADR-147 point 4, Naoki 12:04):** option 1. A new table of portions out per dish and
 day; computeDishAudit takes them off the expected END; the import writes them (schema yes:
 schema.sql, auditEngine.js, photoImport.js, daily-audit.html). Cowork specs it in the next
 architecture chat; it builds after photo-import (photoImport.js is shared).
 
-### Step purchaser-run - the purchaser's run: receipts, fares, cash, the short  [blocked: photo-import (order)]
+### Step purchaser-run - the purchaser's run: receipts, fares, cash, the short  [blocked: portion-out (order); Cowork's workbook check (2026-12-24)]
 Touches: server/db/schema.sql, server/engines/purchaseRuns.js, server/engines/purchaseRuns.test.js, server/routes/purchases.js, server/routes/purchases.test.js, server/index.js, server/db/permissions.js, server/db/permissions.test.js, server/db/backup.js, server/db/backup.test.js, scripts/backup-db.js, public/purchases.html, public/shell.js, public/roles.html, .gitignore, server/uiShell.test.js, server/routes/roles.test.js
+**2026-12-24:** after portion-out (order), and once Cowork has checked it against our workbook's
+receipts and tally tabs (a docs PR says so; Naoki, Q1 "recs").
 **2026-12-14b:** after photo-import (order; ADR-147, Naoki 11:19): runnable once it is merged.
 **2026-12-14:** runnable (po-lines merged, PR #148). Touches gains uiShell.test.js (the Purchases page
 and its Buying link move its counts) and roles.test.js ('run-switches' gives the supervisor
@@ -925,7 +960,7 @@ PUBLIC -> click-through. Full spec: session-status.md -> "Step po-lines".
 **2026-12-14b (#149):** PR #148 gets a fix round: cubic's six fixes and the empty day's words "No
 order for <day> yet."; the three choices stay as built. See the spec's 2026-12-14 block.
 
-### Step receive - the receive screen: groups, ticks, counts, All here  [blocked: purchaser-run (order)]
+### Step receive - the receive screen: groups, ticks, counts, All here  [blocked: purchaser-run (order); Cowork's workbook check (2026-12-24)]
 Touches: server/db/schema.sql, server/engines/receive.js, server/engines/receive.test.js, server/routes/receive.js, server/routes/receive.test.js, server/routes/settings.js, server/routes/settings.test.js, server/routes/purchases.js, server/index.js, server/db/permissions.js, server/db/permissions.test.js, scripts/write-path-allowlist.json, public/receive.html, public/settings.html, public/shell.js, public/roles.html
 ADR-121, ADR-123: group buttons by supplier (Kitchen | Podium), weights ticked with a leeway, pieces
 filled in with - / +, "All here" per group, Waiting and + Extra, the run's receipt on its group;
@@ -933,7 +968,7 @@ Settings -> Receiving; switch receive (supervisor, head-chef). 2026-12-13: Meat 
 here; the cashier types a delivery receipt's total (other-expenses). New table. PUBLIC ->
 click-through. Full spec: session-status.md -> "Step receive".
 
-### Step other-expenses - the cashier's Other expenses: the day's receipts and their sum  [blocked: receive (order)]
+### Step other-expenses - the cashier's Other expenses: the day's receipts and their sum  [blocked: receive (order); Cowork's workbook check (2026-12-24)]
 Touches: server/engines/otherExpenses.js, server/engines/otherExpenses.test.js, server/routes/otherExpenses.js, server/routes/otherExpenses.test.js, server/routes/purchases.js, server/index.js, server/db/permissions.js, server/db/permissions.test.js, public/other-expenses.html, public/shell.js, public/roles.html
 ADR-143: the day's run receipts and delivery receipts for a restaurant, their sum to copy onto the
 tally; the cashier types only a delivery receipt's total (+ Receipt for one with no photo); switch
