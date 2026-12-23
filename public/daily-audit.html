@@ -596,8 +596,11 @@
     function historyText(list) {
       if (list.length === 0) return 'not counted';
       const who = e => e.user_name || 'not logged in';
-      const first = list.find(e => e.entry_type === 'COUNT') || list[0];
-      const parts = [`counted by ${who(first)} (first ${fmt(first.quantity)})`];
+      // Step photo-import (ADR-147): an IMPORT row is a number read from the
+      // landing photo; "counted by" is the first person's count only.
+      const first = list.find(e => e.entry_type === 'COUNT' || e.entry_type === 'RECOUNT');
+      const parts = first ? [`counted by ${who(first)} (first ${fmt(first.quantity)})`] : [];
+      list.filter(e => e.entry_type === 'IMPORT').forEach(e => parts.push(`from the photo (${fmt(e.quantity)}), imported by ${who(e)}`));
       list.filter(e => e.entry_type === 'RECOUNT').forEach(e => parts.push(`recounted by ${who(e)} (${fmt(e.quantity)})`));
       const editors = [...new Set(list.filter(e => e.entry_type === 'EDIT').map(who))];
       if (editors.length) parts.push(`changed by ${editors.join(', ')}`);

@@ -15,7 +15,10 @@ const { can } = require('../db/permissions.js');
 const { isBlocked } = require('./monthOpening.js');
 
 const KINDS = ['MEAT', 'PORTION'];
-const ENTRY_TYPES = ['COUNT', 'RECOUNT', 'EDIT'];
+// IMPORT: an ending read from a landing photo (saveImportedCount, ADR-147).
+const ENTRY_TYPES = ['COUNT', 'RECOUNT', 'EDIT', 'IMPORT'];
+// created_by on every data row the photo import writes (ADR-147).
+const IMPORT_MARK = 'IMPORT:photo';
 
 const connection = () => require('../db/connection.js');
 
@@ -134,6 +137,40 @@ function saveCount(db, entry, writeCurrent) {
   });
 }
 
+/**
+ * Step photo-import (ADR-147): save one ending read from a landing photo and
+ * its 'IMPORT' history row in ONE transaction. The caller has already checked
+ * that no person's count is stored. Open recount orders are left as they are.
+ *   entry: { restaurantId, date, kind, itemId, quantity, note, photo, user }
+ * No note keeps the stored remark; photo is the link of the photo the number
+ * came from (a reference only, rule 13), or null.
+ */
+function saveImportedCount(db, entry) {
+  const { restaurantId, date, kind, itemId, quantity, note, photo, user } = entry;
+  checkKind(kind);
+  return withTransaction(db, () => {
+    const current = currentCount(db, restaurantId, date, kind, itemId);
+    const remark = note || (current ? current.remark : null);
+    if (kind === 'MEAT') {
+      db.prepare(`
+        INSERT INTO ending_actual (restaurant_id, meat_id, business_date, quantity, notes, photo_path, created_by, created_by_user_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(restaurant_id, meat_id, business_date) DO UPDATE SET quantity = excluded.quantity, notes = excluded.notes, photo_path = excluded.photo_path, created_by = excluded.created_by, created_by_user_id = excluded.created_by_user_id
+      `).run(restaurantId, itemId, date, quantity, remark, photo || null, IMPORT_MARK, user.id);
+    } else {
+      db.prepare(`
+        INSERT INTO portion_ending_actual (restaurant_id, dish_id, business_date, portions_counted, photo_path, created_by, created_by_user_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(restaurant_id, dish_id, business_date) DO UPDATE SET portions_counted = excluded.portions_counted, photo_path = excluded.photo_path, created_by = excluded.created_by, created_by_user_id = excluded.created_by_user_id
+      `).run(restaurantId, itemId, date, quantity, photo || null, IMPORT_MARK, user.id);
+    }
+    db.prepare(`
+      INSERT INTO count_entries (restaurant_id, business_date, kind, item_id, quantity, remark, entry_type, user_id, user_name)
+      VALUES (?, ?, ?, ?, ?, ?, 'IMPORT', ?, ?)
+    `).run(restaurantId, date, kind, itemId, quantity, remark, user.id, user.name);
+  });
+}
+
 // Active users with a membership at the site whose (active) role can enter counts.
 function recountPeople(db, siteCode) {
   return db.prepare(`
@@ -220,6 +257,8 @@ module.exports = {
   canOrderRecount,
   blindView,
   saveCount,
+  saveImportedCount,
+  IMPORT_MARK,
   recountPeople,
   createRecountOrders,
   cancelRecountOrder,
