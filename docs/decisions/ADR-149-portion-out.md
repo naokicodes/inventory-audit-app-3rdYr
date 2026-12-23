@@ -1,7 +1,7 @@
 # ADR-149 A dish's portions out: written by the import, shown to staff, never added to the dish they went into; their meat is counted once
 
 - Status: Accepted 2026-12-24
-- Decided by: Naoki (P1, P2, P3 and M1 "rec", 05:28 and 05:37; the carpenter's and "c/o" lines as
+- Decided by: Naoki (P1, P2, P3 and M1 "rec", 05:28 and 05:37; the Panday's and "c/o" lines as
   In-House, 05:28)
 - Supersedes: none; details ADR-147 point 4 (option 1, a new list per dish and day)
 

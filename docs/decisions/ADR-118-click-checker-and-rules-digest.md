@@ -1,6 +1,6 @@
 # ADR-118 The click-through runs in its own subagent; builders read the rules digest
 
-- Status: Accepted 2026-11-23; superseded in part by ADR-150 (a third subagent, public-repo-scrubber)
+- Status: Accepted 2026-11-23
 - Decided by: Naoki
 - Supersedes: ADR-072 in part (`/naoki-qs` ran one subagent; now two: pr-reviewer and click-checker)
 

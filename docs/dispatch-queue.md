@@ -205,7 +205,7 @@ is. Read the step's own section in `session-status.md` before starting.
 > Main was red on 12-14 with no code change: a roster test's fixed dates met the real today. PR #152
 > (test only, `3ad322c`) fixed it; verify is green again.
 
-> **2026-12-24 (ADR-148, ADR-149) - Order now: photo-import -> photo-import-folder -> portion-out ->
+> **2026-12-24 (ADR-148, ADR-149, ADR-150) - Order now: photo-import -> dev-guards -> photo-import-folder -> portion-out ->
 > purchaser-run -> receive -> other-expenses.** Naoki confirmed #149, ADR-146 and ADR-147's rules.
 > The photo lines come from our workbook and import by themselves from a Drive folder
 > (photo-import-folder, new); a dish's portions out are specced (portion-out). Before Code builds
@@ -292,11 +292,11 @@ forequarter".
 portion row, 0.3 kg forequarter per portion made). Sonnet, High. See the spec's 2026-12-24 block.
 
 ### Step dev-guards - .env never read; private words checked before a merge; a schema checklist  [blocked: photo-import (order)]
-Touches: scripts/guard-env.js, server/guardEnv.test.js, .claude/settings.json, .claude/agents/public-repo-scrubber.md, .claude/skills/schema-change/SKILL.md, .claude/commands/naoki-qs.md, .claude/commands/continue.md
-**2026-12-24:** ADR-150 (Naoki). A PreToolUse hook blocks reading or printing .env; a third
-subagent (Sonnet) checks each PR's added lines against a word list off the repo (PASS / FAIL with
-file:line / SKIPPED); a schema-change skill the commands follow for schema steps. No app code.
-Opus 5.6, Medium. Full spec: session-status.md -> "Step dev-guards".
+Touches: scripts/guard-env.js, scripts/scrub-diff.js, server/guardEnv.test.js, server/scrubDiff.test.js, .claude/settings.json, .claude/skills/schema-change/SKILL.md, .claude/commands/naoki-qs.md, .claude/commands/continue.md
+**2026-12-24:** ADR-150 (Naoki). A PreToolUse hook blocks reading or printing .env; a script checks
+each PR's added lines against a word list off the repo (PASS / FAIL file:line / SKIPPED, never the
+word) as a /naoki-qs merge gate; a schema-change skill the commands follow for schema steps. No app
+code. Opus 5.6, Medium. Full spec: session-status.md -> "Step dev-guards".
 
 ### Step recipe-change-day - a recipe change counts from the whole day it is made, never twice  [runnable]
 Touches: server/routes/settings.js, server/routes/settings.test.js

@@ -160,7 +160,7 @@ flight. (ADR-001 explains the split.)
 | ADR-115 | A page goes to staff only after a staff-friendly pass | Accepted 2026-11-23; its four colors named by ADR-128 |
 | ADR-116 | A replaced meat is hidden, never deleted: Forequarter replaces Shortplate | Accepted 2026-11-23 |
 | ADR-117 | The purchaser's run records expenses: receipt totals, cash given, the short | Accepted 2026-11-23; detailed by ADR-122 (the photo optional) |
-| ADR-118 | The click-through runs in its own subagent; builders read the rules digest | Accepted 2026-11-23; a third subagent, public-repo-scrubber, by ADR-150 |
+| ADR-118 | The click-through runs in its own subagent; builders read the rules digest | Accepted 2026-11-23 |
 | ADR-119 | Suppliers: one list, a main and a backup supplier per item, a sort screen | Accepted 2026-11-23; amended by ADR-143 (dropdowns; the build order) |
 | ADR-120 | A PO line is the amount to buy, typed; a catalog item or a typed name | Accepted 2026-11-23; amended by ADR-143 (the landing writes; the picture; a Meat block) |
 | ADR-121 | The receive screen: groups by supplier, ticks for weights, counts for pieces, "All here" | Accepted 2026-11-23; amended by ADR-143 (no meat here; the cashier types delivery totals) |
@@ -192,7 +192,7 @@ flight. (ADR-001 explains the split.)
 | ADR-147 | The numbers read from the landing photos go into the app by an admin paste import; a person's number always stays | Accepted 2026-12-14; point 4: a dish's in-house gets its own portions-out list (step portion-out); confirmed 2026-12-24; the source and the press by ADR-148; point 4 detailed by ADR-149 |
 | ADR-148 | The photo lines reach the app through a Drive folder and import by themselves; backups go to a second private folder beside it | Accepted 2026-12-24 |
 | ADR-149 | A dish's portions out: written by the import, shown to staff, never added to the dish they went into; their meat is counted once | Accepted 2026-12-24 |
-| ADR-150 | Dev guards: .env is never read by Claude, every PR is checked for private words, schema steps follow one checklist | Accepted 2026-12-24 |
+| ADR-150 | Dev guards: a hook keeps Claude from reading .env, a script checks every PR for private words, schema steps follow one checklist | Accepted 2026-12-24 |
 
 **Reversal pairs (A14a, recorded 2026-11-12).** ADR-048 to ADR-059 record swings decided before
 these records existed, in pairs: each older record is marked superseded by the one after it, and
