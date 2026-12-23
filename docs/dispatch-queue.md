@@ -918,7 +918,7 @@ Permissions and data integrity: Opus, High. PUBLIC -> click-through. Full spec: 
 **2026-12-24:** Naoki confirmed the format and rules; the lines now come from our workbook (ADR-148).
 Build as written.
 
-### Step photo-import-folder - the photo lines import by themselves from a Drive folder  [blocked: photo-import (code)]
+### Step photo-import-folder - the photo lines import by themselves from a Drive folder  [blocked: photo-import (code); dev-guards (order)]
 Touches: server/engines/photoImport.js, server/engines/photoImportFolder.js, server/engines/photoImportFolder.test.js, server/routes/photoImport.js, server/routes/photoImport.test.js, server/index.js, public/photo-import.html, .env.example, scripts/restaurant-pc.bat
 **2026-12-24:** ADR-148. .env's PHOTO_IMPORT_DIR and PHOTO_IMPORT_AUTO; the app reads the folder's
 app-import.tsv at start and every 30 minutes and imports a complete file (its "# end" line) with

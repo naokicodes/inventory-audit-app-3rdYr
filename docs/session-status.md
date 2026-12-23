@@ -140,7 +140,7 @@ disagree, that is a bug: ask Naoki and fix both the same day.
 
 - **Confirmed by Naoki (05:15, 05:19, "recs"):** #149's five choices as built (step po-lines' 2026-12-14
   block); ADR-146's details; ADR-147's line format and rules. The queue stands: photo-import, then
-  photo-import-folder, then portion-out, then purchaser-run, receive and other-expenses. Before Code
+  dev-guards (added the same morning, ADR-150), then photo-import-folder, then portion-out, then purchaser-run, receive and other-expenses. Before Code
   builds any of those last three, Cowork checks it once against our workbook's receipts and tally
   tabs (off the repo), so the app and the workbook do not each build a receipts system.
 - **The lines come from our workbook (ADR-148):** Claude Duet reads the landing photos every day into
