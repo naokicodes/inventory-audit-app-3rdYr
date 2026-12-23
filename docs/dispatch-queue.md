@@ -213,6 +213,8 @@ is. Read the step's own section in `session-status.md` before starting.
 > and tally tabs (a docs PR names it checked). forequarter is runnable (the switch is official;
 > Kare-Kare becomes a portion row): data only, any time, shares no file with the chain.
 > recipe-change-day (new, 2 files): before the restaurant PC switches its recipes to Forequarter.
+> dev-guards (ADR-150): right after photo-import. From 12-24 every Code run is Opus 5.6; a step line
+> that says "Sonnet, High" reads as Opus 5.6, Medium (Naoki).
 
 #### Fable fixes (2026-11-17)
 
@@ -288,6 +290,13 @@ Data only; an existing database changes in Settings. Naoki's lane, after the off
 forequarter".
 **2026-12-24:** runnable: the switch is official (Naoki); D044 Kare-Kare becomes BATCH_PREPPED (a
 portion row, 0.3 kg forequarter per portion made). Sonnet, High. See the spec's 2026-12-24 block.
+
+### Step dev-guards - .env never read; private words checked before a merge; a schema checklist  [blocked: photo-import (order)]
+Touches: scripts/guard-env.js, server/guardEnv.test.js, .claude/settings.json, .claude/agents/public-repo-scrubber.md, .claude/skills/schema-change/SKILL.md, .claude/commands/naoki-qs.md, .claude/commands/continue.md
+**2026-12-24:** ADR-150 (Naoki). A PreToolUse hook blocks reading or printing .env; a third
+subagent (Sonnet) checks each PR's added lines against a word list off the repo (PASS / FAIL with
+file:line / SKIPPED); a schema-change skill the commands follow for schema steps. No app code.
+Opus 5.6, Medium. Full spec: session-status.md -> "Step dev-guards".
 
 ### Step recipe-change-day - a recipe change counts from the whole day it is made, never twice  [runnable]
 Touches: server/routes/settings.js, server/routes/settings.test.js

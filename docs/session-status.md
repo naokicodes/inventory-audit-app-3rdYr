@@ -132,7 +132,7 @@ the runner reads the last count line in each file.
 **Decision records - from 2026-10-20 (ADR-001).** New and harvested decisions live in
 `docs/decisions/` (one file each, with the why); retired handoffs live in
 `docs/archive/handoffs/` (history, not current). Recorded so far: ADR-001
-to ADR-149; the index, and a map from handoff item numbers to records, is in
+to ADR-150; the index, and a map from handoff item numbers to records, is in
 `docs/decisions/README.md`. If an entry here and an ADR
 disagree, that is a bug: ask Naoki and fix both the same day.
 
@@ -165,6 +165,10 @@ disagree, that is a bug: ask Naoki and fix both the same day.
 - **Forequarter is official (L1, 05:33; Naoki's words 05:28):** Naoki says the braised beef, the nilaga and Kare-Kare are
   all forequarter, portioned by grams only at prepping; once portioned, grams no longer matter. Step
   forequarter is runnable, and **Kare-Kare becomes a portion row (L2)** like the other two.
+- **Dev guards (ADR-150; Naoki 06:21, from the Claude Code Setup recommender):** a hook stops Claude
+  reading `.env`; a public-repo-scrubber subagent checks each PR for private words from a list kept
+  off the repo; a schema-change checklist. Step dev-guards, after photo-import. **From 12-24 every
+  Code run is Opus 5.6** (Low to High); Sonnet 5.6 only for the smoke list and subagents (Naoki).
 - **Landing and PO notes (IRL):** in docs/areas/meat-landing.md and supplier-orders.md, 2026-12-24.
   The meat requests to the commi (where they are written) go against older notes: see commissary.md.
 
@@ -7281,6 +7285,74 @@ fails leaves the old line open.
 Touches: server/routes/settings.js, server/routes/settings.test.js.
 
 Not in scope: changing past recipe lines; the forequarter seed (its own step).
+
+## Step dev-guards - .env is never read by Claude; private words checked before a merge; a schema checklist (A0, 2026-12-24)
+
+Decided 2026-12-24 (ADR-150; Naoki). After photo-import (it shares no file with it, but one build at
+a time). No app code, no schema. Opus 5.6, Medium.
+
+What Naoki sees: nothing new to do, except keeping the word list current. A Claude Code session that
+tries to open or print `.env` is stopped with a short message; a `/naoki-qs` report gains one line,
+"Private words: PASS" (or FAIL with files and lines, or SKIPPED: no word list).
+
+1. **scripts/guard-env.js (new)**, the same shape as scripts/guard-db.js (stdin JSON, exit 2 blocks
+   with a message on stderr, exit 0 allows):
+   - Read, Edit, Write, NotebookEdit: blocked when the file's base name is `.env` or starts with
+     `.env.` and is not `.env.example` (any folder, any capitals; Windows and POSIX paths).
+   - Grep: blocked when its path or glob names such a file.
+   - Bash: blocked when the command names such a file as a word (`.env` not followed by `.example`
+     or a letter, digit, `_` or `-`), whatever the verb: cat, type, more, less, head, tail, Get-Content,
+     gc, Select-String, findstr, grep, rg, sed, awk, cp, copy, node -e, python -c. A command that only
+     names `.env.example` passes.
+   - The message: "Blocked: .env holds the tokens and the passwords and never goes into a
+     transcript. Use .env.example, or ask Naoki to check the value himself."
+   - A file that cannot be parsed as JSON on stdin: allow (as guard-db.js does).
+2. **.claude/settings.json**: a PreToolUse entry, matcher `Bash|Read|Edit|Write|Grep|NotebookEdit`,
+   command `node scripts/guard-env.js`, next to guard-db.js's entry.
+3. **.claude/agents/public-repo-scrubber.md (new)**: `model: sonnet`, tools Bash, Read. Given a PR
+   number (or a branch), it reads the list at `%USERPROFILE%\Desktop\Naoki\AuditApp-Assets\people\
+   private-terms.txt` (one word or phrase a line; `#` lines are comments), runs
+   `git diff origin/main...HEAD` (added lines only) and matches each word as a whole word, any
+   capitals. It answers only `PRIVATE WORDS: PASS`, `PRIVATE WORDS: FAIL <file>:<line>` (one line per
+   hit, never the word or the line's text) or `PRIVATE WORDS: SKIPPED (no word list)`. It never edits,
+   comments, commits or prints the list.
+4. **.claude/commands/naoki-qs.md**: section 4's "Two subagents only" becomes three (ADR-150);
+   section 5 runs public-repo-scrubber after pr-reviewer, and a FAIL is a fix round like a reviewer
+   FAIL (remove or reword the private words, push, run it again); SKIPPED is reported, not blocking.
+   Section 8's report gains the line. A step whose Touches has server/db/schema.sql follows
+   `.claude/skills/schema-change/SKILL.md` in section 4.
+5. **.claude/commands/continue.md**: before its push, run public-repo-scrubber; FAIL stops the push.
+6. **.claude/skills/schema-change/SKILL.md (new)**, `disable-model-invocation: true` (read by the
+   commands, not auto-loaded): the checklist for a step that changes the schema:
+   - a new table: `CREATE TABLE IF NOT EXISTS` in schema.sql (beta.db gains it at its next start);
+   - a changed table: schema.sql AND a guarded step in server/db/migrate.js (CREATE TABLE IF NOT
+     EXISTS never changes a table that exists), with its test in migrate.test.js, as
+     migrateStockReceiptsNullableDestination does;
+   - every new write path: scripts/write-path-allowlist.json loses the entries the step writes, and
+     `npm run audit:write-paths` stays clean;
+   - seeds and fixtures: seed-data.json, seed-data-B.json, commissary-seed-data.json and their
+     tests, when the table holds starting data;
+   - backups: server/db/backup.js needs no change for a new table (VACUUM INTO copies it); a file
+     kept beside the database does;
+   - docs: data-model.md is Cowork's, at the step's close (not on the step's branch).
+7. **server/guardEnv.test.js (new)**: Read of `.env`, `C:\x\.env`, `.env.local` blocked; Read of
+   `.env.example` and of `envFile.js` allowed; Bash `cat .env`, `Get-Content .env`, `type .env`,
+   `node -e "require('fs').readFileSync('.env')"` blocked; `cat .env.example` and `npm run verify`
+   allowed; Grep with path `.env` blocked; bad JSON allowed.
+
+Edge states: Blocked - the message above. Empty - no word list on the machine: SKIPPED, reported.
+Failure - the scrubber cannot run git: SKIPPED with the reason, reported. Two devices - none.
+
+Touches: scripts/guard-env.js (new), server/guardEnv.test.js (new), .claude/settings.json,
+.claude/agents/public-repo-scrubber.md (new), .claude/skills/schema-change/SKILL.md (new),
+.claude/commands/naoki-qs.md, .claude/commands/continue.md.
+
+No click-through (no page). The reviewer checks the hook with the test file and one blocked Read in
+the session.
+
+Not in scope: the word list's contents (Naoki's, off the repo); the test-after-edit hook, an LSP
+plugin and the security plugin (left for later, ADR-150); a force-push hook (run-queue.ps1 and branch
+protection already cover it).
 
 ## Step token-diet - the click-through in its own subagent; the rules digest (A17, 2026-11-23)
 **CLOSED 2026-11-23, PR #96 (`12b5e65`).**
