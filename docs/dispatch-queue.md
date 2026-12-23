@@ -205,7 +205,7 @@ is. Read the step's own section in `session-status.md` before starting.
 > Main was red on 12-14 with no code change: a roster test's fixed dates met the real today. PR #152
 > (test only, `3ad322c`) fixed it; verify is green again.
 
-> **2026-12-24 (ADR-148, ADR-149) - Order now: photo-import -> photo-import-folder -> portion-out ->
+> **2026-12-24 (ADR-148, ADR-149, ADR-150) - Order now: photo-import -> dev-guards -> photo-import-folder -> portion-out ->
 > purchaser-run -> receive -> other-expenses.** Naoki confirmed #149, ADR-146 and ADR-147's rules.
 > The photo lines come from our workbook and import by themselves from a Drive folder
 > (photo-import-folder, new); a dish's portions out are specced (portion-out). Before Code builds
@@ -213,6 +213,8 @@ is. Read the step's own section in `session-status.md` before starting.
 > and tally tabs (a docs PR names it checked). forequarter is runnable (the switch is official;
 > Kare-Kare becomes a portion row): data only, any time, shares no file with the chain.
 > recipe-change-day (new, 2 files): before the restaurant PC switches its recipes to Forequarter.
+> dev-guards (ADR-150): right after photo-import. From 12-24 every Code run is Opus 5.6; a step line
+> that says "Sonnet, High" reads as Opus 5.6, Medium (Naoki).
 
 #### Fable fixes (2026-11-17)
 
@@ -288,6 +290,13 @@ Data only; an existing database changes in Settings. Naoki's lane, after the off
 forequarter".
 **2026-12-24:** runnable: the switch is official (Naoki); D044 Kare-Kare becomes BATCH_PREPPED (a
 portion row, 0.3 kg forequarter per portion made). Sonnet, High. See the spec's 2026-12-24 block.
+
+### Step dev-guards - .env never read; private words checked before a merge; a schema checklist  [blocked: photo-import (order)]
+Touches: scripts/guard-env.js, scripts/scrub-diff.js, server/guardEnv.test.js, server/scrubDiff.test.js, .claude/settings.json, .claude/skills/schema-change/SKILL.md, .claude/commands/naoki-qs.md, .claude/commands/continue.md
+**2026-12-24:** ADR-150 (Naoki). A PreToolUse hook blocks reading or printing .env; a script checks
+each PR's added lines against a word list off the repo (PASS / FAIL file:line / SKIPPED, never the
+word) as a /naoki-qs merge gate; a schema-change skill the commands follow for schema steps. No app
+code. Opus 5.6, Medium. Full spec: session-status.md -> "Step dev-guards".
 
 ### Step recipe-change-day - a recipe change counts from the whole day it is made, never twice  [runnable]
 Touches: server/routes/settings.js, server/routes/settings.test.js
@@ -909,7 +918,7 @@ Permissions and data integrity: Opus, High. PUBLIC -> click-through. Full spec: 
 **2026-12-24:** Naoki confirmed the format and rules; the lines now come from our workbook (ADR-148).
 Build as written.
 
-### Step photo-import-folder - the photo lines import by themselves from a Drive folder  [blocked: photo-import (code)]
+### Step photo-import-folder - the photo lines import by themselves from a Drive folder  [blocked: photo-import (code); dev-guards (order)]
 Touches: server/engines/photoImport.js, server/engines/photoImportFolder.js, server/engines/photoImportFolder.test.js, server/routes/photoImport.js, server/routes/photoImport.test.js, server/index.js, public/photo-import.html, .env.example, scripts/restaurant-pc.bat
 **2026-12-24:** ADR-148. .env's PHOTO_IMPORT_DIR and PHOTO_IMPORT_AUTO; the app reads the folder's
 app-import.tsv at start and every 30 minutes and imports a complete file (its "# end" line) with

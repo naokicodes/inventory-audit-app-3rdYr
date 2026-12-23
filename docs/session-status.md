@@ -132,7 +132,7 @@ the runner reads the last count line in each file.
 **Decision records - from 2026-10-20 (ADR-001).** New and harvested decisions live in
 `docs/decisions/` (one file each, with the why); retired handoffs live in
 `docs/archive/handoffs/` (history, not current). Recorded so far: ADR-001
-to ADR-149; the index, and a map from handoff item numbers to records, is in
+to ADR-150; the index, and a map from handoff item numbers to records, is in
 `docs/decisions/README.md`. If an entry here and an ADR
 disagree, that is a bug: ask Naoki and fix both the same day.
 
@@ -140,7 +140,7 @@ disagree, that is a bug: ask Naoki and fix both the same day.
 
 - **Confirmed by Naoki (05:15, 05:19, "recs"):** #149's five choices as built (step po-lines' 2026-12-14
   block); ADR-146's details; ADR-147's line format and rules. The queue stands: photo-import, then
-  photo-import-folder, then portion-out, then purchaser-run, receive and other-expenses. Before Code
+  dev-guards (added the same morning, ADR-150), then photo-import-folder, then portion-out, then purchaser-run, receive and other-expenses. Before Code
   builds any of those last three, Cowork checks it once against our workbook's receipts and tally
   tabs (off the repo), so the app and the workbook do not each build a receipts system.
 - **The lines come from our workbook (ADR-148):** Claude Duet reads the landing photos every day into
@@ -151,8 +151,8 @@ disagree, that is a bug: ask Naoki and fix both the same day.
   05:22):** a script in the workbook writes the sure and checked lines every hour to a private Drive
   folder; Drive for desktop copies it onto the restaurant PC; the app checks the folder at start and
   every 30 minutes and imports with ADR-147's rules. The first file is pressed by a person, then it
-  runs alone. A folder import is marked as Duet's, with no login. New step photo-import-folder, right
-  after photo-import. This reverses ADR-147 point 1 and ADR-146 point 5 for these lines (Naoki).
+  runs alone. A folder import is marked as Duet's, with no login. New step photo-import-folder, after
+  photo-import and dev-guards. This reverses ADR-147 point 1 and ADR-146 point 5 for these lines (Naoki).
 - **The app stays on the restaurant PC (Naoki, 05:19, "Recs"):** the live database stays on its own
   disk (a synced folder can damage it); every backup is also copied to a Drive folder beside the import
   folder, private to Naoki (ADR-105's copy folder; not shared with the management, since the backups
@@ -165,6 +165,10 @@ disagree, that is a bug: ask Naoki and fix both the same day.
 - **Forequarter is official (L1, 05:33; Naoki's words 05:28):** Naoki says the braised beef, the nilaga and Kare-Kare are
   all forequarter, portioned by grams only at prepping; once portioned, grams no longer matter. Step
   forequarter is runnable, and **Kare-Kare becomes a portion row (L2)** like the other two.
+- **Dev guards (ADR-150; Naoki 06:21, from the Claude Code Setup recommender):** a hook stops Claude
+  reading `.env`; a script checks each PR's added lines for private words from a list kept off the
+  repo (no model sees the list); a schema-change checklist. Step dev-guards, after photo-import and before photo-import-folder. **From 12-24 every
+  Code run is Opus 5.6** (Low to High); Sonnet 5.6 only for the smoke list and subagents (Naoki).
 - **Landing and PO notes (IRL):** in docs/areas/meat-landing.md and supplier-orders.md, 2026-12-24.
   The meat requests to the commi (where they are written) go against older notes: see commissary.md.
 
@@ -7282,6 +7286,89 @@ Touches: server/routes/settings.js, server/routes/settings.test.js.
 
 Not in scope: changing past recipe lines; the forequarter seed (its own step).
 
+## Step dev-guards - .env is never read by Claude; private words checked before a merge; a schema checklist (A0, 2026-12-24)
+
+Decided 2026-12-24 (ADR-150; Naoki). After photo-import (it shares no file with it, but one build at
+a time). No app code, no schema. Opus 5.6, Medium.
+
+What Naoki sees: nothing new to do, except keeping the word list current. A Claude Code session that
+tries to open or print `.env` is stopped with a short message; a `/naoki-qs` report gains one line,
+"Private words: PASS" (or FAIL with files and lines, or SKIPPED with the reason).
+
+1. **scripts/guard-env.js (new)**, the same shape as scripts/guard-db.js (stdin JSON, exit 2 blocks
+   with a message on stderr, exit 0 allows). A protected name is `.env`, or `.env.` followed by
+   anything, any capitals, except exactly `.env.example` (so `.env.example.bak` is protected):
+   - Read, Edit, Write, NotebookEdit: blocked when the file's base name is protected (any folder;
+     Windows and POSIX paths).
+   - Grep: blocked when its path or glob names a protected file.
+   - Bash: blocked when the command holds a protected name as a word, whatever the verb (cat, type,
+     more, less, head, tail, Get-Content, gc, Select-String, findstr, grep, rg, sed, awk, cp, copy,
+     node -e, python -c). Also blocked: `grep -r`/`-R`, `findstr /s`, `Select-String ... -Recurse`
+     and `Get-ChildItem -Recurse | Get-Content` run over the repo root without excluding `.env`
+     (`--exclude=.env*`, `-Exclude .env*`). A command that names only `.env.example` passes.
+   - The message: "Blocked: .env holds the tokens and the passwords and never goes into a
+     transcript. Use .env.example, or ask Naoki to check the value himself."
+   - Input that is not JSON: allow (as guard-db.js does).
+   - Known limits (ADR-150 point 1): a name built at run time is not caught; CLAUDE.md's rule
+     covers it.
+2. **.claude/settings.json**: a PreToolUse entry, matcher `Bash|Read|Edit|Write|Grep|NotebookEdit`,
+   command `node scripts/guard-env.js`, next to guard-db.js's entry.
+3. **scripts/scrub-diff.js (new)**: `node scripts/scrub-diff.js [<base>]` (default `origin/main`).
+   - The list: `PRIVATE_TERMS_FILE` from the environment, else
+     `%USERPROFILE%\Desktop\Naoki\AuditApp-Assets\people\private-terms.txt` (Windows) or
+     `~/Desktop/Naoki/AuditApp-Assets/people/private-terms.txt`. One word or phrase a line; blank and
+     `#` lines skipped.
+   - The lines: `git diff <base>...HEAD -U0`, added lines only, with their file and new line number.
+   - A match: the word as a whole word (letters, digits, `-` and `'` count as word characters), any
+     capitals.
+   - Output, and nothing else: `PRIVATE WORDS: PASS`; or one `PRIVATE WORDS: FAIL <file>:<line>` per
+     hit; or `PRIVATE WORDS: SKIPPED (<reason>)` (no list, an empty list, git failed). Exit 0 on PASS,
+     1 on FAIL, 2 on SKIPPED. It never prints a word, a line's text or the list.
+4. **.claude/commands/naoki-qs.md**: section 5 runs `node scripts/scrub-diff.js` after pr-reviewer.
+   FAIL is a fix round like a reviewer FAIL (open the named lines, remove or reword the private
+   word, push, run it again); SKIPPED stops the merge with "Put the word list back first." Section 8's
+   report gains the line. A step whose Touches has server/db/schema.sql follows
+   `.claude/skills/schema-change/SKILL.md` in section 4.
+5. **.claude/commands/continue.md**: before its push, run `node scripts/scrub-diff.js`; FAIL stops the
+   push; SKIPPED is reported and the push goes on (the merge gate catches it).
+6. **.claude/skills/schema-change/SKILL.md (new)**, `disable-model-invocation: true` (read by the
+   commands, not auto-loaded): the checklist for a step that changes the schema:
+   - a new table: `CREATE TABLE IF NOT EXISTS` in schema.sql (beta.db gains it at its next start);
+   - a changed table: schema.sql AND a guarded function in server/db/migrate.js (CREATE TABLE IF NOT
+     EXISTS never changes a table that exists), **imported and called in server/db/connection.js with
+     the others, before schema.sql runs**, with its test in migrate.test.js, as
+     migrateStockReceiptsNullableDestination does;
+   - every new write path: scripts/write-path-allowlist.json loses the entries the step writes, and
+     `npm run audit:write-paths` stays clean;
+   - seeds and fixtures: seed-data.json, seed-data-B.json, commissary-seed-data.json and their
+     tests, when the table holds starting data;
+   - backups: server/db/backup.js needs no change for a new table (VACUUM INTO copies it); a file
+     kept beside the database does;
+   - docs: data-model.md is Cowork's, at the step's close (not on the step's branch).
+7. **server/guardEnv.test.js and server/scrubDiff.test.js (new)**. guardEnv: Read, Edit, Write and
+   NotebookEdit of `.env`, `C:\x\.env`, `.ENV`, `.env.local`, `.ENV.LOCAL`, `.env.example.bak`
+   blocked; Read of `.env.example` and `envFile.js` allowed; Bash `cat .env`, `Get-Content .env`,
+   `type .env`, `node -e "require('fs').readFileSync('.env')"`, `grep -r TOKEN .` blocked; `cat
+   .env.example`, `grep -r TOKEN . --exclude=.env*` and `npm run verify` allowed; Grep with path
+   `.env` or glob `.env*` blocked; bad JSON allowed. scrubDiff (a temporary git repo and list): a
+   hit prints file:line and exit 1, never the word; a word inside a longer word does not hit; no
+   list is SKIPPED, exit 2; PASS exit 0.
+
+Edge states: Blocked - the message above. Empty - no or an empty word list: SKIPPED (blocks the
+merge on the laptop). Failure - git fails: SKIPPED with the reason. Two devices - none.
+
+Touches: scripts/guard-env.js (new), scripts/scrub-diff.js (new), server/guardEnv.test.js (new),
+server/scrubDiff.test.js (new), .claude/settings.json, .claude/skills/schema-change/SKILL.md (new),
+.claude/commands/naoki-qs.md, .claude/commands/continue.md.
+
+No click-through (no page). The reviewer checks the hook with the test files and one blocked Read
+in the session.
+
+Not in scope: the word list's contents (off the repo; Cowork wrote the first one on 2026-12-24); the
+test-after-edit hook, an LSP plugin and the security plugin (later, ADR-150); a force-push hook
+(run-queue.ps1 and branch protection already cover it); names already in docs/archive (two
+nicknames, from before the rule was checked).
+
 ## Step token-diet - the click-through in its own subagent; the rules digest (A17, 2026-11-23)
 **CLOSED 2026-11-23, PR #96 (`12b5e65`).**
 
@@ -8074,8 +8161,8 @@ number).
 **Changed 2026-12-24 (ADR-148; Naoki confirmed ADR-147's format and rules).** The lines come from our
 workbook's Import tab (sure and checked lines only), not the Landing Sheet: wherever this step says
 "our Landing Sheet" or "the Sheet" (the page's box, the Differences' Copy, the click-through's "You
-check"), read "our workbook's Import tab". The folder way comes in step photo-import-folder, right
-after this step. The code is built as written; only the words for the source change.
+check"), read "our workbook's Import tab". The folder way comes in step photo-import-folder, after
+this step and dev-guards. The code is built as written; only the words for the source change.
 
 ## Step photo-import-folder - the photo lines import by themselves from a Drive folder (A0, 2026-12-24)
 
