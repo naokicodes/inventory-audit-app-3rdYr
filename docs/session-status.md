@@ -7231,9 +7231,11 @@ portion row:** in server/db/seed-data.json D044 Kare-Kare's prep_type becomes BA
 Landing counts its portions like the other two (the landing paper does: BEG, NEW, POS, END) and its
 forequarter use comes from portions made (0.3 kg each), not sold. seedData.test.js' D044 test
 follows (prep_type BATCH_PREPPED, recipe M12 0.3). An existing database: an admin sets Kare-Kare's
-prep type in Settings -> Dishes (the edit exists) and adds its recipe line in Settings -> Recipes
-(Forequarter, 0.3 kg per portion), with the braised beef's and the nilaga's lines moved to
-Forequarter, on the day the restaurant PC moves to Forequarter.
+prep type in Settings -> Dishes (the edit exists) and, in Settings -> Recipes, on the switch day:
+ends the braised beef's and the nilaga's old meat lines on the day before, adds their Forequarter
+lines (0.3 kg per portion) from the switch day, and adds Kare-Kare's Forequarter line (0.3 kg) from
+the switch day, so no day counts both. If Settings cannot set a line's end date, the step parks
+with a needs-architect issue instead of guessing.
 Portions of braised beef or nilaga moved into Kare-Kare are counted once by step portion-out
 (ADR-149); the two steps share no file. Data only, still no click-through. Runnable.
 
@@ -8056,9 +8058,13 @@ The file (written by our workbook's script; Cowork's side):
 - One file, `app-import.tsv`, replaced each hour; UTF-8; the paste's line format exactly (the
   photo-import spec, "The lines"), a first line starting with "date" (skipped), at most 2000 lines
   and 200 KB.
-- Its last line is `# end <tab> <number of lines above it, header left out> <tab> <signature>`: the
-  signature is the HMAC-SHA256 (hex) of every byte above that line, keyed with `PHOTO_IMPORT_KEY`
-  (ADR-148 point 6). A file without that line, or whose number does not match, is still being copied:
+- Its last line is `# end <tab> <number of lines above it, header left out> <tab> <made at> <tab>
+  <signature>`: made at is the script's UTC time (ISO 8601); the signature is the HMAC-SHA256 (hex)
+  of every byte above that line followed by the made-at text, keyed with `PHOTO_IMPORT_KEY` (ADR-148
+  point 6). A file made earlier than the newest one already imported: "The folder's file is older
+  than the last one imported." and nothing is written; the same made-at as the last import is read
+  as unchanged. The newest imported made-at is kept in activity_log (each run logs one row, entity
+  'photo_import_folder', with its made-at), so a restart reads it back. A file without that line, or whose number does not match, is still being copied:
   the run waits for the next check and says "The folder's file is not complete yet." A wrong
   signature: "The folder's file is not signed with this PC's key." Both write nothing. A missing
   PHOTO_IMPORT_KEY in .env: the folder block says so and nothing is read.
@@ -8102,8 +8108,8 @@ lines it imported. Two devices - two presses at once: the second finds the lines
 
 Tests (server/engines/photoImportFolder.test.js, server/routes/photoImport.test.js): a complete file
 imports with auto on and writes nothing with it off; no trailer, or a wrong count, writes nothing and
-says why; a wrong signature (or one changed byte in the lines) writes nothing; no key set reads
-nothing; the same file twice writes nothing the second time; a changed number in the next file is
+says why; a wrong signature (or one changed byte in the lines or the made-at) writes nothing; an
+older made-at than the last import writes nothing, also after a restart; no key set reads nothing; the same file twice writes nothing the second time; a changed number in the next file is
 Changed; a staff count stays and is listed; the folder's rows have created_by 'IMPORT:photo', a null
 user id and 'Duet (photo import)' in count_entries and activity_log; a person's later paste of the
 same lines finds them Same; GET folder with no folder set is 404; a head chef without the switch

@@ -34,10 +34,11 @@ the account that owns the workbook (2026-12-12).
    with no user id, and its count history names a system actor, "Duet (photo import)", as Sync
    batch stock does. No login and no new permission; the automatic import is turned on by one
    `.env` setting, `PHOTO_IMPORT_AUTO`.
-6. **The file proves where it came from:** its last line carries the line count and an HMAC-SHA256
-   of the lines above it, made with a key kept only in the workbook script's properties and the
-   restaurant PC's `.env` (`PHOTO_IMPORT_KEY`). A file whose key does not match is refused and
-   nothing is written. So someone who can only edit the Drive folder (a wrong share, a synced copy
+6. **The file proves where it came from, and when:** its last line carries the line count, the time
+   the workbook script made it, and an HMAC-SHA256 of everything above plus that time, made with a key
+   kept only in the workbook script's properties and the restaurant PC's `.env` (`PHOTO_IMPORT_KEY`).
+   A file whose signature does not match the PC's key is refused, and so is a file older than the
+   newest one already imported (an old file put back cannot undo newer numbers); nothing is written. So someone who can only edit the Drive folder (a wrong share, a synced copy
    elsewhere) cannot put numbers into the app. Someone with the restaurant PC's own login could
    already open its database, so the boundary is that login and Naoki's Google account. A bad file
    that passes still never overwrites a person's number, and every row it writes is marked.
