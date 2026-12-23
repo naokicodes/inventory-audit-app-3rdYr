@@ -112,6 +112,7 @@ test("photo-import: the page's words, and no browser pop-ups", () => {
     assert.ok(html.includes(words), words);
   }
   assert.ok(!/\b(alert|confirm|prompt)\(/.test(html));
+  assert.ok(html.includes('[hidden] { display: none !important; }'), 'a display rule never shows a hidden part');
 });
 
 test('the typed sales page reads "Typed sales"', () => {

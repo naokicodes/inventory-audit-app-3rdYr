@@ -10,6 +10,7 @@
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <meta name="theme-color" content="#222121">
   <style>
+    [hidden] { display: none !important; }   /* the display rules below must not show a hidden part */
     label.paste { display: block; font-weight: 600; margin-bottom: 0.4rem; }
     #text, #copy-text { display: block; box-sizing: border-box; width: 100%; padding: 0.6rem; font-size: 0.95rem; white-space: pre; overflow: auto; }
     #text { min-height: 12rem; }
@@ -23,9 +24,11 @@
     table { width: 100%; font-size: 0.9rem; }
     th, td { text-align: left; vertical-align: top; }
     th.num, td.num { text-align: right; font-variant-numeric: tabular-nums; }
-    td.item { min-width: 8rem; font-weight: 600; }
-    td.stored { min-width: 8rem; }
-    td.will { min-width: 11rem; }
+    td.item { font-weight: 600; }
+    td.will { min-width: 6rem; }
+    @media (max-width: 767px) {
+      th, td { padding: 0.4rem 0.3rem; overflow-wrap: anywhere; }
+    }
     .sub { display: block; font-weight: 400; font-size: 0.85rem; color: var(--ink2); }
     .will-write { color: var(--accent-ink); font-weight: 600; }
     .will-same { color: var(--ink2); }
@@ -174,6 +177,7 @@
       $('summary').hidden = false;
       $('import').textContent = s ? `Import ${n}, step aside ${s}` : `Import ${n}`;
       $('import').disabled = n + s === 0;
+      $('import').className = n + s === 0 ? '' : 'main';
       $('import-bar').hidden = false;
       $('preview').className = n + s === 0 ? 'main' : '';   // one main button at a time
       showRows(rows);
