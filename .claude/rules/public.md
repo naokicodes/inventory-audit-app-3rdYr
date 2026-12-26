@@ -26,6 +26,7 @@ this guide lives in `.claude/rules/` and not in `public/`.
 | `suppliers.html`, `po.html` | Suppliers; the day's Order |
 | `dashboard.html` | Stock across sites |
 | `settings.html`, `roles.html`, `history.html`, `sales.html` | Admin: setup, roles, the log, Typed sales |
+| `photo-import.html` | Admin: paste the landing photos' numbers, check them, import |
 
 | Shared file | What it does |
 |---|---|

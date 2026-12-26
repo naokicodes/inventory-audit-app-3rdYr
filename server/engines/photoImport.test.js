@@ -126,12 +126,12 @@ test('parsing: columns, what, number, note and photo length', () => {
 });
 
 test('parsing: MOVE - the same number, " = 2", a bad into number, a one-sided 0', () => {
-  assert.deepStrictEqual(parsedOne(line(D, 'RA', 'Whole', 'MOVE', '1', 'Half')).into, { name: 'Half', number: 1 });
-  assert.deepStrictEqual(parsedOne(line(D, 'RA', 'Whole', 'MOVE', '1', 'Half = 2')).into, { name: 'Half', number: 2 });
+  assert.deepStrictEqual(parsedOne(line(D, 'RA', 'Whole', 'MOVE', '1', 'Half')).into, { name: 'Half', number: 1, given: false });
+  assert.deepStrictEqual(parsedOne(line(D, 'RA', 'Whole', 'MOVE', '1', 'Half = 2')).into, { name: 'Half', number: 2, given: true });
   assert.match(parsedOne(line(D, 'RA', 'Whole', 'MOVE', '1', 'Half = 2,5')).error, /the number after/);
   assert.match(parsedOne(line(D, 'RA', 'Whole', 'MOVE', '1', 'Half = 0')).error, /both above 0, or both 0/);
   assert.match(parsedOne(line(D, 'RA', 'Whole', 'MOVE', '1')).error, /needs the meat/);
-  assert.deepStrictEqual(parsedOne(line(D, 'RA', 'Whole', 'MOVE', '0', 'Half')).into, { name: 'Half', number: 0 });
+  assert.deepStrictEqual(parsedOne(line(D, 'RA', 'Whole', 'MOVE', '0', 'Half')).into, { name: 'Half', number: 0, given: false });
 });
 
 test('a paste: empty, over 2000 lines (the header not counted), over 200 KB', () => {
@@ -158,25 +158,89 @@ test('names: code or name, any capitals and spaces; unknown or inactive ones are
 
 test('a dish and a meat with one name need dish: or meat: in front', () => {
   const fish = meat('Pompano');
-  const plate = dish('Pompano', { prep: 'DIRECT' });
+  const plate = dish('Pompano');
   assert.strictEqual(reasonOf(today('RA', 'Pompano', 'END', '3')), 'a dish and a meat have this name - put dish: or meat: in front');
   assert.strictEqual(importText([today('RA', 'meat: Pompano', 'END', '3'), today('RA', 'DISH:pompano', 'END', '4')].join('\n')).imported, 2);
   assert.strictEqual(one('SELECT quantity FROM ending_actual WHERE meat_id = ?', fish).quantity, 3);
   assert.strictEqual(one('SELECT portions_counted FROM portion_ending_actual WHERE dish_id = ?', plate).portions_counted, 4);
 });
 
-test('two lines for the same number are both refused, naming the lines; nothing is guessed', () => {
-  const id = meat('Twice');
-  const text = [today('RA', 'Twice', 'END', '3'), today('RA', 'twice', 'END', '5'), today('RA', 'Twice', 'NEW', '1')].join('\n');
+test('a made-to-order dish is refused in every kind of line; the app does not count it', () => {
+  const id = dish('Fried Rice', { prep: 'DIRECT' });
+  meat('Rice Meat');
+  for (const cells of [['END', '3'], ['NEW', '3'], ['OUT', '1', 'Wastage'], ['MOVE', '1', 'Rice Meat']]) {
+    assert.strictEqual(reasonOf(today('RA', 'fried rice', ...cells)), 'Fried Rice is made to order; the app does not count it', cells[0]);
+  }
+  assert.strictEqual(importText(today('RA', 'Fried Rice', 'END', '3')).imported, 0);
+  assert.strictEqual(all('SELECT 1 FROM portion_ending_actual WHERE dish_id = ?', id).length, 0);
+});
+
+// ---------- The same number twice in one paste (Decisions 2026-12-27) ----------
+
+test('repeats: two in-house lines for one meat and day import as their sum with both notes, and again is Same', () => {
+  const id = meat('Beef Twice');
+  const text = [
+    today('RA', 'Beef Twice', 'OUT', '0.1', 'Staff Meal / In-House', 'lunch'),
+    today('RA', 'Beef Twice', 'OUT', '1', 'Wastage'),
+    today('RA', 'beef twice', 'OUT', '0.2', 'staff meal / in-house', 'dinner'),
+  ].join('\n');
   const rows = preview(text);
-  assert.deepStrictEqual(rows.map(r => r.status), ['NOT_IMPORTED', 'NOT_IMPORTED', 'NEW']);
-  assert.strictEqual(rows[0].reason, 'lines 1, 2 are for the same number - keep one');
-  const done = importText(text);
+  assert.deepStrictEqual(rows.map(r => [r.line, r.status, r.photo, r.detail]),
+    [[1, 'NEW', '0.3', 'Staff Meal / In-House (lines 1, 3 added)'], [2, 'NEW', '1', 'Wastage']]);
+  assert.strictEqual(importText(text).imported, 2);
+  assert.deepStrictEqual(adjustments(id).map(a => [a.quantity, a.notes]), [[0.3, 'lunch; dinner'], [1, null]]);
+  assert.deepStrictEqual(importText(text), { imported: 0, steppedAside: 0, same: 2, differences: [], notImported: [] });
+  assert.strictEqual(adjustments(id).length, 2);
+});
+
+test('repeats: two NEW lines are added, for a meat and for a dish; the first photo is kept', () => {
+  const beef = meat('Beef Boxes');
+  const tray = dish('Tray Dish');
+  importText([
+    today('RA', 'Beef Boxes', 'NEW', '10', '', 'box 1'), today('RA', 'Beef Boxes', 'NEW', '12.5', '', 'box 2', 'https://photos/9'),
+    today('RA', 'Tray Dish', 'NEW', '4'), today('RA', 'Tray Dish', 'NEW', '6'), today('RA', 'Tray Dish', 'NEW', '1'),
+  ].join('\n'));
+  assert.deepStrictEqual(receipts(beef).map(r => [r.quantity, r.notes, r.photo_path]), [[22.5, 'From the landing photo - box 1; box 2', 'https://photos/9']]);
+  assert.deepStrictEqual(all('SELECT portions_produced FROM prepped WHERE dish_id = ?', tray), [{ portions_produced: 11 }]);
+});
+
+test('repeats: MOVEs add both sides; " = n" on only some of them refuses them all', () => {
+  const whole = meat('Whole Twice');
+  const half = meat('Half Twice');
+  const move = (...cells) => today('RA', 'Whole Twice', 'MOVE', ...cells);
+  const mixed = preview([move('1', 'Half Twice = 2'), move('3', 'Half Twice')].join('\n'));
+  assert.deepStrictEqual(mixed.map(r => r.reason), Array(2).fill('lines 1, 2 - give = n on every line or on none'));
+  const text = [move('1', 'Half Twice = 2'), move('3', 'Half Twice = 6')].join('\n');
+  assert.strictEqual(importText(text).imported, 1);
+  assert.deepStrictEqual([adjustments(whole).map(a => a.quantity), adjustments(half).map(a => a.quantity)], [[4], [-8]]);
+  assert.deepStrictEqual(statusOf(text), ['SAME']);
+  const [plain] = preview([move('1', 'Half Twice'), move('2', 'Half Twice')].join('\n'));
+  assert.deepStrictEqual([plain.photo, plain.detail], ['3', 'into Half Twice (lines 1, 2 added)']);
+});
+
+test('repeats: two equal ENDs count once; two different ENDs are both refused', () => {
+  const equal = meat('End Equal');
+  const equalText = [today('RA', 'End Equal', 'END', '3', '', 'page 1'), today('RA', 'End Equal', 'END', '3.0', '', 'page 1')].join('\n');
+  assert.deepStrictEqual(preview(equalText).map(r => [r.status, r.photo, r.detail]), [['NEW', '3', 'lines 1, 2, the same number']]);
+  assert.strictEqual(importText(equalText).imported, 1);
+  assert.deepStrictEqual(one('SELECT quantity, notes FROM ending_actual WHERE meat_id = ?', equal), { quantity: 3, notes: 'page 1' });
+  assert.strictEqual(all("SELECT 1 FROM count_entries WHERE kind = 'MEAT' AND item_id = ?", equal).length, 1);
+
+  const twice = meat('End Twice');
+  const done = importText([today('RA', 'End Twice', 'END', '3'), today('RA', 'end twice', 'END', '5'), today('RA', 'End Twice', 'NEW', '1')].join('\n'));
   assert.strictEqual(done.imported, 1);
-  assert.deepStrictEqual(done.notImported.map(r => r.line), [1, 2]);
-  assert.strictEqual(all('SELECT 1 FROM ending_actual WHERE meat_id = ?', id).length, 0);
-  // Two OUTs of different types are two numbers.
-  assert.deepStrictEqual(statusOf([today('RA', 'Twice', 'OUT', '1', 'Wastage'), today('RA', 'Twice', 'OUT', '1', 'Spoilage')].join('\n')), ['NEW', 'NEW']);
+  const reason = `lines 1, 2 give two ENDs for End Twice on ${TODAY} - keep one`;
+  assert.deepStrictEqual(done.notImported, [{ line: 1, reason }, { line: 2, reason }]);
+  assert.strictEqual(all('SELECT 1 FROM ending_actual WHERE meat_id = ?', twice).length, 0);
+});
+
+test('repeats: a sum over the limit is refused; a refused line is never part of a sum', () => {
+  const id = meat('Beef Sum');
+  assert.deepStrictEqual(preview([today('RA', 'Beef Sum', 'NEW', '60000'), today('RA', 'Beef Sum', 'NEW', '60000')].join('\n')).map(r => r.reason),
+    Array(2).fill('lines 1, 2 added together: the number is too large - check it'));
+  const done = importText([today('RA', 'Beef Sum', 'NEW', '2'), today('RA', 'Beef Sum', 'NEW', '1,5')].join('\n'));
+  assert.deepStrictEqual([done.imported, done.notImported.map(r => r.line)], [1, [2]]);
+  assert.deepStrictEqual(receipts(id).map(r => r.quantity), [2]);
 });
 
 // ---------- END ----------
@@ -259,6 +323,8 @@ test("NEW of a dish: a Sync batch stock row is replaced, a person's prepped is l
   const [log] = logs('prepped', row.id);
   assert.deepStrictEqual([log.actor, log.action, log.source, JSON.parse(log.before).portions_produced], ['Ada', 'UPDATE', 'MANUAL', 8]);
   assert.deepStrictEqual(statusOf(today('RA', 'Synced', 'NEW', '0')), ['CHANGED']);
+  importText(today('RA', 'Synced', 'NEW', '0'));
+  assert.strictEqual(one('SELECT portions_produced FROM prepped WHERE dish_id = ?', synced).portions_produced, 0);
 
   const typed = dish('Typed');
   db.prepare('INSERT INTO prepped (restaurant_id, dish_id, business_date, portions_produced, created_by_user_id) VALUES (1, ?, ?, 6, ?)').run(typed, TODAY, hugo.id);
@@ -319,6 +385,79 @@ test("NEW of a meat: an imported receipt a person changed on Stock Receipts is t
   const done = importText(today('RA', 'Beef Edited', 'NEW', '10'));
   assert.deepStrictEqual(done.differences, [`${TODAY} RA Beef Edited NEW: photo 10, stored 12 (Hugo)`]);
   assert.strictEqual(receipts(id)[0].quantity, 12);
+});
+
+// What DELETE and PATCH /api/stock-receipts/:id write (no created_by change).
+const staffDeletes = (receipt, actor = 'Hugo') => withTransaction(db, () => {
+  db.prepare("UPDATE stock_receipts SET deleted_at = datetime('now') WHERE id = ?").run(receipt.id);
+  logActivity(db, { actor, entityType: 'stock_receipts', entityId: receipt.id, action: 'DELETE', before: receipt, after: null, source: 'MANUAL' });
+});
+const staffMoves = (receipt, day, actor = 'Hugo') => withTransaction(db, () => {
+  db.prepare('UPDATE stock_receipts SET business_date = ? WHERE id = ?').run(day, receipt.id);
+  logActivity(db, { actor, entityType: 'stock_receipts', entityId: receipt.id, action: 'UPDATE', before: receipt, after: { ...receipt, business_date: day }, source: 'MANUAL' });
+});
+const YESTERDAY = new Date(Date.parse(`${TODAY}T00:00:00Z`) - 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+
+test('NEW of a meat: a delivery the import wrote and a person deleted stays deleted, on every later paste', () => {
+  const id = meat('Beef Deleted');
+  const text = today('RA', 'Beef Deleted', 'NEW', '10');
+  importText(text);
+  staffDeletes(receipts(id)[0]);
+  const [row] = preview(text);
+  assert.deepStrictEqual([row.status, row.stored, row.who], ['STAFF', null, `deleted by Hugo on ${TODAY}`]);
+  const listed = `${TODAY} RA Beef Deleted NEW: photo 10, deleted by Hugo on ${TODAY}`;
+  for (let again = 0; again < 2; again++) {
+    assert.deepStrictEqual(importText(text), { imported: 0, steppedAside: 0, same: 0, differences: [listed], notImported: [] });
+  }
+  assert.deepStrictEqual(statusOf(today('RA', 'Beef Deleted', 'NEW', '14')), ['STAFF'], 'another number for it is still theirs');
+  assert.deepStrictEqual(statusOf(today('RA', 'Beef Deleted', 'NEW', '0')), ['SAME'], 'a 0 says the same as the delete');
+  assert.strictEqual(receipts(id).length, 0);
+  // What they typed instead is what the photo is compared with.
+  staffReceipt(id, 14);
+  assert.deepStrictEqual(statusOf(today('RA', 'Beef Deleted', 'NEW', '14')), ['SAME']);
+  assert.strictEqual(preview(text)[0].difference, `${TODAY} RA Beef Deleted NEW: photo 10, stored 14 (Hugo)`);
+});
+
+test('NEW of a meat: a delivery a person moved to another day stays there, and is not written again', () => {
+  const id = meat('Beef Moved');
+  const text = today('RA', 'Beef Moved', 'NEW', '10');
+  importText(text);
+  staffMoves(receipts(id)[0], YESTERDAY);
+  for (let again = 0; again < 2; again++) {
+    assert.deepStrictEqual(importText(text).differences, [`${TODAY} RA Beef Moved NEW: photo 10, moved to ${YESTERDAY} by Hugo`]);
+  }
+  assert.deepStrictEqual(receipts(id).map(r => [r.business_date, r.quantity]), [[YESTERDAY, 10]]);
+  // On its new day it is a person's number like any other.
+  assert.deepStrictEqual(statusOf(line(YESTERDAY, 'RA', 'Beef Moved', 'NEW', '10')), ['SAME']);
+  assert.deepStrictEqual(statusOf(line(YESTERDAY, 'RA', 'Beef Moved', 'NEW', '11')), ['STAFF']);
+  // Moved back, it stands on its first day again.
+  staffMoves(receipts(id)[0], TODAY);
+  assert.deepStrictEqual(statusOf(text), ['SAME']);
+});
+
+test("NEW of a meat: the import's own withdrawals are never read as a person's delete", () => {
+  const id = meat('Beef Withdrawn');
+  const text = today('RA', 'Beef Withdrawn', 'NEW', '10');
+  importText(text);
+  const [own] = receipts(id);
+  const typed = staffReceipt(id, 9);
+  assert.strictEqual(importText(text).steppedAside, 1);
+  assert.strictEqual(JSON.parse(logs('stock_receipts', own.id).at(-1).after).imported, true);
+  // The person takes their own row away again: nothing of theirs is left.
+  staffDeletes(one('SELECT * FROM stock_receipts WHERE id = ?', typed));
+  assert.deepStrictEqual(statusOf(text), ['NEW']);
+  importText(text);
+  importText(today('RA', 'Beef Withdrawn', 'NEW', '0'));
+  assert.deepStrictEqual(statusOf(text), ['NEW']);
+});
+
+test("NEW of a meat: deleting a delivery moved onto a day leaves that day's own import alone", () => {
+  const id = meat('Beef Moved In');
+  importText([today('RA', 'Beef Moved In', 'NEW', '10'), line(YESTERDAY, 'RA', 'Beef Moved In', 'NEW', '20')].join('\n'));
+  staffMoves(receipts(id).find(r => r.quantity === 10), YESTERDAY);
+  staffDeletes(receipts(id).find(r => r.quantity === 10));
+  assert.deepStrictEqual(statusOf(line(YESTERDAY, 'RA', 'Beef Moved In', 'NEW', '20')), ['SAME']);
+  assert.deepStrictEqual(receipts(id).map(r => r.quantity), [20]);
 });
 
 // ---------- OUT ----------
@@ -407,6 +546,43 @@ test("MOVE: a person's conversion between the same two meats is theirs, and afte
   importText(text);
   assert.deepStrictEqual([adjustments(a).map(r => r.quantity), adjustments(b).map(r => r.quantity)], [[0, 3], [0, -5]]);
   assert.deepStrictEqual(statusOf(text), ['STAFF']);
+});
+
+test("MOVE: a person's conversion the other way round is theirs too, and is listed", () => {
+  const a = meat('Way A');
+  const b = meat('Way B');
+  const text = today('RA', 'Way A', 'MOVE', '3', 'Way B');
+  const from = staffAdjustment(b, 3, 'Portion Conversion');
+  staffAdjustment(a, -3, 'Portion Conversion', from);
+  const [row] = preview(text);
+  assert.deepStrictEqual([row.status, row.stored, row.who, row.beside], ['STAFF', '3', 'Hugo, Way B into Way A', []]);
+  assert.strictEqual(row.difference, `${TODAY} RA Way A MOVE: Hugo entered Way B into Way A; the photo says Way A into Way B`);
+  assert.deepStrictEqual(importText(text).differences, [row.difference]);
+  assert.deepStrictEqual([adjustments(a).map(r => r.quantity), adjustments(b).map(r => r.quantity)], [[-3], [3]], 'nothing written');
+  assert.deepStrictEqual(statusOf(today('RA', 'Way A', 'MOVE', '0', 'Way B')), ['SAME'], 'a 0 says nothing went either way');
+  assert.deepStrictEqual(statusOf(today('RA', 'Way B', 'MOVE', '3', 'Way A')), ['SAME'], "the person's own direction");
+});
+
+test("MOVE: a person's conversion the other way round after an import - the import's pair steps aside", () => {
+  const a = meat('Aside A');
+  const b = meat('Aside B');
+  const text = today('RA', 'Aside A', 'MOVE', '3', 'Aside B');
+  importText(text);
+  const from = staffAdjustment(b, 3, 'Portion Conversion');
+  staffAdjustment(a, -3, 'Portion Conversion', from);
+  const listed = `${TODAY} RA Aside A MOVE: Hugo entered Aside B into Aside A; the photo says Aside A into Aside B`;
+  const done = importText(text);
+  assert.deepStrictEqual([done.imported, done.steppedAside, done.differences], [0, 1, [listed]]);
+  assert.deepStrictEqual([adjustments(a).map(r => r.quantity), adjustments(b).map(r => r.quantity)], [[0, -3], [0, 3]]);
+  assert.deepStrictEqual(statusOf(text), ['STAFF']);
+});
+
+test("MOVE: the photo's own two directions are two moves, neither one a person's", () => {
+  meat('Both A');
+  meat('Both B');
+  const text = [today('RA', 'Both A', 'MOVE', '3', 'Both B'), today('RA', 'Both B', 'MOVE', '1', 'Both A')].join('\n');
+  assert.strictEqual(importText(text).imported, 2);
+  assert.deepStrictEqual(statusOf(text), ['SAME', 'SAME']);
 });
 
 test('MOVE: into itself, into an unknown meat, and with the Portion Conversion type off', () => {

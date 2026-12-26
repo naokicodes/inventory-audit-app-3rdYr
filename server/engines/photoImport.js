@@ -2,14 +2,16 @@
 // as tab-separated lines, checked, then written on one press.
 //
 //   parseLines(text, today)       the lines, each with its number and any error
-//   previewLines(db, user, lines) one result per line; writes nothing
+//   previewLines(db, user, lines) one result per line, repeats of the same
+//                                 number joined into one; writes nothing
 //   importLines(db, user, text)   parses and checks again inside ONE transaction
 //                                 and writes the New, Changed, Replaces and
 //                                 Steps aside lines
 //
 // A person's number always stays. Every data row written here has created_by
 // 'IMPORT:photo'; an ending is the import's own when its newest count_entries
-// row is 'IMPORT'. Rule 13: a photo is a link kept as text, never read.
+// row is 'IMPORT', and a receipt while every activity_log row since it was
+// written carries `imported`. Rule 13: a photo is a link kept as text, never read.
 //
 // Every helper takes the db handle first, like logActivity in activityLog.js.
 
@@ -62,13 +64,14 @@ function dateError(date, today) {
   return date > today || date < firstOfLastMonth ? `${date} is outside last month and this month` : null;
 }
 
-// MOVE's sixth column: "Half", or "Half = 2" when it became another number.
+// MOVE's sixth column: "Half", or "Half = 2" when it became another number
+// (`given`: the line says that number itself).
 function parseInto(text, number) {
   const at = text.lastIndexOf(' = ');
-  if (at === -1) return { name: text, number };
+  if (at === -1) return { name: text, number, given: false };
   const checked = quantity(text.slice(at + 3).trim());
   if (checked.reason) return { error: `the number after " = " ${checked.reason}` };
-  return { name: text.slice(0, at).trim(), number: checked.value };
+  return { name: text.slice(0, at).trim(), number: checked.value, given: true };
 }
 
 function parseLine({ line, raw }, today) {
@@ -126,7 +129,7 @@ function lookups(db, user) {
       if (!items.has(restaurantId)) {
         items.set(restaurantId, {
           MEAT: db.prepare('SELECT id, name FROM meats WHERE restaurant_id = ? AND active = 1').all(restaurantId),
-          PORTION: db.prepare('SELECT id, name FROM dishes WHERE restaurant_id = ? AND active = 1').all(restaurantId),
+          PORTION: db.prepare('SELECT id, name, prep_type FROM dishes WHERE restaurant_id = ? AND active = 1').all(restaurantId),
         });
       }
       return items.get(restaurantId)[kind].filter(i => norm(i.name) === norm(text));
@@ -144,7 +147,10 @@ function findItem(find, restaurant, text) {
   if (meats.length && dishes.length) return { error: 'a dish and a meat have this name - put dish: or meat: in front' };
   if (meats.length + dishes.length === 0) return { error: `${restaurant.code} has no active ${only || 'dish or meat'} called "${name}"` };
   if (meats.length + dishes.length > 1) return { error: `${restaurant.code} has two ${meats.length ? 'meats' : 'dishes'} called "${name}"` };
-  return meats.length ? { kind: 'MEAT', item: meats[0] } : { kind: 'PORTION', item: dishes[0] };
+  if (meats.length) return { kind: 'MEAT', item: meats[0] };
+  // The Landing and the audit read batch-prepped dishes only.
+  if (dishes[0].prep_type !== 'BATCH_PREPPED') return { error: `${dishes[0].name} is made to order; the app does not count it` };
+  return { kind: 'PORTION', item: dishes[0] };
 }
 
 // One parsed line -> the line with the rows it names, or with `reason`.
@@ -178,12 +184,17 @@ function resolve(find, parsed) {
   if (into.length === 0) return refuse(`${restaurant.code} has no active meat called "${name}"`);
   if (into.length > 1) return refuse(`${restaurant.code} has two meats called "${name}"`);
   if (into[0].id === row.target.id) return refuse('a MOVE goes into a different meat');
-  return { ...row, type: find.conversion, into: { ...into[0], number: row.into.number } };
+  return { ...row, type: find.conversion, into: { ...into[0], number: row.into.number, given: row.into.given } };
 }
 
+// Decimals added up, without 0.30000000000000004.
+const total = numbers => Number(numbers.reduce((n, x) => n + x, 0).toFixed(6));
+
 // One number per restaurant, day, item and what (and OUT's type, MOVE's into).
-// Two lines for the same one are both refused: which is right is not guessed.
-function refuseRepeats(rows) {
+// Lines for the same one become one line (Decisions 2026-12-27): NEW, OUT and
+// MOVE are added together, equal ENDs count once. Two different ENDs, or MOVEs
+// where only some say " = n", are all refused: which is right is not guessed.
+function joinRepeats(rows) {
   const groups = new Map();
   for (const row of rows) {
     if (row.reason) continue;
@@ -191,11 +202,41 @@ function refuseRepeats(rows) {
       row.what === 'OUT' ? row.type.id : '', row.what === 'MOVE' ? row.into.id : ''].join('|');
     groups.set(key, [...(groups.get(key) || []), row]);
   }
+  const joined = new Set();
   for (const group of groups.values()) {
     if (group.length < 2) continue;
-    const reason = `lines ${group.map(r => r.line).join(', ')} are for the same number - keep one`;
-    for (const row of group) row.reason = reason;
+    const [first, ...others] = group;
+    const lines = `lines ${group.map(r => r.line).join(', ')}`;
+    const refuse = reason => { for (const row of group) row.reason = reason; };
+    if (first.what === 'END') {
+      if (others.some(r => !same(r.number, first.number))) {
+        refuse(`${lines} give two ENDs for ${first.target.name} on ${first.date} - keep one`);
+        continue;
+      }
+      first.repeats = `${lines}, the same number`;
+    } else {
+      if (first.what === 'MOVE' && others.some(r => r.into.given !== first.into.given)) {
+        refuse(`${lines} - give = n on every line or on none`);
+        continue;
+      }
+      const added = total(group.map(r => r.number));
+      const into = first.what === 'MOVE' ? total(group.map(r => r.into.number)) : 0;
+      const tooLarge = quantity(added).reason || quantity(into).reason;
+      if (tooLarge) {
+        refuse(`${lines} added together: the number ${tooLarge}`);
+        continue;
+      }
+      first.number = added;
+      if (first.what === 'MOVE') first.into = { ...first.into, number: into };
+      first.repeats = `${lines} added`;
+    }
+    // Every added line keeps its note; the same ending's note is not said twice.
+    const notes = group.map(r => r.note).filter(Boolean);
+    first.note = (first.what === 'END' ? [...new Set(notes)] : notes).join('; ');
+    first.photo = (group.find(r => r.photo) || first).photo;
+    for (const row of others) joined.add(row);
   }
+  return rows.filter(row => !joined.has(row));
 }
 
 // ---------- Whose number it is ----------
@@ -251,8 +292,33 @@ function changedByPerson(db, receipt) {
   return { who: newest.actor || NOBODY };
 }
 
+// The import's own receipts that a person took off a day on Stock Receipts,
+// deleted or moved to another day: "restaurant|meat|day" -> what they did. The
+// import's own withdrawals carry `imported` in their log rows.
+function removedReceipts(db) {
+  const removed = new Map();
+  const changes = db.prepare(`
+    SELECT l.timestamp, l.actor, l.action, l.before, l.after, r.restaurant_id, r.meat_id
+      FROM activity_log l JOIN stock_receipts r ON r.id = l.entity_id
+     WHERE l.entity_type = 'stock_receipts' AND l.action IN ('UPDATE', 'DELETE') AND r.created_by = ? ORDER BY l.id
+  `).all(IMPORT_MARK);
+  for (const change of changes) {
+    const after = change.after ? JSON.parse(change.after) : null;
+    if (after && after.imported) continue;
+    const day = JSON.parse(change.before).business_date;
+    if (change.action === 'UPDATE' && after.business_date === day) continue;
+    const who = change.actor || NOBODY;
+    removed.set(`${change.restaurant_id}|${change.meat_id}|${day}`, change.action === 'DELETE'
+      ? `deleted by ${who} on ${businessDate(new Date(`${change.timestamp.replace(' ', 'T')}Z`))}`
+      : `moved to ${after.business_date} by ${who}`);
+  }
+  return removed;
+}
+
 // A meat's NEW: the import's own receipt and every other receipt of that day.
-function storedReceipts(db, row) {
+// With none left, a person who deleted or moved the import's own is the one who
+// decided: nothing came in that day.
+function storedReceipts(db, row, removed) {
   const receipts = db.prepare(`
     SELECT * FROM stock_receipts WHERE restaurant_id = ? AND meat_id = ? AND business_date = ? AND deleted_at IS NULL ORDER BY id
   `).all(row.restaurant.id, row.target.id, row.date);
@@ -267,6 +333,8 @@ function storedReceipts(db, row) {
     else if (r.source === 'COMMISSARY') who.push(`shipment by ${enteredBy(db, r)}`);
     else who.push(enteredBy(db, r));
   }
+  const gone = receipts.length ? null : removed.get(`${row.restaurant.id}|${row.target.id}|${row.date}`);
+  if (gone) return { own: null, person: { quantity: 0, text: null, who: gone, difference: `photo ${fmt(row.number)}, ${gone}` } };
   return {
     own: own.length ? { quantity: sum(own), rows: own, who: importedBy(userName(db, own[0].created_by_user_id)) } : null,
     person: person.length ? { quantity: sum(person), who: names(who) } : null,
@@ -287,22 +355,36 @@ function storedAdjustments(db, row) {
 }
 
 // A MOVE: the linked pairs from this meat into that one, that day. The second
-// row of a pair holds the into number as a negative (allocations.js).
+// row of a pair holds the into number as a negative (allocations.js). A person's
+// conversion the other way round is also theirs (Decisions 2026-12-27), unless
+// the photo's own number is 0: that says nothing went either way.
 function storedMoves(db, row) {
-  const found = db.prepare(`
+  const pairs = db.prepare(`
     SELECT f.id AS from_id, t.id AS to_id, f.quantity, -t.quantity AS into_quantity, f.created_by, f.created_by_user_id
       FROM adjustments t JOIN adjustments f ON f.id = t.linked_adjustment_id
      WHERE f.restaurant_id = ? AND f.meat_id = ? AND t.meat_id = ? AND f.business_date = ? ORDER BY f.id
-  `).all(row.restaurant.id, row.target.id, row.into.id, row.date);
-  const total = pairs => ({
-    quantity: sum(pairs), into: pairs.reduce((n, p) => n + p.into_quantity, 0), rows: pairs,
-  });
-  const own = found.filter(p => p.created_by === IMPORT_MARK);
-  const person = found.filter(p => p.created_by !== IMPORT_MARK);
-  return {
-    own: own.length ? { ...total(own), who: importedBy(userName(db, own[0].created_by_user_id)) } : null,
-    person: person.length ? { ...total(person), who: names(person.map(p => enteredBy(db, p))) } : null,
-  };
+  `);
+  const forward = pairs.all(row.restaurant.id, row.target.id, row.into.id, row.date);
+  const back = pairs.all(row.restaurant.id, row.into.id, row.target.id, row.date);
+  const byPerson = p => p.created_by !== IMPORT_MARK;
+  const found = list => ({ quantity: sum(list), into: list.reduce((n, p) => n + p.into_quantity, 0), rows: list });
+  const own = forward.filter(p => !byPerson(p));
+  let person = null;
+  if (forward.some(byPerson)) {
+    const theirs = forward.filter(byPerson);
+    person = { ...found(theirs), who: names(theirs.map(p => enteredBy(db, p))) };
+  } else if (row.number !== 0 && back.some(byPerson)) {
+    const theirs = found(back.filter(byPerson));
+    const who = names(theirs.rows.map(p => enteredBy(db, p)));
+    const other = `${row.into.name} into ${row.target.name}`;
+    person = {
+      ...theirs,
+      otherWay: true,
+      who: `${who}, ${other}`,
+      difference: `${who} entered ${other}; the photo says ${row.target.name} into ${row.into.name}`,
+    };
+  }
+  return { own: own.length ? { ...found(own), who: importedBy(userName(db, own[0].created_by_user_id)) } : null, person };
 }
 
 // A person's other adjustments of that meat that day: shown, never blocking.
@@ -316,21 +398,21 @@ function besideIt(db, row) {
     .map(a => `${a.type_name} ${fmt(a.quantity)} (${enteredBy(db, a)})`);
 }
 
-const readStored = (db, row) => {
+const readStored = (db, row, removed) => {
   if (row.what === 'END') return storedEnding(db, row);
-  if (row.what === 'NEW') return row.kind === 'MEAT' ? storedReceipts(db, row) : storedPrepped(db, row);
+  if (row.what === 'NEW') return row.kind === 'MEAT' ? storedReceipts(db, row, removed) : storedPrepped(db, row);
   return row.what === 'OUT' ? storedAdjustments(db, row) : storedMoves(db, row);
 };
 
 // Sets row.status, and row.shown (the stored number the preview names).
-function compare(db, row) {
+function compare(db, row, removed) {
   if (row.what === 'END' && row.kind === 'MEAT' && isBlocked(db, 'restaurant', row.restaurant.id, row.target.id, row.date)) {
     const [year, month] = row.date.split('-').map(Number);
     row.reason = `${row.target.name} has no month opening for ${MONTHS[month - 1]} ${year}`;
     return;
   }
-  const stored = readStored(db, row);
-  const matches = s => same(s.quantity, row.number) && (row.what !== 'MOVE' || same(s.into, row.into.number));
+  const stored = readStored(db, row, removed);
+  const matches = s => !s.otherWay && same(s.quantity, row.number) && (row.what !== 'MOVE' || same(s.into, row.into.number));
   // An own adjustment already set to 0 counts nothing, so it never steps aside.
   const ownCounts = stored.own && (row.what === 'NEW' || !same(stored.own.quantity, 0) || (stored.own.into && !same(stored.own.into, 0)));
   row.own = stored.own || stored.guess || null;
@@ -349,25 +431,38 @@ function compare(db, row) {
   }
 }
 
-// Every line, resolved and compared with what is stored now.
+// Every line, resolved, repeats joined, and compared with what is stored now.
 function check(db, user, lines) {
   const find = lookups(db, user);
-  const rows = lines.map(l => resolve(find, l));
-  refuseRepeats(rows);
+  const rows = joinRepeats(lines.map(l => resolve(find, l)));
+  const removed = removedReceipts(db);
   for (const row of rows) {
-    if (!row.reason) compare(db, row);
+    if (!row.reason) compare(db, row, removed);
     if (row.reason) row.status = 'NOT_IMPORTED';
   }
   return rows;
 }
 
 const photoText = row => (row.what === 'MOVE' ? pairText(row.number, row.into.number) : fmt(row.number));
-const storedText = row => (row.shown ? (row.what === 'MOVE' ? pairText(row.shown.quantity, row.shown.into) : fmt(row.shown.quantity)) : null);
+const storedText = row => {
+  if (!row.shown || row.shown.text === null) return null;
+  return row.what === 'MOVE' ? pairText(row.shown.quantity, row.shown.into) : fmt(row.shown.quantity);
+};
 const isDifference = row => row.status === 'STAFF' || row.status === 'STEPS_ASIDE';
 const differenceText = row => `${row.date} ${row.restaurant.code} ${row.target.name} ${row.what}: `
-  + `photo ${photoText(row)}, stored ${storedText(row)} (${row.shown.who})`;
+  + (row.shown.difference || `photo ${photoText(row)}, stored ${storedText(row)} (${row.shown.who})`);
 
-// What the page shows for one line. A refused line shows only its own text.
+// Under END, NEW, OUT or MOVE: OUT's type, MOVE's into, and any repeats joined.
+function detailText(row) {
+  let text = '';
+  if (row.what === 'OUT') text = row.type ? row.type.name : row.sixth;
+  if (row.what === 'MOVE') text = `into ${row.into && row.into.id ? row.into.name : row.sixth}`;
+  if (!row.repeats) return text;
+  return text ? `${text} (${row.repeats})` : row.repeats;
+}
+
+// What the page shows for one line (repeats joined into one show as one). A
+// refused line shows only its own text.
 function publicRow(row) {
   const refused = row.status === 'NOT_IMPORTED';
   return {
@@ -378,7 +473,7 @@ function publicRow(row) {
     item: row.target ? row.target.name : row.item,
     kind: row.kind || null,
     what: row.what,
-    detail: row.what === 'OUT' ? (row.type ? row.type.name : row.sixth) : (row.what === 'MOVE' ? `into ${row.into && row.into.id ? row.into.name : row.sixth}` : ''),
+    detail: detailText(row),
     photo: refused ? row.numberText : photoText(row),
     status: row.status,
     reason: row.reason,
@@ -398,8 +493,10 @@ function previewLines(db, user, lines) {
 const receiptRow = (db, id) => db.prepare('SELECT * FROM stock_receipts WHERE id = ?').get(id);
 const receiptNote = row => (row.note ? `From the landing photo - ${row.note}` : 'From the landing photo');
 
+// Every log row the import writes carries `imported`, a withdrawal's too: that
+// is how a person's change or delete of its receipt is told apart.
 function logReceipt(db, user, id, action, before) {
-  const after = action === 'DELETE' ? null : { ...receiptRow(db, id), imported: true };
+  const after = { ...receiptRow(db, id), imported: true };
   logActivity(db, { actor: user.name, entityType: 'stock_receipts', entityId: id, action, before, after, source: 'MANUAL' });
 }
 
