@@ -122,7 +122,8 @@ chat's fresh-sandbox constraint?
   `session-status.md` starts creeping past a few hundred lines again, that
   is the signal to archive, not to keep appending.
 
-- **`graphify`** (github.com/Graphify-Labs/graphify), raised by the project
+- **Removed 2026-12-27 (ADR-152); what follows is history, not setup steps.**
+  **`graphify`** (github.com/Graphify-Labs/graphify), raised by the project
   owner, turns out to be a direct fit for the problem above — confirmed by
   reading its actual docs, not assumed. It builds a local, deterministic
   code+docs graph (`graphify-out/graph.json`) that Claude Code queries

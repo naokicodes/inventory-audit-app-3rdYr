@@ -10,8 +10,8 @@ You change nothing: no edits, no commits, no comments, no approvals, no merges. 
 commands below and report.
 
 Token budget matters: every line you read is paid for. Read exactly what this file names, in the
-narrow way it names it. Never open docs/session-status.md or docs/dispatch-queue.md whole, never
-read graphify-out/, and never paste a whole log.
+narrow way it names it. Never open docs/session-status.md or docs/dispatch-queue.md whole, and never
+paste a whole log.
 
 ## Which kind of review
 
@@ -57,7 +57,7 @@ Read nothing else from session-status.md or dispatch-queue.md.
 
 ```
 git diff --stat origin/main...HEAD
-git diff origin/main...HEAD -- . ':(exclude)package-lock.json' ':(exclude)graphify-out'
+git diff origin/main...HEAD -- . ':(exclude)package-lock.json'
 ```
 
 ## 4. Checks: one line each, PASS or FAIL, with the evidence
@@ -90,7 +90,7 @@ Do not repeat the first review.
 
 ```
 git diff --stat <reviewed commit>..HEAD
-git diff <reviewed commit>..HEAD -- . ':(exclude)package-lock.json' ':(exclude)graphify-out'
+git diff <reviewed commit>..HEAD -- . ':(exclude)package-lock.json'
 ```
 
 For each earlier FAIL line: FIXED or STILL FAILING, with the evidence. Then one line: does the fix

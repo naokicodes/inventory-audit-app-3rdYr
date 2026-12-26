@@ -132,7 +132,7 @@ the runner reads the last count line in each file.
 **Decision records - from 2026-10-20 (ADR-001).** New and harvested decisions live in
 `docs/decisions/` (one file each, with the why); retired handoffs live in
 `docs/archive/handoffs/` (history, not current). Recorded so far: ADR-001
-to ADR-150; the index, and a map from handoff item numbers to records, is in
+to ADR-152; the index, and a map from handoff item numbers to records, is in
 `docs/decisions/README.md`. If an entry here and an ADR
 disagree, that is a bug: ask Naoki and fix both the same day.
 
@@ -1377,7 +1377,8 @@ architect-held 2026-09-15 handoff (local). Build order is in `dispatch-queue.md`
   the core ledger — deferred to that hand-over phase. No operational yield
   chain forms a cycle, so a cycle-guard is defensive-only and also deferred.
 
-- **`graphify-out/` commit policy — settled 2026-09-02.** `graphify-out/` IS
+- **`graphify-out/` commit policy — settled 2026-09-02; ended 2026-12-27: graphify is
+  removed and `graphify-out/` is ignored whole (ADR-152). History:** `graphify-out/` WAS
   committed (it's how a worker gets the graph without regenerating it), but
   only the parts that are *content*. Committed: `graph.json`, `manifest.json`,
   `GRAPH_REPORT.md`, `.graphify_labels.json` + its `.sig`, `.graphify_root`,
@@ -2412,9 +2413,8 @@ one for a dispatched task. Verify each against the current repo before acting.
    right so nothing is broken, but it is a trap for anyone writing tests or a
    new caller. Recorded as a wart; renaming a working API for tidiness is not
    worth the churn.
-4. **`graphify-out/` undecided paths** — cache, `.graphify_labels.json.sig`,
-   the date-stamped directory. Pending a check of graphify's own docs. Partly
-   answered already by the reasoning now written into `.gitignore`.
+4. **Closed 2026-12-27: the `graphify-out/` paths.** Graphify is removed and the whole folder is
+   ignored (ADR-152).
 5. **Do cross-commissary allocations need physical paperwork?** An ALLOCATION
    between commissaries is a real van trip but produces no delivery receipt,
    unlike a restaurant shipment. The stock math is correct either way. Decide
@@ -8157,6 +8157,50 @@ Not in scope: a dish's OUT and MOVE (step portion-out, ADR-147 point 4); the bar
 in the bar Sheet); sales; commissary out; reading photos in the app (rule 13); an undo button (an
 imported END changes on the Landing like any count; an imported NEW or OUT by pasting the right
 number).
+
+**Decisions 2026-12-27 (issue #158; Naoki, 06:08: "the recommendations are correct ... proceed").**
+These override the text above where they differ. Why they lean to the safe side: with ADR-148 the
+folder file (written hourly by our workbook) is checked every 30 minutes and, after the first file
+is pressed by a person, imports by itself, so nobody reads a preview first.
+1. **The same number twice in one paste** (same restaurant, day, item and what; for OUT the same
+   type, for MOVE the same into): NEW, OUT and MOVE lines are **added together** into one line, and
+   their notes are joined with "; " in the order of the lines. For MOVE both sides add: the amount
+   taken, and, where the lines have " = n", the amount made; repeated MOVEs where only some have
+   " = n" are all refused ("Not imported: lines <a>, <b> - give = n on every line or on none"). Two ENDs with the same number count
+   once; two different ENDs for one item and day are both refused: "Not imported: lines <a>, <b>
+   give two ENDs for <item> on <day> - keep one". The sum is what is matched against the stored
+   number, so pasting the same lines again is Same. (Real case: one night's in-house column held two
+   Staff Meal / In-House lines for one meat.)
+2. **A person deleted an imported delivery, or moved it to another day** (Stock Receipts): the
+   person's change stays. The line is not written; it reads "Staff entered" and goes on the
+   Differences list as "deleted by <name> on <date>" or "moved to <day> by <name>". photoImport.js
+   finds these through activity_log (the import's own receipts a person deleted, or whose date a
+   person changed, from that restaurant and day); the import's own withdrawals (Steps aside) are
+   marked so they are told apart. A later paste with a different number for that delivery is still
+   Staff entered.
+3. **A person's conversion the other way round** (the photo says A into B; a person entered B into
+   A that day): either direction counts as a conversion between the same two meats. The line reads
+   "Staff entered" (or Steps aside, when it is the import's own row and a person entered after it)
+   and is listed: "<person> entered <B> into <A>; the photo says <A> into <B>". storedMoves reads
+   both directions.
+4. **A made-to-order dish** (prep type not BATCH_PREPPED) in an END, NEW, OUT or MOVE line is
+   refused: "Not imported: <dish> is made to order; the app does not count it". Only batch-prepped
+   dishes and meats are imported. (Kare-Kare becomes batch-prepped in step forequarter.)
+5. **As built, confirmed:** "counted by" uses the first COUNT or RECOUNT only (the spec; cubic's
+   reading was wrong); someone with the switch only at the commissary opens the page and every line is
+   refused with its reason; an imported delivery whose number a person changed on Stock Receipts is
+   the person's from then on, so the next import never overwrites it: the import writes
+   `"imported": true` inside the `after` JSON of its own activity_log rows (no new column), and a
+   later UPDATE row on that receipt without it is a person's change.
+6. schema.sql's comment on count_entries.entry_type (it names three types, not IMPORT) is fixed in
+   step portion-out, which touches schema.sql; nothing waits on it.
+
+Touches for the fixes: server/engines/photoImport.js, server/engines/photoImport.test.js (already in
+the step's list). Tests: two in-house lines for one meat and day import as their sum with both notes,
+and the same paste again is Same; two equal ENDs import once, two different ENDs are both refused; a
+delivery the import wrote and a person deleted, or moved to another day, is Staff entered and listed,
+also on a second paste; B into A entered by a person blocks the photo's A into B and is listed; a
+made-to-order dish's END is refused; a person-edited imported delivery is not overwritten.
 
 **Changed 2026-12-24 (ADR-148; Naoki confirmed ADR-147's format and rules).** The lines come from our
 workbook's Import tab (sure and checked lines only), not the Landing Sheet: wherever this step says

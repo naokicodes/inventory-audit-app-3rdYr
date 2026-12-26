@@ -90,8 +90,8 @@ if (beta) {
 const status = git('status', '-sb');
 if (status) {
   const [head, ...rest] = status.split('\n');
-  const changed = rest.map(l => l.slice(3)).filter(f => !f.startsWith('graphify-out/'));
-  say(`- This folder: ${head.replace(/^## /, '')}; changed outside graphify-out: ${changed.length ? changed.join(', ') : 'none'}`);
+  const changed = rest.map(l => l.slice(3));
+  say(`- This folder: ${head.replace(/^## /, '')}; changed here: ${changed.length ? changed.join(', ') : 'none'}`);
 }
 say('- Last commits on main:', ...(git('log', '--oneline', '-10', 'origin/main') || '').split('\n').map(l => `  - ${l}`), '');
 
