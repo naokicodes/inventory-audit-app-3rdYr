@@ -2413,9 +2413,8 @@ one for a dispatched task. Verify each against the current repo before acting.
    right so nothing is broken, but it is a trap for anyone writing tests or a
    new caller. Recorded as a wart; renaming a working API for tidiness is not
    worth the churn.
-4. **`graphify-out/` undecided paths (closed 2026-12-27: graphify removed, ADR-152)** — cache, `.graphify_labels.json.sig`,
-   the date-stamped directory. Pending a check of graphify's own docs. Partly
-   answered already by the reasoning now written into `.gitignore`.
+4. **Closed 2026-12-27: the `graphify-out/` paths.** Graphify is removed and the whole folder is
+   ignored (ADR-152).
 5. **Do cross-commissary allocations need physical paperwork?** An ALLOCATION
    between commissaries is a real van trip but produces no delivery receipt,
    unlike a restaurant shipment. The stock math is correct either way. Decide

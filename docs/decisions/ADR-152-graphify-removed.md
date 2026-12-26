@@ -2,8 +2,8 @@
 
 - Status: Accepted 2026-12-27
 - Decided by: Naoki (06:50: uninstall it, after the folder guides are pushed)
-- Supersedes: the 2026-09-02 "graphify-out/ commit policy" entry in session-status.md; ADR-118's rule
-  22 line "graphify or grep" now reads "the folder's guide, then grep"
+- Supersedes: the 2026-09-02 "graphify-out/ commit policy" entry in session-status.md; amends rule 22
+  in docs/rules-for-claude-code.md ("graphify or grep" is now "the folder's guide, then grep")
 
 ## Context
 graphify (a code graph Claude Code can query) was added on 2026-08-31 to stop sessions reading whole
@@ -33,7 +33,9 @@ change in the same PR as the code.
 ## Consequences
 - The old graph stays in git history. It was checked on 2026-12-27: no private notes, names of private
   files, passwords or emails.
-- On each PC that had it, graphify is uninstalled by hand, after pulling this change.
+- On each PC that has it, by hand: before pulling this change, `graphify hook uninstall` and
+  `git checkout -- graphify-out .gitattributes` (local graph changes block the pull); after it,
+  `graphify uninstall --purge` and `uv tool uninstall graphifyy`.
 - CodeGraph, a similar tool, was looked at and not taken: the same blind spot for the pages.
 - `docs/web-vs-claude-code.md` keeps the 2026-08-31 reasoning, marked as history.
 

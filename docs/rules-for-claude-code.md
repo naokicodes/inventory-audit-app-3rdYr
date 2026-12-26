@@ -347,7 +347,7 @@ a code change:
 then `Stop-Process -Id <pid> -Force` (PowerShell), or
 `netstat -ano | findstr :3000` then `taskkill /PID <pid> /F`.
 
-## Rule 22 — Context economy: clear at STEP boundaries, cite sections, query the graph
+## Rule 22 — Context economy: clear at STEP boundaries, cite sections, guides then grep
 
 Added 2026-09-01, from a measured regression: worker sessions that had
 been costing 10k–25k tokens jumped to ~80k. Nothing about the work got

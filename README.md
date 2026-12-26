@@ -29,27 +29,19 @@ If you ran `setup-dev-environment.bat`, all three are already handled.
    changes on restart — check this before relying on that machine for
    ongoing work.
 
-2. **Run these two before anything else.** On a fresh Windows machine
-   they are not optional — without them `npm` and `claude`
-   both fail, and the errors look like failed installs rather than the
-   PATH and policy problems they actually are.
+2. **Run this before anything else.** On a fresh Windows machine it is not
+   optional — without it `npm` and `claude` both fail, and the errors look
+   like failed installs rather than the policy problem they actually are.
    ```
    Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
    ```
-   ```
-   $env:PATH = "$env:USERPROFILE\.local\bin;$env:PATH"
-   ```
-   Both apply to **this window only** and are gone when you close it.
-   That is deliberate on a shared machine. Re-run them at the start of
-   each session until you have restarted VS Code at least once.
+   It applies to **this window only** and is gone when you close it. That is
+   deliberate on a shared machine. Re-run it at the start of each session.
 
-   They install nothing. They tell the current window about tools that
-   are already on disk — which is why the same errors come back in a
-   fresh terminal and look like the install failed.
-
-   If a tool tells you to restart your shell, **don't** — not mid-setup. Restarting discards the
-   execution-policy line above. The `$env:PATH` line does the same job
-   for this window.
+   If `npm` or `claude` is still "not recognized" right after the setup
+   script, close the window and open a new one (then run the line above
+   again): a window that was already open does not see new installs. Restart
+   VS Code itself if you use its terminal.
 
 3. Clone this repo:
    ```
