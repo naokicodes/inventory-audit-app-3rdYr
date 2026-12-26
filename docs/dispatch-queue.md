@@ -915,6 +915,10 @@ END, NEW, and a meat's OUT and MOVE go in; a dish's OUT waits on portion-out. No
 switch import_photos (admins). allocations.js only if the conversion's two-row write is shared.
 Permissions and data integrity: Opus, High. PUBLIC -> click-through. Full spec: session-status.md ->
 "Step photo-import".
+**2026-12-27:** #158 answered (Naoki): repeats of NEW, OUT and MOVE are added together, two different
+ENDs refused; a delivery a person deleted or moved stays theirs; a conversion either way between the
+same two meats is the person's; a made-to-order dish is refused; the rest as built. PR #157 gets the
+fixes (photoImport.js and its test), then merges. Opus 5.6, Medium. Spec: "Decisions 2026-12-27".
 **2026-12-24:** Naoki confirmed the format and rules; the lines now come from our workbook (ADR-148).
 Build as written.
 
