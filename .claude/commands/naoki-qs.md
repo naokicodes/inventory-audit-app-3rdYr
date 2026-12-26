@@ -115,7 +115,7 @@ it yourself: do not hand searching or planning to Explore, Plan or general-purpo
 of which starts from scratch and re-reads the docs. Read the step's own section, never the whole
 file, and always from `origin/main` (ADR-072; the branch's copy can be older than the newest decision
 block): `git show origin/main:docs/session-status.md | awk '/^## Step <step-id> -/{f=1;print;next} /^## /{f=0} f'`. For "who
-calls this", use `graphify query` or grep.
+calls this", grep (`*.html` too).
 
 On the claimed branch, follow `start.md` sections 4 and 5, then `/continue` (the
 `/step` procedure, phases 4 to 7), without pausing for `/continue`. At phase 7 do

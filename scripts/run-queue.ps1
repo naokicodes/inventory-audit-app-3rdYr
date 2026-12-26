@@ -150,7 +150,7 @@ try {
   $reviewTemplate = ($rawReview -replace '(?s)^---.*?---\s*', '')
   $reviewPromptFile = Join-Path $logDir 'review-prompt.txt'
 
-  $allowed = 'Read,Grep,Glob,Edit,Write,Bash(git *),Bash(npm *),Bash(node *),Bash(gh *),Bash(curl *),Bash(graphify *),Bash(ls *),Bash(cat *),Bash(grep *),Bash(head *),Bash(tail *),Bash(wc *),Bash(echo *),Bash(sleep *),Bash(kill *),Bash(taskkill *)'
+  $allowed = 'Read,Grep,Glob,Edit,Write,Bash(git *),Bash(npm *),Bash(node *),Bash(gh *),Bash(curl *),Bash(ls *),Bash(cat *),Bash(grep *),Bash(head *),Bash(tail *),Bash(wc *),Bash(echo *),Bash(sleep *),Bash(kill *),Bash(taskkill *)'
   $denied  = 'Bash(git push --force*),Bash(git push -f*),Bash(git push origin main*),Bash(gh pr merge*),Bash(gh pr review*),Bash(gh repo *),Bash(gh api -X DELETE*)'
 
   $argLine = "-p --output-format json --permission-mode acceptEdits --permission-prompts none " +
