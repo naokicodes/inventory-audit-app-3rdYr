@@ -217,8 +217,8 @@ is. Read the step's own section in `session-status.md` before starting.
 > that says "Sonnet, High" reads as Opus 5.6, Medium (Naoki).
 
 > **2026-12-27 - one exception to ADR-146 (Naoki):** photo-import, recipe-change-day, forequarter and
-> dev-guards are built and merged in a Cowork chat, in that order, through /naoki-qs sections 5 to 7;
-> photo-import-folder and portion-out in a second one. The normal split stays the rule after that.
+> dev-guards are to be built and merged in one Cowork chat, in that order, through /naoki-qs sections
+> 5 to 7; photo-import-folder and portion-out in a second one. Each step's CLOSED line says when it is. The normal split stays the rule after that.
 
 #### Fable fixes (2026-11-17)
 

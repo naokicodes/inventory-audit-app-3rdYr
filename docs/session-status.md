@@ -7289,8 +7289,9 @@ Not in scope: changing past recipe lines; the forequarter seed (its own step).
 **Added 2026-12-27 (Naoki: "Yes, show the message").** Settings -> Recipes ignores a refusal on Add
 and on Remove, so the two 409 messages would never be seen. public/settings.html joins Touches, for
 the messages only: a refused Add shows the server's words beside the Add button and keeps what was
-typed; a refused Remove reloads the lines and shows the words. In the page, never an alert (ADR-093).
-A changed amount already shows its refusal. Click-through, 390px and desktop, Claude checks as Test
+typed; a refused Remove reloads the lines and shows the words. The words show in the page, never in a
+browser pop-up (ADR-093); the two pop-ups the section already has ("Quantity is required." and the
+Remove question) are not this step's. A changed amount already shows its refusal. Click-through, 390px and desktop, Claude checks as Test
 Admin: adding a meat the dish already has is refused in words; a Remove and a changed amount on a
 line another tab already changed are refused in words and the list shows the current line; Add,
 change and Remove still work.
@@ -8219,14 +8220,14 @@ folder import nobody reads a preview first.
    own row still counts, and a person entered on that day a minus number of the same meat and type,
    or a conversion the other way round between the same two meats, the import never withdraws its
    row and never writes the line: the stored number is the import's and the person's together. The
-   line reads Same when that total is the photo's number, else "Staff entered", and is listed with
-   the total and its parts: "photo 2, stored 0 (import 2, <person> -2)"; for a MOVE "<person>
+   line reads Same when that total is the photo's number (and is not listed), else "Staff entered",
+   listed with the total and its parts: "photo 2, stored 0 (import 2, <person> -2)"; for a MOVE "<person>
    entered <B> into <A>; the photo says <A> into <B>; both stay". (This replaces "Steps aside" in
    point 3 above.) Steps aside stays for a person's own entry of the same thing (a plus number of
    that type, a conversion the same way) with no such take-back that day.
 2. **A delivery a person moved onto a day that has its own imported delivery of that meat: both
-   stay.** The moved one never makes that day's import step aside. Same when the two together are
-   the photo's number, else "Staff entered", listed with the total and its parts: "photo 20, stored
+   stay.** The moved one never makes that day's import step aside. Same (not listed) when the two together
+   are the photo's number, else "Staff entered", listed with the total and its parts: "photo 20, stored
    30 (import 20, 10 moved here by <person>)"; the line is never written. A typed receipt or a
    shipment that day still makes the import's own step aside.
 3. **One of the lines for the same number is not right** (its number, its " = n", its note, photo or
