@@ -18,7 +18,7 @@
 | `restaurant-pc.bat` | The restaurant PC's launcher: start, update, restore. A change here reaches the real PC |
 | `backup-db.js`, `restore-db.js` | That launcher |
 | `preview.ps1` | By hand, or `doorbell.ps1`: serves one PR on port 3100 with a throwaway database |
-| `run-queue.ps1`, `doorbell.ps1` | By hand or Task Scheduler: unattended runs. Read `docs/autopilot-guide.md` first |
+| `run-queue.ps1`, `doorbell.ps1` | Unattended runs. Task Scheduler starts the doorbell, which starts run-queue; both also run by hand. Read `docs/autopilot-guide.md` first |
 
 ## Rules here
 

@@ -30,7 +30,8 @@ who is asking, calls an engine (`server/engines`) and answers. Each has its test
    A new path that belongs to a site is added there.
 3. A protected route asks `can(db, user, '<switch>', <site>)` from `server/db/permissions.js`, or
    uses `requireAdmin`: logged out = 401, not allowed = 403. Many reads are open to a logged-out
-   phone on purpose; the note at the top of each file says which.
+   phone on purpose; the note at the top of each file says which. `roles.js` leaves its write checks
+   to `permissions.js` itself.
 
 ## Rules here
 

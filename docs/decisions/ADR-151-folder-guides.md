@@ -33,8 +33,8 @@ for a thing, who opens the transaction, what never to do.
 
 ## Consequences
 - The root CLAUDE.md lists the guides and the upkeep rule.
-- Nothing about graphify changes here. Whether it stays is Naoki's decision after he looks at the
-  graph on his laptop.
+- Nothing about graphify changes here. Naoki decided at 06:50 the same day to remove it; that is its
+  own PR and record.
 - Codex reads AGENTS.md, not CLAUDE.md. When it joins in January 2027, it gets one that points here.
 - A test that every file has a line would be code, so it is not in this docs PR. It becomes a step if
   Naoki wants it, or if the guides drift.
