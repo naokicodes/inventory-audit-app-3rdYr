@@ -234,13 +234,35 @@ test('repeats: two equal ENDs count once; two different ENDs are both refused', 
   assert.strictEqual(all('SELECT 1 FROM ending_actual WHERE meat_id = ?', twice).length, 0);
 });
 
-test('repeats: a sum over the limit is refused; a refused line is never part of a sum', () => {
-  const id = meat('Beef Sum');
+test('repeats: a sum over the limit is refused', () => {
+  meat('Beef Sum');
   assert.deepStrictEqual(preview([today('RA', 'Beef Sum', 'NEW', '60000'), today('RA', 'Beef Sum', 'NEW', '60000')].join('\n')).map(r => r.reason),
     Array(2).fill('lines 1, 2 added together: the number is too large - check it'));
-  const done = importText([today('RA', 'Beef Sum', 'NEW', '2'), today('RA', 'Beef Sum', 'NEW', '1,5')].join('\n'));
-  assert.deepStrictEqual([done.imported, done.notImported.map(r => r.line)], [1, [2]]);
-  assert.deepStrictEqual(receipts(id).map(r => r.quantity), [2]);
+});
+
+test('repeats: one wrong line refuses the others for the same number, and fixed they import as the sum', () => {
+  const id = meat('Beef Typo');
+  meat('Typo Half');
+  const out = (n, type = 'Wastage') => today('RA', 'Beef Typo', 'OUT', n, type);
+  const typo = [out('2'), out('1,5'), out('4', 'Spoilage'), today('RA', 'Beef Typo', 'NEW', '9')].join('\n');
+  assert.deepStrictEqual(preview(typo).map(r => [r.status, r.reason]), [
+    ['NOT_IMPORTED', 'line 2 is for the same number - fix it first'],
+    ['NOT_IMPORTED', 'the number must be a number, 0 or more'],
+    ['NEW', null], ['NEW', null],
+  ]);
+  const done = importText(typo);
+  assert.deepStrictEqual([done.imported, done.notImported.map(r => r.line)], [2, [1, 2]]);
+  assert.deepStrictEqual(adjustments(id).map(a => a.quantity), [4]);
+  importText(typo.replace('1,5', '1.5'));
+  assert.deepStrictEqual(adjustments(id).map(a => a.quantity), [4, 3.5]);
+
+  const reasons = (...lines) => preview(lines.join('\n')).map(r => r.reason);
+  assert.strictEqual(reasons(today('RA', 'Beef Typo', 'MOVE', '1', 'Typo Half = 2'), today('RA', 'Beef Typo', 'MOVE', '1', 'Typo Half = 2,5'))[0],
+    'line 2 is for the same number - fix it first', 'a bad " = n"');
+  assert.strictEqual(reasons(today('RA', 'Beef Typo', 'END', '3'), today('RA', 'Beef Typo', 'END'), today('RA', 'Beef Typo', 'END', 'x'))[0],
+    'lines 2, 3 are for the same number - fix them first', 'too few columns, an ending');
+  // A line that does not say which number it is refuses only itself.
+  assert.deepStrictEqual(reasons(out('2'), out('1,5', 'Gift'), line('2026-02-30', 'RA', 'Beef Typo', 'OUT', '1', 'Wastage'), today('RA', 'Beef Tpyo', 'OUT', '1', 'Wastage'))[0], null);
 });
 
 // ---------- END ----------
@@ -460,6 +482,23 @@ test("NEW of a meat: deleting a delivery moved onto a day leaves that day's own 
   assert.deepStrictEqual(receipts(id).map(r => r.quantity), [20]);
 });
 
+test("NEW of a meat: a delivery moved onto a day with its own import - both stay, and the total is listed", () => {
+  const id = meat('Beef Two');
+  const yesterdays = line(YESTERDAY, 'RA', 'Beef Two', 'NEW', '20');
+  importText([today('RA', 'Beef Two', 'NEW', '10'), yesterdays].join('\n'));
+  staffMoves(receipts(id).find(r => r.quantity === 10), YESTERDAY);
+  const listed = `${YESTERDAY} RA Beef Two NEW: photo 20, stored 30 (import 20, 10 moved here by Hugo)`;
+  for (let again = 0; again < 2; again++) {
+    assert.deepStrictEqual(importText(yesterdays), { imported: 0, steppedAside: 0, same: 0, differences: [listed], notImported: [] });
+  }
+  assert.deepStrictEqual(receipts(id).map(r => r.quantity), [10, 20]);
+  assert.deepStrictEqual(statusOf(line(YESTERDAY, 'RA', 'Beef Two', 'NEW', '30')), ['SAME'], 'the photo says the two together');
+  // A receipt a person typed that day is the same delivery entered twice.
+  db.prepare("INSERT INTO stock_receipts (restaurant_id, meat_id, business_date, quantity, source, created_by_user_id) VALUES (1, ?, ?, 20, 'DIRECT', ?)").run(id, YESTERDAY, hugo.id);
+  assert.strictEqual(importText(yesterdays).steppedAside, 1);
+  assert.deepStrictEqual(receipts(id).map(r => r.quantity), [10, 20], "the moved one and the person's");
+});
+
 // ---------- OUT ----------
 
 test('OUT of a meat: New, Same, Changed in place, and 0 over its own row; a 0 with nothing stored writes nothing', () => {
@@ -501,6 +540,29 @@ test("OUT: a person's entry after an import - the import's own row steps aside",
   assert.strictEqual(importText(text).steppedAside, 1);
   assert.deepStrictEqual(adjustments(id).map(a => a.quantity), [0, 2]);
   assert.deepStrictEqual(statusOf(text), ['SAME']);
+});
+
+test("OUT: a person's minus number takes an import back - both rows stay, and the total is listed", () => {
+  const id = meat('Beef Undo');
+  const text = today('RA', 'Beef Undo', 'OUT', '2', 'Wastage');
+  importText(text);
+  staffAdjustment(id, -2, 'Wastage');
+  const listed = `${TODAY} RA Beef Undo OUT: photo 2, stored 0 (import 2, Hugo -2)`;
+  for (let again = 0; again < 2; again++) {
+    assert.deepStrictEqual(importText(text), { imported: 0, steppedAside: 0, same: 0, differences: [listed], notImported: [] });
+  }
+  assert.strictEqual(getAdjustmentsTotal(db, 1, id, TODAY), 0, 'the undo holds');
+  assert.deepStrictEqual(statusOf(today('RA', 'Beef Undo', 'OUT', '5', 'Wastage')), ['STAFF'], 'another number is not written either');
+  assert.deepStrictEqual(statusOf(today('RA', 'Beef Undo', 'OUT', '0', 'Wastage')), ['SAME']);
+
+  const part = meat('Beef Part');
+  importText(today('RA', 'Beef Part', 'OUT', '2', 'Wastage'));
+  staffAdjustment(part, -1, 'Wastage');
+  assert.strictEqual(preview(today('RA', 'Beef Part', 'OUT', '2', 'Wastage'))[0].difference, `${TODAY} RA Beef Part OUT: photo 2, stored 1 (import 2, Hugo -1)`);
+  // Taken back and entered right: the three together are the day's number.
+  staffAdjustment(part, -1, 'Wastage');
+  staffAdjustment(part, 3, 'Wastage');
+  assert.deepStrictEqual(statusOf(today('RA', 'Beef Part', 'OUT', '3', 'Wastage')), ['SAME']);
 });
 
 test("OUT: a type needing locations or a conversion target, an unknown type, and a dish's OUT are not imported", () => {
@@ -563,18 +625,25 @@ test("MOVE: a person's conversion the other way round is theirs too, and is list
   assert.deepStrictEqual(statusOf(today('RA', 'Way B', 'MOVE', '3', 'Way A')), ['SAME'], "the person's own direction");
 });
 
-test("MOVE: a person's conversion the other way round after an import - the import's pair steps aside", () => {
-  const a = meat('Aside A');
-  const b = meat('Aside B');
-  const text = today('RA', 'Aside A', 'MOVE', '3', 'Aside B');
+test("MOVE: a person's conversion the other way round takes an import back - both pairs stay, and it is listed", () => {
+  const a = meat('Back A');
+  const b = meat('Back B');
+  const text = today('RA', 'Back A', 'MOVE', '1', 'Back B = 2');
   importText(text);
-  const from = staffAdjustment(b, 3, 'Portion Conversion');
-  staffAdjustment(a, -3, 'Portion Conversion', from);
-  const listed = `${TODAY} RA Aside A MOVE: Hugo entered Aside B into Aside A; the photo says Aside A into Aside B`;
-  const done = importText(text);
-  assert.deepStrictEqual([done.imported, done.steppedAside, done.differences], [0, 1, [listed]]);
-  assert.deepStrictEqual([adjustments(a).map(r => r.quantity), adjustments(b).map(r => r.quantity)], [[0, -3], [0, 3]]);
-  assert.deepStrictEqual(statusOf(text), ['STAFF']);
+  const from = staffAdjustment(b, 2, 'Portion Conversion');
+  staffAdjustment(a, -1, 'Portion Conversion', from);
+  const [row] = preview(text);
+  assert.deepStrictEqual([row.status, row.stored, row.who, row.beside], ['STAFF', '0', 'import 1 = 2, Hugo 2 = 1 Back B into Back A', []]);
+  const listed = `${TODAY} RA Back A MOVE: Hugo entered Back B into Back A; the photo says Back A into Back B; both stay`;
+  for (let again = 0; again < 2; again++) {
+    assert.deepStrictEqual(importText(text), { imported: 0, steppedAside: 0, same: 0, differences: [listed], notImported: [] });
+  }
+  assert.deepStrictEqual([getAdjustmentsTotal(db, 1, a, TODAY), getAdjustmentsTotal(db, 1, b, TODAY)], [0, 0], 'the undo holds');
+  assert.deepStrictEqual(statusOf(today('RA', 'Back A', 'MOVE', '0', 'Back B')), ['SAME']);
+  // Taken back and entered right, the same way: together they are the day's number.
+  const right = staffAdjustment(a, 1, 'Portion Conversion');
+  staffAdjustment(b, -3, 'Portion Conversion', right);
+  assert.deepStrictEqual(statusOf(today('RA', 'Back A', 'MOVE', '1', 'Back B = 3')), ['SAME']);
 });
 
 test("MOVE: the photo's own two directions are two moves, neither one a person's", () => {

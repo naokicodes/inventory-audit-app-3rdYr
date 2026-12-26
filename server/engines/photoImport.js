@@ -69,20 +69,22 @@ function dateError(date, today) {
 function parseInto(text, number) {
   const at = text.lastIndexOf(' = ');
   if (at === -1) return { name: text, number, given: false };
+  const name = text.slice(0, at).trim();
   const checked = quantity(text.slice(at + 3).trim());
-  if (checked.reason) return { error: `the number after " = " ${checked.reason}` };
-  return { name: text.slice(0, at).trim(), number: checked.value, given: true };
+  if (checked.reason) return { name, error: `the number after " = " ${checked.reason}` };
+  return { name, number: checked.value, given: true };
 }
 
 function parseLine({ line, raw }, today) {
   const cells = raw.split('\t').map(c => c.trim());
   const [date = '', site = '', item = '', whatText = '', numberText = '', sixth = '', note = '', photo = ''] = cells;
   const parsed = { line, date, site, item, what: whatText.toUpperCase(), numberText, sixth, note, photo };
-  const refuse = error => ({ ...parsed, error });
+  const badDate = dateError(date, today);
+  // A refused line that still says which number it is about (joinRepeats).
+  const refuse = error => ({ ...parsed, error, named: !badDate && WHATS.includes(parsed.what) });
 
   if (cells.length < 5) return refuse('too few columns');
   if (cells.slice(8).some(c => c !== '')) return refuse('too many columns');
-  const badDate = dateError(date, today);
   if (badDate) return refuse(badDate);
   if (!WHATS.includes(parsed.what)) return refuse(`"${whatText}" is not END, NEW, OUT or MOVE`);
   const checked = quantity(numberText);
@@ -153,11 +155,13 @@ function findItem(find, restaurant, text) {
   return { kind: 'PORTION', item: dishes[0] };
 }
 
-// One parsed line -> the line with the rows it names, or with `reason`.
+// One parsed line -> the line with the rows it names, or with `reason`. A line
+// refused for its number keeps that reason, and gets the rows it names if it
+// names them all.
 function resolve(find, parsed) {
   const row = { ...parsed, reason: parsed.error || null };
-  if (row.reason) return row;
-  const refuse = reason => ({ ...row, reason });
+  if (row.reason && !row.named) return row;
+  const refuse = reason => ({ ...row, reason: parsed.error || reason });
 
   const [restaurant, another] = find.sites(row.site);
   if (!restaurant) return refuse(`no active restaurant is called "${row.site}"`);
@@ -179,28 +183,45 @@ function resolve(find, parsed) {
     return { ...row, type };
   }
   if (!find.conversion) return refuse('the Portion Conversion type is missing');
-  const name = row.into.name.replace(/^meat\s*:\s*/i, '');
+  const { number, given, name: intoText } = row.into || parseInto(row.sixth, null);
+  const name = intoText.replace(/^meat\s*:\s*/i, '');
   const into = find.items(restaurant.id, 'MEAT', name);
   if (into.length === 0) return refuse(`${restaurant.code} has no active meat called "${name}"`);
   if (into.length > 1) return refuse(`${restaurant.code} has two meats called "${name}"`);
   if (into[0].id === row.target.id) return refuse('a MOVE goes into a different meat');
-  return { ...row, type: find.conversion, into: { ...into[0], number: row.into.number, given: row.into.given } };
+  return { ...row, type: find.conversion, into: { ...into[0], number, given } };
 }
 
 // Decimals added up, without 0.30000000000000004.
 const total = numbers => Number(numbers.reduce((n, x) => n + x, 0).toFixed(6));
 
-// One number per restaurant, day, item and what (and OUT's type, MOVE's into).
-// Lines for the same one become one line (Decisions 2026-12-27): NEW, OUT and
-// MOVE are added together, equal ENDs count once. Two different ENDs, or MOVEs
-// where only some say " = n", are all refused: which is right is not guessed.
+// Which number a line is about: restaurant, day, item and what (and OUT's type,
+// MOVE's into). Null when it does not name them all.
+function numberKey(row) {
+  if (!row.target || (row.what === 'OUT' && !row.type) || (row.what === 'MOVE' && !(row.into && row.into.id))) return null;
+  return [row.restaurant.id, row.date, row.kind, row.target.id, row.what,
+    row.what === 'OUT' ? row.type.id : '', row.what === 'MOVE' ? row.into.id : ''].join('|');
+}
+
+// Lines for the same number become one line (Decisions 2026-12-27): NEW, OUT
+// and MOVE are added together, equal ENDs count once. Two different ENDs, or
+// MOVEs where only some say " = n", are all refused: which is right is not
+// guessed. Nor is a sum with a wrong line in it: that one is fixed first.
 function joinRepeats(rows) {
   const groups = new Map();
+  const wrong = new Map(); // key -> the refused lines about that number
   for (const row of rows) {
-    if (row.reason) continue;
-    const key = [row.restaurant.id, row.date, row.kind, row.target.id, row.what,
-      row.what === 'OUT' ? row.type.id : '', row.what === 'MOVE' ? row.into.id : ''].join('|');
-    groups.set(key, [...(groups.get(key) || []), row]);
+    const key = numberKey(row);
+    if (key === null) continue;
+    const list = row.reason ? wrong : groups;
+    list.set(key, [...(list.get(key) || []), row]);
+  }
+  for (const [key, bad] of wrong) {
+    const lines = bad.map(r => r.line).join(', ');
+    for (const row of groups.get(key) || []) {
+      row.reason = bad.length === 1 ? `line ${lines} is for the same number - fix it first` : `lines ${lines} are for the same number - fix them first`;
+    }
+    groups.delete(key);
   }
   const joined = new Set();
   for (const group of groups.values()) {
@@ -315,6 +336,12 @@ function removedReceipts(db) {
   return removed;
 }
 
+// The import's own number and what a person did beside it, both counting: the
+// import neither writes the line nor withdraws its own row.
+const together = (own, theirs, parts) => ({
+  quantity: own.quantity + theirs, both: true, who: [`import ${fmt(own.quantity)}`, ...parts].join(', '),
+});
+
 // A meat's NEW: the import's own receipt and every other receipt of that day.
 // With none left, a person who deleted or moved the import's own is the one who
 // decided: nothing came in that day.
@@ -335,56 +362,73 @@ function storedReceipts(db, row, removed) {
   }
   const gone = receipts.length ? null : removed.get(`${row.restaurant.id}|${row.target.id}|${row.date}`);
   if (gone) return { own: null, person: { quantity: 0, text: null, who: gone, difference: `photo ${fmt(row.number)}, ${gone}` } };
-  return {
-    own: own.length ? { quantity: sum(own), rows: own, who: importedBy(userName(db, own[0].created_by_user_id)) } : null,
-    person: person.length ? { quantity: sum(person), who: names(who) } : null,
-  };
+  const stored = own.length ? { quantity: sum(own), rows: own, who: importedBy(userName(db, own[0].created_by_user_id)) } : null;
+  // Beside the import's own, a receipt of the import's that is a person's now was
+  // moved here from another day: two deliveries, both count.
+  if (stored && person.length && person.every(r => r.created_by === IMPORT_MARK)) {
+    const parts = person.map((r, i) => `${fmt(r.quantity)} moved here by ${who[i]}`);
+    return { own: stored, person: together(stored, sum(person), parts) };
+  }
+  return { own: stored, person: person.length ? { quantity: sum(person), who: names(who) } : null };
 }
 
-// An OUT: the adjustments of that meat, day and type.
+// An OUT: the adjustments of that meat, day and type. Allocations has no
+// delete, so a minus number is a person taking an entry back.
 function storedAdjustments(db, row) {
   const found = db.prepare(`
     SELECT * FROM adjustments WHERE restaurant_id = ? AND meat_id = ? AND business_date = ? AND adjustment_type_id = ? ORDER BY id
   `).all(row.restaurant.id, row.target.id, row.date, row.type.id);
   const own = found.filter(a => a.created_by === IMPORT_MARK);
   const person = found.filter(a => a.created_by !== IMPORT_MARK);
-  return {
-    own: own.length ? { quantity: sum(own), rows: own, who: importedBy(userName(db, own[0].created_by_user_id)) } : null,
-    person: person.length ? { quantity: sum(person), who: names(person.map(a => enteredBy(db, a))) } : null,
-  };
+  const stored = own.length ? { quantity: sum(own), rows: own, who: importedBy(userName(db, own[0].created_by_user_id)) } : null;
+  if (stored && !same(stored.quantity, 0) && person.some(a => a.quantity < 0)) {
+    return { own: stored, person: together(stored, sum(person), person.map(a => `${enteredBy(db, a)} ${fmt(a.quantity)}`)) };
+  }
+  return { own: stored, person: person.length ? { quantity: sum(person), who: names(person.map(a => enteredBy(db, a))) } : null };
 }
 
 // A MOVE: the linked pairs from this meat into that one, that day. The second
 // row of a pair holds the into number as a negative (allocations.js). A person's
-// conversion the other way round is also theirs (Decisions 2026-12-27), unless
-// the photo's own number is 0: that says nothing went either way.
+// conversion the other way round is also theirs (Decisions 2026-12-27): beside
+// the import's own pair it takes it back, so both count. With no such pair, a
+// photo's 0 says nothing went either way.
 function storedMoves(db, row) {
   const pairs = db.prepare(`
     SELECT f.id AS from_id, t.id AS to_id, f.quantity, -t.quantity AS into_quantity, f.created_by, f.created_by_user_id
       FROM adjustments t JOIN adjustments f ON f.id = t.linked_adjustment_id
      WHERE f.restaurant_id = ? AND f.meat_id = ? AND t.meat_id = ? AND f.business_date = ? ORDER BY f.id
   `);
-  const forward = pairs.all(row.restaurant.id, row.target.id, row.into.id, row.date);
-  const back = pairs.all(row.restaurant.id, row.into.id, row.target.id, row.date);
   const byPerson = p => p.created_by !== IMPORT_MARK;
-  const found = list => ({ quantity: sum(list), into: list.reduce((n, p) => n + p.into_quantity, 0), rows: list });
-  const own = forward.filter(p => !byPerson(p));
-  let person = null;
-  if (forward.some(byPerson)) {
-    const theirs = forward.filter(byPerson);
-    person = { ...found(theirs), who: names(theirs.map(p => enteredBy(db, p))) };
-  } else if (row.number !== 0 && back.some(byPerson)) {
-    const theirs = found(back.filter(byPerson));
-    const who = names(theirs.rows.map(p => enteredBy(db, p)));
-    const other = `${row.into.name} into ${row.target.name}`;
-    person = {
-      ...theirs,
-      otherWay: true,
-      who: `${who}, ${other}`,
-      difference: `${who} entered ${other}; the photo says ${row.target.name} into ${row.into.name}`,
-    };
-  }
-  return { own: own.length ? { ...found(own), who: importedBy(userName(db, own[0].created_by_user_id)) } : null, person };
+  const summed = list => ({ quantity: sum(list), into: list.reduce((n, p) => n + p.into_quantity, 0), rows: list });
+  const who = list => names(list.map(p => enteredBy(db, p)));
+  const forward = pairs.all(row.restaurant.id, row.target.id, row.into.id, row.date);
+  const theirs = forward.filter(byPerson);
+  const back = pairs.all(row.restaurant.id, row.into.id, row.target.id, row.date).filter(byPerson);
+  const ownPairs = forward.filter(p => !byPerson(p));
+  const own = ownPairs.length ? { ...summed(ownPairs), who: importedBy(userName(db, ownPairs[0].created_by_user_id)) } : null;
+
+  const ownCounts = own && !(same(own.quantity, 0) && same(own.into, 0));
+  if (theirs.length && !(ownCounts && back.length)) return { own, person: { ...summed(theirs), who: who(theirs) } };
+  if (!back.length || (!ownCounts && row.number === 0)) return { own, person: null };
+
+  const other = `${row.into.name} into ${row.target.name}`;
+  const difference = `${who(back)} entered ${other}; the photo says ${row.target.name} into ${row.into.name}`;
+  const taken = summed(back);
+  if (!ownCounts) return { own, person: { ...taken, otherWay: true, who: `${who(back)}, ${other}`, difference } };
+  const added = summed(theirs);
+  const part = p => `${enteredBy(db, p)} ${pairText(p.quantity, p.into_quantity)}`;
+  return {
+    own,
+    person: {
+      quantity: own.quantity + added.quantity - taken.into,
+      into: own.into + added.into - taken.quantity,
+      rows: [...theirs, ...back],
+      both: true,
+      who: [`import ${pairText(own.quantity, own.into)}`,
+        ...theirs.map(p => part(p)), ...back.map(p => `${part(p)} ${other}`)].join(', '),
+      difference: `${difference}; both stay`,
+    },
+  };
 }
 
 // A person's other adjustments of that meat that day: shown, never blocking.
@@ -418,7 +462,10 @@ function compare(db, row, removed) {
   row.own = stored.own || stored.guess || null;
   row.shown = stored.person || stored.own || stored.guess || null;
 
-  if (stored.person) row.status = ownCounts && row.what !== 'END' ? 'STEPS_ASIDE' : (matches(stored.person) ? 'SAME' : 'STAFF');
+  if (stored.person) {
+    const aside = ownCounts && row.what !== 'END' && !stored.person.both;
+    row.status = aside ? 'STEPS_ASIDE' : (matches(stored.person) ? 'SAME' : 'STAFF');
+  }
   else if (stored.guess) row.status = 'REPLACES';
   else if (stored.own) row.status = matches(stored.own) ? 'SAME' : 'CHANGED';
   // On paper a blank and a 0 look alike: only an END of 0 is a count.
