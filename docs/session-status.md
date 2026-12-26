@@ -8160,10 +8160,13 @@ number).
 
 **Decisions 2026-12-27 (issue #158; Naoki, 06:08: "the recommendations are correct ... proceed").**
 These override the text above where they differ. Why they lean to the safe side: with ADR-148 the
-folder file imports by itself every hour after the first week, so nobody reads a preview first.
+folder file (written hourly by our workbook) is checked every 30 minutes and, after the first file
+is pressed by a person, imports by itself, so nobody reads a preview first.
 1. **The same number twice in one paste** (same restaurant, day, item and what; for OUT the same
    type, for MOVE the same into): NEW, OUT and MOVE lines are **added together** into one number, and
-   their notes are joined with "; " in the order of the lines. Two ENDs with the same number count
+   their notes are joined with "; " in the order of the lines. For MOVE both sides add: the amount
+   taken, and, where the lines have " = n", the amount made; repeated MOVEs where only some have
+   " = n" are all refused ("Not imported: lines <a>, <b> - give = n on every line or on none"). Two ENDs with the same number count
    once; two different ENDs for one item and day are both refused: "Not imported: lines <a>, <b>
    give two ENDs for <item> on <day> - keep one". The sum is what is matched against the stored
    number, so pasting the same lines again is Same. (Real case: one night's in-house column held two
@@ -8186,8 +8189,9 @@ folder file imports by itself every hour after the first week, so nobody reads a
 5. **As built, confirmed:** "counted by" uses the first COUNT or RECOUNT only (the spec; cubic's
    reading was wrong); someone with the switch only at the commissary opens the page and every line is
    refused with its reason; an imported delivery whose number a person changed on Stock Receipts is
-   the person's from then on (the import's log rows carry `imported: true`), so the next import
-   never overwrites it.
+   the person's from then on, so the next import never overwrites it: the import writes
+   `"imported": true` inside the `after` JSON of its own activity_log rows (no new column), and a
+   later UPDATE row on that receipt without it is a person's change.
 6. schema.sql's comment on count_entries.entry_type (it names three types, not IMPORT) is fixed in
    step portion-out, which touches schema.sql; nothing waits on it.
 
