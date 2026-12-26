@@ -29,9 +29,9 @@ this guide lives in `.claude/rules/` and not in `public/`.
 
 | Shared file | What it does |
 |---|---|
-| `style.css` | The look: colours as tokens, light and dark |
+| `style.css`, `fonts/` | The look: colours as tokens, light and dark; the app's own font |
 | `manifest.webmanifest`, `icons/` | Add to Home screen |
-| `shell.js` | The top bar and the one menu list, on every page |
+| `shell.js` | The top bar on every page, and the one menu list (the login page shows no menu) |
 | `month-opening.js` | The month opening panel on Landing and Commissary |
 | `draft-store.js` | Keeps unsaved counts through a refresh |
 | `roster-gc.js` | The roster as text for the group chat |

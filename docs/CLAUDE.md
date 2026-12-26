@@ -24,7 +24,7 @@ read that part.
 
 One step's spec, from Bash:
 
-    git show origin/main:docs/session-status.md | awk '/^## Step <step-id> -/{f=1;print;next} /^## /{f=0} f'
+    git show origin/main:docs/session-status.md | awk '/^## Step <step-id> /{f=1;print;next} /^## /{f=0} f'
 
 ## Rules here
 

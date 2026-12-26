@@ -19,7 +19,7 @@ who is asking, calls an engine (`server/engines`) and answers. Each has its test
 | `roles.js` | `/roles*`, `/users/:id/*` | roles |
 | `staff.js` | `/staff*`, `/stations*` | staff |
 | `roster.js` | `/roster/*`, `/tonight*` | roster |
-| `sideItems.js` | `/side-items*` (the path for an item's suppliers is in `suppliers.js`) | no page of its own yet |
+| `sideItems.js` | `/side-items*`, `/side-item-links` (the path for an item's suppliers is in `suppliers.js`) | no page of its own yet |
 | `suppliers.js` | `/suppliers*`, `/side-items/:id/suppliers` | suppliers |
 | `poLines.js` | `/po-lines*` | po (Order) |
 
@@ -28,12 +28,14 @@ who is asking, calls an engine (`server/engines`) and answers. Each has its test
 1. `auth.js` `currentUser` sets `req.user` (null when logged out).
 2. `server/middleware/requireSiteAccess.js` checks the site for the scoped paths listed inside it.
    A new path that belongs to a site is added there.
-3. The route asks `can(user, '<switch>', <site>)` from `server/db/permissions.js`, or uses
-   `requireAdmin`. Logged out = 401, not allowed = 403.
+3. A protected route asks `can(db, user, '<switch>', <site>)` from `server/db/permissions.js`, or
+   uses `requireAdmin`: logged out = 401, not allowed = 403. Many reads are open to a logged-out
+   phone on purpose; the note at the top of each file says which.
 
 ## Rules here
 
-- Numbers and dates from a request go through `server/validate.js`.
+- New number and date fields go through `server/validate.js`. Some older routes still convert by hand:
+  do not copy that.
 - A write to `stock_receipts` or `commissary_yield_log` logs to `activity_log` in the same
   `withTransaction`; their deletes are soft (rule 9). Newer features log too: follow the step's spec.
 - Scoped paths only, never a bare `router.use`: every router shares `/api`, so it would catch the

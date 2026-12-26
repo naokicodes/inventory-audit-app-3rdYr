@@ -18,7 +18,8 @@ subfolder's CLAUDE.md, or a rule in `.claude/rules/` with `paths`, once it opens
 1. **Six guides:** `server/engines`, `server/routes`, `server/db`, `scripts` and `docs` each have a
    `CLAUDE.md`. The one for `public/` is `.claude/rules/public.md`, because the server serves
    everything in `public/` to every phone.
-2. **Each guide has** one line per file (what to open it for), the rules that apply there, and what
+2. **Each guide has** a line for every file except tests and `.gitkeep` (files that belong together may
+   share one; `docs/` lists its subfolders, not their files), the rules that apply there, and what
    never to do. It points to the full rule or doc instead of repeating it, and stays under 80 lines.
 3. **Upkeep:** a PR that adds, renames or removes a file in a guided folder, or changes what it is
    for, updates its line in the same PR. The guide counts as part of the step's Touches. It is a map,
@@ -35,7 +36,8 @@ for a thing, who opens the transaction, what never to do.
 - Nothing about graphify changes here. Whether it stays is Naoki's decision after he looks at the
   graph on his laptop.
 - Codex reads AGENTS.md, not CLAUDE.md. When it joins in January 2027, it gets one that points here.
-- No test checks that every file has a line. If the guides drift, add one.
+- A test that every file has a line would be code, so it is not in this docs PR. It becomes a step if
+  Naoki wants it, or if the guides drift.
 
 ## Reopen only if
 A guide sends a session to the wrong file twice, or keeping them current costs more than they save.

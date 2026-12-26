@@ -12,13 +12,13 @@
 | `npm run shots:roster` | `roster-shots.js` | Roster screenshots, phone and desktop, saved outside the repo |
 | `npm run loyverse:matches` | `loyverse-matches.js` | What each wildcard in the name map caught |
 
-| Not typed by hand | Started by |
+| Other files | What starts them |
 |---|---|
-| `guard-db.js` | A Claude Code hook: blocks deleting the database |
+| `guard-db.js` | A Claude Code hook: blocks deleting `inventory.db` and its `-wal` / `-shm`. Other databases are not covered |
 | `restaurant-pc.bat` | The restaurant PC's launcher: start, update, restore. A change here reaches the real PC |
 | `backup-db.js`, `restore-db.js` | That launcher |
-| `preview.ps1` | Serves one PR on port 3100 with a throwaway database |
-| `run-queue.ps1`, `doorbell.ps1` | Unattended runs. Read `docs/autopilot-guide.md` first |
+| `preview.ps1` | By hand, or `doorbell.ps1`: serves one PR on port 3100 with a throwaway database |
+| `run-queue.ps1`, `doorbell.ps1` | By hand or Task Scheduler: unattended runs. Read `docs/autopilot-guide.md` first |
 
 ## Rules here
 

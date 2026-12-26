@@ -28,11 +28,13 @@ Every engine has its test beside it (`<name>.test.js`).
 - Calculated values are worked out from the input tables every time, never stored (rule 4).
   Formulas, signs and units: `docs/data-model.md`. Positive variance = shortage.
 - `auditEngine.js`, the two commissary engines and the two `loyverse*` files only read. Keep them so.
-- **Who opens the transaction** (a change and its `activity_log` row are saved together):
-  - the engine does: `blindCount`, `monthOpening`, `roster`, `staff`, `stations`, `tonightPicks`,
-    `staffMealSettings`
+- **Who opens the transaction,** so a change and its `activity_log` row are saved together:
+  - the engine does: `roster`, `staff`, `stations`, `tonightPicks`, `staffMealSettings`
   - the route must wrap the call in `withTransaction`: `sideItems`, `suppliers`, `poLines`
-- Bad input throws an Error with `status` 400 and writes nothing.
+  - `blindCount` and `monthOpening` open their own where they write more than one row, and write no
+    `activity_log` row (counts keep their history in `count_entries`)
+- Bad input writes nothing, and comes back in one of two ways. `blindCount` and `monthOpening` return
+  `{ status, error }`, which the route must check; the others throw an Error with a `status`.
 - A date means the business date (8am to 8am, Manila): use `server/businessDay.js`, never the clock.
 - Audit and yield changes are tested with real spreadsheet numbers (rule 6).
 
