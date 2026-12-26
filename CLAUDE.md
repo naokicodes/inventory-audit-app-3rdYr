@@ -8,6 +8,20 @@ Rules:
 - Read graphify-out/GRAPH_REPORT.md only for broad architecture review or when query/path/explain do not surface enough context.
 - After modifying code, run `graphify update .` to keep the graph current (AST-only, no API cost).
 
+## Folder guides (ADR-151)
+
+Each main folder has a short guide: what each file is for, which one to open for a task, and what
+never to do. It loads by itself when you open a file in that folder.
+
+- Guides: `server/engines/CLAUDE.md`, `server/routes/CLAUDE.md`, `server/db/CLAUDE.md`,
+  `scripts/CLAUDE.md`, `docs/CLAUDE.md`, and `.claude/rules/public.md` for `public/`.
+- To find which file to open, read the folder's guide first, then search. Never read a whole folder
+  to find your way.
+- A PR that adds, renames or removes a file in one of these folders, or changes what it is for,
+  updates that file's line in the guide in the same PR. The guide counts as part of every step's
+  Touches. It is a map, not a decision, so ADR-138 does not apply to it.
+- If a guide and the code disagree, the code is right: fix the line.
+
 ## Where to work: Code or Cowork
 
 If the answer is in the repo, the work happens here in Code. If it needs the restaurant, the staff, the Excel workbooks or a design choice across areas, it belongs in Naoki's Cowork (claude.ai Project) chat.
