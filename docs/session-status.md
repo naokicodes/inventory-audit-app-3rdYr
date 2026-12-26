@@ -7286,6 +7286,15 @@ Touches: server/routes/settings.js, server/routes/settings.test.js.
 
 Not in scope: changing past recipe lines; the forequarter seed (its own step).
 
+**Added 2026-12-27 (Naoki: "Yes, show the message").** Settings -> Recipes ignores a refusal on Add
+and on Remove, so the two 409 messages would never be seen. public/settings.html joins Touches, for
+the messages only: a refused Add shows the server's words beside the Add button and keeps what was
+typed; a refused Remove reloads the lines and shows the words. In the page, never an alert (ADR-093).
+A changed amount already shows its refusal. Click-through, 390px and desktop, Claude checks as Test
+Admin: adding a meat the dish already has is refused in words; a Remove and a changed amount on a
+line another tab already changed are refused in words and the list shows the current line; Add,
+change and Remove still work.
+
 ## Step dev-guards - .env is never read by Claude; private words checked before a merge; a schema checklist (A0, 2026-12-24)
 
 Decided 2026-12-24 (ADR-150; Naoki). After photo-import (it shares no file with it, but one build at
@@ -8201,6 +8210,37 @@ and the same paste again is Same; two equal ENDs import once, two different ENDs
 delivery the import wrote and a person deleted, or moved to another day, is Staff entered and listed,
 also on a second paste; B into A entered by a person blocks the photo's A into B and is listed; a
 made-to-order dish's END is refused; a person-edited imported delivery is not overwritten.
+
+**Added 2026-12-27 (Naoki, on the review of PR #157: the recommended answer on all three).** These
+override the text above, "Decisions 2026-12-27" included, where they differ. Why: Allocations has no
+delete, so a minus number or the other way round is how a person takes an entry back; and with the
+folder import nobody reads a preview first.
+1. **A person takes back an imported OUT or MOVE on Allocations: both rows stay.** Where the import's
+   own row still counts, and a person entered on that day a minus number of the same meat and type,
+   or a conversion the other way round between the same two meats, the import never withdraws its
+   row and never writes the line: the stored number is the import's and the person's together. The
+   line reads Same when that total is the photo's number, else "Staff entered", and is listed with
+   the total and its parts: "photo 2, stored 0 (import 2, <person> -2)"; for a MOVE "<person>
+   entered <B> into <A>; the photo says <A> into <B>; both stay". (This replaces "Steps aside" in
+   point 3 above.) Steps aside stays for a person's own entry of the same thing (a plus number of
+   that type, a conversion the same way) with no such take-back that day.
+2. **A delivery a person moved onto a day that has its own imported delivery of that meat: both
+   stay.** The moved one never makes that day's import step aside. Same when the two together are
+   the photo's number, else "Staff entered", listed with the total and its parts: "photo 20, stored
+   30 (import 20, 10 moved here by <person>)"; the line is never written. A typed receipt or a
+   shipment that day still makes the import's own step aside.
+3. **One of the lines for the same number is not right** (its number, its " = n", its note, photo or
+   column count is refused, but it names the same restaurant, day, item and what, and OUT's type or
+   MOVE's into): the other lines for that number are refused too, "Not imported: line <n> is for the
+   same number - fix it first". A line whose date, restaurant, item, what, type or into cannot be
+   read names no number, and refuses only itself.
+
+Touches for these: server/engines/photoImport.js, server/engines/photoImport.test.js. Tests: an
+import of OUT 2 then a person's -2 leaves both rows, stored 0, listed, also on a second paste; a
+person's -1 is stored 1; a plus number still steps aside; an imported conversion then the other way
+round leaves both pairs, listed; a delivery moved onto a day with its own import leaves both, and a
+typed receipt beside them still makes the import step aside; two in-house lines, one with "1,5", are
+both refused, and fixed they import as the sum.
 
 **Changed 2026-12-24 (ADR-148; Naoki confirmed ADR-147's format and rules).** The lines come from our
 workbook's Import tab (sure and checked lines only), not the Landing Sheet: wherever this step says

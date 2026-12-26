@@ -216,6 +216,10 @@ is. Read the step's own section in `session-status.md` before starting.
 > dev-guards (ADR-150): right after photo-import. From 12-24 every Code run is Opus 5.6; a step line
 > that says "Sonnet, High" reads as Opus 5.6, Medium (Naoki).
 
+> **2026-12-27 - one exception to ADR-146 (Naoki):** photo-import, recipe-change-day, forequarter and
+> dev-guards are built and merged in a Cowork chat, in that order, through /naoki-qs sections 5 to 7;
+> photo-import-folder and portion-out in a second one. The normal split stays the rule after that.
+
 #### Fable fixes (2026-11-17)
 
 ### Step stale-saves - a row nobody touched never saves  [runnable]
@@ -299,10 +303,12 @@ word) as a /naoki-qs merge gate; a schema-change skill the commands follow for s
 code. Opus 5.6, Medium. Full spec: session-status.md -> "Step dev-guards".
 
 ### Step recipe-change-day - a recipe change counts from the whole day it is made, never twice  [runnable]
-Touches: server/routes/settings.js, server/routes/settings.test.js
+Touches: server/routes/settings.js, server/routes/settings.test.js, public/settings.html
 **2026-12-24:** found by cubic on #155: a recipe edit counts both the old and the new line on the
 edit day. The old line ends the business day before; the new starts today. Before the restaurant
 PC moves to Forequarter. Sonnet, High. Full spec: session-status.md -> "Step recipe-change-day".
+**2026-12-27 (Naoki):** settings.html joins Touches: Add and Remove show the server's refusal.
+PUBLIC -> click-through. Spec: "Added 2026-12-27".
 
 ### Step token-diet - the click-through in its own subagent; the rules digest  [runnable]
 **CLOSED 2026-11-23, PR #96 (`12b5e65`).**
@@ -919,6 +925,9 @@ Permissions and data integrity: Opus, High. PUBLIC -> click-through. Full spec: 
 ENDs refused; a delivery a person deleted or moved stays theirs; a conversion either way between the
 same two meats is the person's; a made-to-order dish is refused; the rest as built. PR #157 gets the
 fixes (photoImport.js and its test), then merges. Opus 5.6, Medium. Spec: "Decisions 2026-12-27".
+**2026-12-27, later (the review of #157; Naoki):** a person's take-back on Allocations and a delivery
+moved onto a day with its own import both stay beside the import's row; one wrong line refuses the
+others for the same number. Spec: "Added 2026-12-27".
 **2026-12-24:** Naoki confirmed the format and rules; the lines now come from our workbook (ADR-148).
 Build as written.
 
