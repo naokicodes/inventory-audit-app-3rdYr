@@ -8163,7 +8163,7 @@ These override the text above where they differ. Why they lean to the safe side:
 folder file (written hourly by our workbook) is checked every 30 minutes and, after the first file
 is pressed by a person, imports by itself, so nobody reads a preview first.
 1. **The same number twice in one paste** (same restaurant, day, item and what; for OUT the same
-   type, for MOVE the same into): NEW, OUT and MOVE lines are **added together** into one number, and
+   type, for MOVE the same into): NEW, OUT and MOVE lines are **added together** into one line, and
    their notes are joined with "; " in the order of the lines. For MOVE both sides add: the amount
    taken, and, where the lines have " = n", the amount made; repeated MOVEs where only some have
    " = n" are all refused ("Not imported: lines <a>, <b> - give = n on every line or on none"). Two ENDs with the same number count
