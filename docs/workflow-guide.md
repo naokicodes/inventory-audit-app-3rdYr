@@ -75,12 +75,7 @@ scripts, the templates. Per-clone, once:
 
 ```
 gh auth login
-graphify hook install
 ```
-
-`graphify hook install` is easy to skip and expensive to skip. The merge
-driver for `graphify-out/graph.json` lives in local `.git/config` and does
-not travel with a clone. Miss it and the first merge mangles the file.
 
 A collaborator needs **Write** access on the repo — the minimum to push a
 branch. Write also technically permits merging, which is why branch
@@ -324,7 +319,7 @@ state, not a backlog item.
 | Playwright / browser smoke tests | After soft launch, once screens stop moving. Would automate part of the `public/` click-through, which is currently manual and mandatory. |
 | Seed fixture DB for realistic CI | If CI starts missing bugs that only appear with populated data. 25c covered part of this. |
 | Full reconciliation of the authority docs | If `rules-for-claude-code.md`, `engineer-role.md`, and `decision-authority.md` ever actually contradict each other. Pointers were added instead of a restructure. |
-| New Claude Code skills | When a body of knowledge grows past what fits comfortably in a worker's context. Commands cover procedures; skills are for knowledge. Currently only graphify qualifies. |
+| New Claude Code skills | When a body of knowledge grows past what fits comfortably in a worker's context. Commands cover procedures; skills are for knowledge. |
 | Moving the collaborator handoff file into the repo | If it drifts. It is outside version control today, which is the same condition that let the architect notes go stale. |
 
 **`docs/ui-conventions.md` is not on this list.** It is unwritten but not

@@ -136,9 +136,6 @@ than an invented step.
 - **Never** push to `main`. **Never** `git push --force`, on any branch.
   **Never** merge your own pull request
 - `git pull` before you start, every session, no exceptions
-- Run `graphify hook install` once per clone — see README step 4. Skip it
-  and `graphify-out/graph.json` will conflict or mangle on your first
-  merge
 - Do not commit `*.db`, `/uploads/`, or `.env`
 
 ## Before opening a pull request

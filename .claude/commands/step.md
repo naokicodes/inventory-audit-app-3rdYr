@@ -39,8 +39,8 @@ top of it will be blamed on you.
 - `docs/rules-for-claude-code.md` — the standing constraints: its Digest (grep a
   rule's own section when the step touches it).
 
-Use `graphify query "<question>"` for codebase questions rather than
-reading files linearly. Reading large docs top to bottom is one of the
+For codebase questions, open the folder's guide (CLAUDE.md lists them), then
+grep, rather than reading files linearly. Reading large docs top to bottom is one of the
 two things that caused a token cost regression on this project.
 
 **Check the step's stated prerequisites against the code, not against the
@@ -111,17 +111,6 @@ git add <specific paths>
 git commit -m "<short subject>" -m "<what and why>"
 git push -u origin <branch>
 ```
-
-If `graphify-out/` shows as modified in `git status --short`, discard it:
-
-```
-git checkout -- graphify-out/
-```
-
-Graphify refreshes land as their own separate architect commit, never
-folded into a step PR. But leaving them modified in the working tree is
-not the alternative — it hands the next worker an unclean checkout that
-nobody owns and that `git pull` will complain about. Discard, don't stash.
 
 Then fill in `.github/pull_request_template.md` — copy it, complete every
 section, and save the filled copy to a scratch file outside the repo.

@@ -39,7 +39,7 @@ the shared admin password, ADR-098), the later text wins.
 - **20:** commit messages: one subject line and a few short paragraphs. Commands for Naoki: one per
   line, no `&&`, no backslash continuations (PowerShell 5.1).
 - **21:** stop every server you start before you finish.
-- **22:** `/clear` at step boundaries; read the named section, never a whole big file; graphify or grep
+- **22:** `/clear` at step boundaries; read the named section, never a whole big file; the folder's guide, then grep
   for who calls what.
 - **23:** pull first; report doc drift and carry on; confirm a push with `git status -sb`.
 - **24:** never delete, move or overwrite `server/db/inventory.db` or its `-wal` / `-shm` files
@@ -380,8 +380,7 @@ advisory. Keep that line in every prompt.
 Every worker prompt opened with "read `docs/rules-for-claude-code.md`, then
 `docs/session-status.md`" — a cold linear read of a ~2,600-line file plus
 this one, on every dispatch. That instruction is more specific and more
-imperative than `CLAUDE.md`'s standing graphify guidance, so it wins, and
-graphify goes unused. **Cite the section, not the file**: "read the
+imperative than `CLAUDE.md`'s standing guidance, so it wins. **Cite the section, not the file**: "read the
 '23c-ii split into four sub-steps' section," "note rules 16, 21, 22." A
 step's spec still gets read in full — rule 16 requires the step text BE the
 task — but that is one section, not the whole document.
@@ -395,21 +394,8 @@ is the signal to archive, not to keep appending. When archiving, lift any
 still-pending item out of the sections being moved *first*; two were nearly
 buried in this split and had to be rescued deliberately.
 
-**Also tell workers to use graphify for the code half.** It has been
-installed and committed since 2026-08-31 and no worker prompt has ever
-mentioned it. Codebase navigation questions — who consumes this route,
-where is this defined, what breaks if this changes — should go through
-`graphify query "..."` / `graphify path` / `graphify explain` rather than
-grep or whole-file reads. `graphify update .` after changing code.
-
-**Do NOT switch graphify to `--strict`.** It blocks a raw file read and
-redirects to a graph query. The graph indexes code structure; this
-project's source of truth for *what to build* is prose spec in
-`session-status.md`. Strict mode would block the one read a worker must do
-linearly and push it toward a subgraph that cannot represent "the architect
-chose a LEFT JOIN, here is why." That is not a saving, it is a worker
-building from a partial spec. Soft-nudge stays until the graph is proven
-reliable for this repo, per `web-vs-claude-code.md`'s original note.
+**For the code half, use the folder guides (ADR-151), then grep.** graphify was tried here from
+2026-08-31 and removed on 2026-12-27 (ADR-152).
 
 **Not on the list of things to trim**: the full-suite runs and the live
 server check. Those are what catch real problems, repeatedly, and they are

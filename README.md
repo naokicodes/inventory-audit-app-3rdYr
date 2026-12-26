@@ -16,26 +16,22 @@ to wait for an architect.
 - Git
 - Claude Code — the CLI used for implementation work. Installed globally
   via npm; see `docs/engineer-role.md` for how work is scoped.
-- graphify — the knowledge-graph tool this project uses for code
-  navigation. `CLAUDE.md` instructs Claude Code to query it *first* on any
-  codebase question, so without it your very first worker action fails on
-  a command you don't have.
 
-If you ran `setup-dev-environment.bat`, all four are already handled.
+If you ran `setup-dev-environment.bat`, all three are already handled.
 
 ## First-time setup on a new computer
 
 1. If this is a fresh machine with nothing installed yet, run
-   `setup-dev-environment.bat` first — it installs Git, Node.js, VS Code,
-   Claude Code, and graphify.
+   `setup-dev-environment.bat` first — it installs Git, Node.js, VS Code
+   and Claude Code.
 
    ⚠ Some public/shared computers restrict installing software or wipe
    changes on restart — check this before relying on that machine for
    ongoing work.
 
 2. **Run these two before anything else.** On a fresh Windows machine
-   they are not optional — without them `npm`, `claude` and `graphify`
-   all fail, and the errors look like failed installs rather than the
+   they are not optional — without them `npm` and `claude`
+   both fail, and the errors look like failed installs rather than the
    PATH and policy problems they actually are.
    ```
    Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
@@ -51,8 +47,7 @@ If you ran `setup-dev-environment.bat`, all four are already handled.
    are already on disk — which is why the same errors come back in a
    fresh terminal and look like the install failed.
 
-   If a tool tells you to restart your shell (`uv tool update-shell`
-   does), **don't** — not mid-setup. Restarting discards the
+   If a tool tells you to restart your shell, **don't** — not mid-setup. Restarting discards the
    execution-policy line above. The `$env:PATH` line does the same job
    for this window.
 
@@ -82,20 +77,7 @@ If you ran `setup-dev-environment.bat`, all four are already handled.
    git config --global core.editor "code --wait"
    ```
 
-6. Install the graphify git hook — **once per clone, not once per
-   machine**:
-   ```
-   graphify hook install
-   ```
-   This one is easy to skip and the failure is delayed and confusing.
-   `.gitattributes` (committed, shared) declares a merge driver for
-   `graphify-out/graph.json`, but the driver logic lives in local
-   `.git/config`, which never travels with a clone. Skip this and git
-   either errors on an unknown merge driver or silently mangles the graph
-   the first time you merge a branch. If you are working on branches and
-   opening pull requests, you *will* hit this.
-
-7. Run the app:
+6. Run the app:
    ```
    npm run dev
    ```
@@ -149,7 +131,6 @@ server/        <- backend (Express + SQLite)
   **/*.test.js <- the automated tests live next to the code they cover
 public/        <- frontend (plain HTML/CSS/JS, no build step)
 uploads/       <- photo attachments (gitignored — local data only, never committed)
-graphify-out/  <- committed knowledge graph — queried via the CLI, never read raw
 ```
 
 ## What NEVER gets committed (enforced via `.gitignore`)
@@ -191,7 +172,7 @@ only —
 Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
 ```
 — or sidestep it entirely by calling the `.cmd` directly: `npm.cmd`,
-`claude.cmd`, `graphify.cmd`. Prefer `-Scope Process` on a shared
+`claude.cmd`. Prefer `-Scope Process` on a shared
 machine; it dies with the window and leaves nothing relaxed behind you.
 
 **The execution-policy fix stopped working**
@@ -203,16 +184,13 @@ The clone path isn't writable. Use `cd $env:TEMP` and clone there, or
 create `C:\Temp`. Treat anything in `$env:TEMP` as disposable — shared
 machines often wipe it on reboot.
 
-**`setup-dev-environment.bat` step 5 fails with "not recognized"**
-Expected on a first run: winget installed Git/Node/uv but this window's
+**`setup-dev-environment.bat` step 4 fails with "not recognized"**
+Expected on a first run: winget installed Git/Node but this window's
 PATH predates them. Close the window, open a new one, run the script
 again — it skips what's already installed. To fix just that step without
 a full re-run:
 ```
 npm.cmd install -g --allow-scripts=@anthropic-ai/claude-code @anthropic-ai/claude-code
-```
-```
-uv tool install graphifyy
 ```
 
 **Claude Code installed but `claude` misbehaves**
@@ -231,16 +209,6 @@ The file was edited but never saved. Ctrl+S, then run `git status` — it
 must say `modified: <file>` before you stage. "Working tree clean" does
 not mean your change matches `main`; it means your file on disk matches
 your last commit, and both can be wrong together.
-
-**`graphify` not recognized even after `uv tool update-shell` says PATH
-is updated**
-A PATH change does not reach VS Code's integrated terminal until **VS
-Code itself** restarts — closing the terminal panel is not enough. Fix
-the current window with:
-```
-$env:PATH = "$env:USERPROFILE\.local\bin;$env:PATH"
-```
-or close VS Code entirely and reopen it.
 
 ## Working on this project
 See `docs/workflow-guide.md` for how the whole loop runs — setup, the

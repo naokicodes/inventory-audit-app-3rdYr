@@ -132,7 +132,7 @@ the runner reads the last count line in each file.
 **Decision records - from 2026-10-20 (ADR-001).** New and harvested decisions live in
 `docs/decisions/` (one file each, with the why); retired handoffs live in
 `docs/archive/handoffs/` (history, not current). Recorded so far: ADR-001
-to ADR-151; the index, and a map from handoff item numbers to records, is in
+to ADR-152; the index, and a map from handoff item numbers to records, is in
 `docs/decisions/README.md`. If an entry here and an ADR
 disagree, that is a bug: ask Naoki and fix both the same day.
 
@@ -1377,7 +1377,8 @@ architect-held 2026-09-15 handoff (local). Build order is in `dispatch-queue.md`
   the core ledger — deferred to that hand-over phase. No operational yield
   chain forms a cycle, so a cycle-guard is defensive-only and also deferred.
 
-- **`graphify-out/` commit policy — settled 2026-09-02.** `graphify-out/` IS
+- **`graphify-out/` commit policy — settled 2026-09-02; ended 2026-12-27: graphify is
+  removed and `graphify-out/` is ignored whole (ADR-152). History:** `graphify-out/` WAS
   committed (it's how a worker gets the graph without regenerating it), but
   only the parts that are *content*. Committed: `graph.json`, `manifest.json`,
   `GRAPH_REPORT.md`, `.graphify_labels.json` + its `.sig`, `.graphify_root`,
@@ -2412,7 +2413,7 @@ one for a dispatched task. Verify each against the current repo before acting.
    right so nothing is broken, but it is a trap for anyone writing tests or a
    new caller. Recorded as a wart; renaming a working API for tidiness is not
    worth the churn.
-4. **`graphify-out/` undecided paths** — cache, `.graphify_labels.json.sig`,
+4. **`graphify-out/` undecided paths (closed 2026-12-27: graphify removed, ADR-152)** — cache, `.graphify_labels.json.sig`,
    the date-stamped directory. Pending a check of graphify's own docs. Partly
    answered already by the reasoning now written into `.gitignore`.
 5. **Do cross-commissary allocations need physical paperwork?** An ALLOCATION
