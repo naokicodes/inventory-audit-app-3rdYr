@@ -9,6 +9,15 @@
             "command": "node scripts/guard-db.js"
           }
         ]
+      },
+      {
+        "matcher": "Bash|Read|Edit|Write|Grep|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node scripts/guard-env.js"
+          }
+        ]
       }
     ]
   }
