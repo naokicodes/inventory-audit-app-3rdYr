@@ -7246,6 +7246,7 @@ Portions of braised beef or nilaga moved into Kare-Kare are counted once by step
 (ADR-149); the two steps share no file. Data only, still no click-through. Runnable.
 
 ## Step recipe-change-day - a recipe change counts from the whole day it is made, never twice (A0, 2026-12-24)
+**CLOSED 2026-12-27, PR #163 (`252fb23`).**
 
 Found 2026-12-24 (cubic on PR #155; Cowork checked settings.js and auditEngine.js getUsage): a
 recipe edit in Settings ends the old line on today's date and starts the new one on the same date,

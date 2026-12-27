@@ -303,6 +303,7 @@ word) as a /naoki-qs merge gate; a schema-change skill the commands follow for s
 code. Opus 5.6, Medium. Full spec: session-status.md -> "Step dev-guards".
 
 ### Step recipe-change-day - a recipe change counts from the whole day it is made, never twice  [runnable]
+**CLOSED 2026-12-27, PR #163 (`252fb23`).**
 Touches: server/routes/settings.js, server/routes/settings.test.js, public/settings.html
 **2026-12-24:** found by cubic on #155: a recipe edit counts both the old and the new line on the
 edit day. The old line ends the business day before; the new starts today. Before the restaurant
