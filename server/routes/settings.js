@@ -5,6 +5,9 @@
 
 const express = require('express');
 const db = require('../db/connection.js');
+const { withTransaction } = require('../db/activityLog.js');
+const { businessDate } = require('../businessDay.js');
+const { addDays } = require('../engines/auditEngine.js');
 const requireAdmin = require('../middleware/requireAdmin.js');
 
 const router = express.Router();
@@ -368,37 +371,61 @@ router.get('/settings/recipes', (req, res) => {
   res.json(rows);
 });
 
+// Recipe versioning: don't destroy history, close out the old row and
+// open a new one - matches data-model.md's recipe versioning rule.
+//
+// Step recipe-change-day: getUsage counts every line whose dates cover the
+// day, so a change counts for the whole business day it is made, and once: the
+// line that ends stops the business day before, the new one starts today. A
+// line made and removed on one day ends before it starts and never counts.
+const RECIPE_LINE_EXISTS = 'This dish already has a line for that meat - change that line instead.';
+const RECIPE_LINE_CHANGED = 'This recipe line was changed already - reload Settings.';
+
+// Both take the day from the caller, read once: a change that runs across 8 AM
+// never leaves a day with no line.
+const recipeToday = () => businessDate(new Date());
+
+function openRecipeLine(dishId, meatId, quantity, today) {
+  return db.prepare(
+    `INSERT INTO recipe_bom (dish_id, meat_id, quantity, effective_from) VALUES (?, ?, ?, ?)`
+  ).run(dishId, meatId, Number(quantity), today).lastInsertRowid;
+}
+
+// Ends the open line with this id: { line } (as it was), or { status, error }.
+function endRecipeLine(id, today) {
+  const line = db.prepare(`SELECT * FROM recipe_bom WHERE id = ?`).get(id);
+  if (!line) return { status: 404, error: 'Recipe row not found' };
+  if (line.effective_until !== null) return { status: 409, error: RECIPE_LINE_CHANGED };
+  db.prepare(`UPDATE recipe_bom SET effective_until = ? WHERE id = ?`).run(addDays(today, -1), id);
+  return { line };
+}
+
+const recipeAnswer = (res, out) => (out.error ? res.status(out.status).json({ error: out.error }) : res.json({ ok: true, ...out }));
+
 router.post('/settings/recipes', (req, res) => {
   const { dish_id, meat_id, quantity } = req.body;
   if (!dish_id || !meat_id || quantity === undefined || quantity === null) {
     return res.status(400).json({ error: 'dish_id, meat_id, and quantity are required' });
   }
-  const today = new Date().toISOString().slice(0, 10);
-  const result = db.prepare(
-    `INSERT INTO recipe_bom (dish_id, meat_id, quantity, effective_from) VALUES (?, ?, ?, ?)`
-  ).run(dish_id, meat_id, Number(quantity), today);
-  res.json({ ok: true, id: result.lastInsertRowid });
+  recipeAnswer(res, withTransaction(db, () => {
+    const open = db.prepare(`SELECT id FROM recipe_bom WHERE dish_id = ? AND meat_id = ? AND effective_until IS NULL`).get(dish_id, meat_id);
+    return open ? { status: 409, error: RECIPE_LINE_EXISTS } : { id: openRecipeLine(dish_id, meat_id, quantity, recipeToday()) };
+  }));
 });
 
-// Recipe versioning: don't destroy history, close out the old row and
-// open a new one - matches data-model.md's recipe versioning rule.
 router.put('/settings/recipes/:id', (req, res) => {
-  const { quantity } = req.body;
-  const old = db.prepare(`SELECT * FROM recipe_bom WHERE id = ?`).get(req.params.id);
-  if (!old) return res.status(404).json({ error: 'Recipe row not found' });
-
-  const today = new Date().toISOString().slice(0, 10);
-  db.prepare(`UPDATE recipe_bom SET effective_until = ? WHERE id = ?`).run(today, req.params.id);
-  const result = db.prepare(
-    `INSERT INTO recipe_bom (dish_id, meat_id, quantity, effective_from) VALUES (?, ?, ?, ?)`
-  ).run(old.dish_id, old.meat_id, Number(quantity), today);
-  res.json({ ok: true, id: result.lastInsertRowid });
+  recipeAnswer(res, withTransaction(db, () => {
+    const today = recipeToday();
+    const ended = endRecipeLine(req.params.id, today);
+    return ended.error ? ended : { id: openRecipeLine(ended.line.dish_id, ended.line.meat_id, req.body.quantity, today) };
+  }));
 });
 
 router.delete('/settings/recipes/:id', (req, res) => {
-  const today = new Date().toISOString().slice(0, 10);
-  db.prepare(`UPDATE recipe_bom SET effective_until = ? WHERE id = ?`).run(today, req.params.id);
-  res.json({ ok: true });
+  recipeAnswer(res, withTransaction(db, () => {
+    const ended = endRecipeLine(req.params.id, recipeToday());
+    return ended.error ? ended : {};
+  }));
 });
 
 // ---------- COMMISSARY MAPPING ----------

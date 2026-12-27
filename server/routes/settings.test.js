@@ -733,6 +733,120 @@ httpTest('shipments-error: the Settings page\'s full save still lands on all thr
   assert.deepStrictEqual([cmeat.name, cmeat.unit, cmeat.allowed_leeway_pct], ['Full jowl', 'kg', 5]);
 });
 
+// ---------- Step recipe-change-day: a change counts the whole day it is made, once ----------
+const { mock } = require('node:test');
+const { getUsage, addDays } = require('../engines/auditEngine.js');
+const { businessDate } = require('../businessDay.js');
+
+const RECIPES = '/api/settings/recipes';
+const TODAY = businessDate(new Date());
+const YESTERDAY = addDays(TODAY, -1);
+let recipeCode = 0;
+const recipeMeat = name => Number(liveDb.prepare("INSERT INTO meats (restaurant_id, meat_code, name, unit) VALUES (?, ?, ?, 'kg')")
+  .run(costRestaurant, `RM${++recipeCode}`, name).lastInsertRowid);
+// A dish that sold 10 on each day, with one line made long ago.
+const recipeDish = (name, meatId, quantity) => {
+  const dish = Number(liveDb.prepare("INSERT INTO dishes (restaurant_id, dish_code, name, prep_type) VALUES (?, ?, ?, 'BATCH_PREPPED')")
+    .run(costRestaurant, `RD${++recipeCode}`, name).lastInsertRowid);
+  for (const day of [addDays(YESTERDAY, -1), YESTERDAY, TODAY]) {
+    liveDb.prepare('INSERT INTO prepped (restaurant_id, dish_id, business_date, portions_produced) VALUES (?, ?, ?, 10)').run(costRestaurant, dish, day);
+  }
+  const line = meatId === undefined ? null : Number(liveDb.prepare("INSERT INTO recipe_bom (dish_id, meat_id, quantity, effective_from) VALUES (?, ?, ?, '2026-01-01')")
+    .run(dish, meatId, quantity).lastInsertRowid);
+  return { dish, line };
+};
+const usage = (meatId, day) => Math.round(getUsage(liveDb, costRestaurant, meatId, day) * 1000) / 1000;
+const lines = dish => liveDb.prepare('SELECT id, meat_id, quantity, effective_from, effective_until FROM recipe_bom WHERE dish_id = ? ORDER BY id').all(dish).map(r => ({ ...r }));
+const recipe = async (method, url, body) => {
+  const res = await call(method, url, 'admin', body);
+  return { status: res.status, body: res.status === 500 ? null : await res.json() };
+};
+const CHANGED = { status: 409, body: { error: 'This recipe line was changed already - reload Settings.' } };
+
+httpTest('recipe-change-day: an edit today counts one line today (the new amount), the old amount yesterday', async () => {
+  const beef = recipeMeat('Edit beef');
+  const { dish, line } = recipeDish('Edit dish', beef, 0.2);
+  assert.deepStrictEqual([usage(beef, YESTERDAY), usage(beef, TODAY)], [2, 2]);
+  // The page sends the box's value as text.
+  const { status, body } = await recipe('PUT', `${RECIPES}/${line}`, { quantity: '0.3' });
+  assert.strictEqual(status, 200);
+  assert.deepStrictEqual([usage(beef, YESTERDAY), usage(beef, TODAY)], [2, 3]);
+  assert.deepStrictEqual(lines(dish), [
+    { id: line, meat_id: beef, quantity: 0.2, effective_from: '2026-01-01', effective_until: YESTERDAY },
+    { id: body.id, meat_id: beef, quantity: 0.3, effective_from: TODAY, effective_until: null },
+  ]);
+  // A second edit the same day: still one line today.
+  await recipe('PUT', `${RECIPES}/${body.id}`, { quantity: 0.4 });
+  assert.deepStrictEqual([usage(beef, YESTERDAY), usage(beef, TODAY)], [2, 4]);
+  const shown = await getJson(`${RECIPES}?restaurant_id=${costRestaurant}`, 'admin');
+  assert.deepStrictEqual(shown.filter(r => r.dish_id === dish).map(r => r.quantity), [0.4], 'Settings lists only the open line');
+});
+
+httpTest('recipe-change-day: a removed line counts yesterday, not today; with an add for another meat only the new one counts', async () => {
+  const old = recipeMeat('Swap old');
+  const fresh = recipeMeat('Swap new');
+  const { dish, line } = recipeDish('Swap dish', old, 0.2);
+  assert.deepStrictEqual(await recipe('DELETE', `${RECIPES}/${line}`), { status: 200, body: { ok: true } });
+  assert.deepStrictEqual([usage(old, YESTERDAY), usage(old, TODAY)], [2, 0]);
+  assert.strictEqual((await recipe('POST', RECIPES, { dish_id: String(dish), meat_id: String(fresh), quantity: '0.3' })).status, 200);
+  assert.deepStrictEqual([usage(old, TODAY), usage(fresh, YESTERDAY), usage(fresh, TODAY)], [0, 0, 3]);
+});
+
+httpTest('recipe-change-day: a line added and removed the same day never counts, and can be added again', async () => {
+  const beef = recipeMeat('Mistake beef');
+  const { dish } = recipeDish('Mistake dish');
+  const added = await recipe('POST', RECIPES, { dish_id: dish, meat_id: beef, quantity: 5 });
+  assert.strictEqual(usage(beef, TODAY), 50);
+  await recipe('DELETE', `${RECIPES}/${added.body.id}`);
+  assert.deepStrictEqual([YESTERDAY, TODAY, addDays(TODAY, 1)].map(day => usage(beef, day)), [0, 0, 0]);
+  assert.strictEqual((await recipe('POST', RECIPES, { dish_id: dish, meat_id: beef, quantity: 0.5 })).status, 200);
+  assert.strictEqual(usage(beef, TODAY), 5);
+});
+
+httpTest('recipe-change-day: a line ended already -> 409 on PUT and DELETE; an open line for the meat -> 409 on POST; unknown -> 404; nothing written', async () => {
+  const beef = recipeMeat('Stale beef');
+  const { dish, line } = recipeDish('Stale dish', beef, 0.2);
+  const open = (await recipe('PUT', `${RECIPES}/${line}`, { quantity: 0.3 })).body.id;
+  const before = lines(dish);
+  assert.deepStrictEqual(await recipe('PUT', `${RECIPES}/${line}`, { quantity: 0.9 }), CHANGED);
+  assert.deepStrictEqual(await recipe('DELETE', `${RECIPES}/${line}`), CHANGED);
+  assert.deepStrictEqual(await recipe('POST', RECIPES, { dish_id: String(dish), meat_id: String(beef), quantity: 0.9 }),
+    { status: 409, body: { error: 'This dish already has a line for that meat - change that line instead.' } });
+  for (const method of ['PUT', 'DELETE']) {
+    assert.deepStrictEqual(await recipe(method, `${RECIPES}/999999`, { quantity: 1 }), { status: 404, body: { error: 'Recipe row not found' } });
+  }
+  assert.deepStrictEqual(lines(dish), before);
+  // Removed, the same line cannot be edited back to life.
+  await recipe('DELETE', `${RECIPES}/${open}`);
+  assert.deepStrictEqual(await recipe('PUT', `${RECIPES}/${open}`, { quantity: 0.9 }), CHANGED);
+  assert.ok(lines(dish).every(l => l.effective_until !== null));
+});
+
+httpTest('recipe-change-day: an insert that fails leaves the old line open', async () => {
+  const beef = recipeMeat('Break beef');
+  const { dish, line } = recipeDish('Break dish', beef, 0.2);
+  const before = lines(dish);
+  liveDb.exec(`CREATE TRIGGER recipe_break BEFORE INSERT ON recipe_bom WHEN NEW.dish_id = ${dish} BEGIN SELECT RAISE(ABORT, 'broken on purpose'); END`);
+  try {
+    assert.strictEqual((await recipe('PUT', `${RECIPES}/${line}`, { quantity: 0.3 })).status, 500);
+  } finally {
+    liveDb.exec('DROP TRIGGER recipe_break');
+  }
+  assert.deepStrictEqual(lines(dish), before);
+});
+
+httpTest('recipe-change-day: a change at 2 AM belongs to the night before', async () => {
+  const beef = recipeMeat('Night beef');
+  const { dish, line } = recipeDish('Night dish', beef, 0.2);
+  mock.timers.enable({ apis: ['Date'], now: new Date('2026-12-20T02:00:00+08:00') });
+  try {
+    assert.strictEqual((await recipe('PUT', `${RECIPES}/${line}`, { quantity: 0.3 })).status, 200);
+  } finally {
+    mock.timers.reset();
+  }
+  assert.deepStrictEqual(lines(dish).map(l => [l.effective_from, l.effective_until]), [['2026-01-01', '2026-12-18'], ['2026-12-19', null]]);
+});
+
 const server = app.listen(0, async () => {
   base = `http://localhost:${server.address().port}`;
   for (const { name, fn } of httpTests) {
