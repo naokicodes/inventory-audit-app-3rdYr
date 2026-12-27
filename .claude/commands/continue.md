@@ -45,9 +45,9 @@ from the plan `/start` already stated — the full detail for each phase lives i
 - **Branch, commit, push, open the PR** — never to `main`, never force-push, never
   merge your own PR. After the commit and before the push, run
   `node scripts/scrub-diff.js` (ADR-150: private words, checked against a list kept off
-  this public repo). `FAIL <file>:<line>` stops the push: remove or reword the private
-  word on those lines, amend the commit (only one that was never pushed), and run it
-  again. `SKIPPED` goes in the report and the push goes on; the merge gate catches it.
+  this public repo). `FAIL <file>:<line>` stops the push: take the private word out of
+  every commit that holds it (amend or redo them: none of them was pushed yet), and run
+  it again. `SKIPPED` goes in the report and the push goes on; the merge gate catches it.
   Fill `.github/pull_request_template.md` completely; do not
   use `gh pr create --fill`. If `gh` is missing, push the branch and hand over the
   compare link plus the filled template, and say plainly that the architect must

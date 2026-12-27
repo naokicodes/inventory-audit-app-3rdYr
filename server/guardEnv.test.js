@@ -56,10 +56,13 @@ test('Read, Edit and Write of .env.example and files that only look like it: all
 });
 
 test('Grep: a path or a glob that names .env is blocked, others are not', () => {
-  for (const input of [{ path: '.env' }, { path: 'C:\\x\\.env' }, { glob: '.env*' }, { glob: '**/.env' }, { glob: '*.env' }, { glob: '{.env,*.js}' }, { glob: '.env.*' }]) {
+  for (const input of [{ path: '.env' }, { path: 'C:\\x\\.env' }, { glob: '.env*' }, { glob: '**/.env' }, { glob: '*.env' }, { glob: '{.env,*.js}' }, { glob: '.env.*' },
+    { glob: '*env*' }, { glob: '.e*' }, { glob: '.[e]nv' }, { glob: '?env' }, { glob: '.*' },
+    { glob: '*' }, { glob: '**/*' }, { glob: '*.*', path: ROOT }]) {
     blocked(call('Grep', { pattern: 'TOKEN', ...input }), JSON.stringify(input));
   }
-  for (const input of [{}, { path: 'server' }, { path: '.env.example' }, { glob: '*.js' }, { glob: '.env.example' }, { glob: '!.env*' }, { glob: '.environment/*.js' }]) {
+  for (const input of [{}, { path: 'server' }, { path: '.env.example' }, { glob: '*.js' }, { glob: '.env.example' }, { glob: '!.env*' }, { glob: '.environment/*.js' },
+    { glob: '*.{js,html}' }, { glob: 'server/**/*.test.js' }, { glob: '[a.js' }, { glob: '*', path: 'server' }, { glob: 'server/**/*' }]) {
     allowed(call('Grep', { pattern: 'process\\.env', ...input }), JSON.stringify(input));
   }
 });
@@ -69,7 +72,7 @@ test('Bash: a command that names .env is blocked, whatever the verb', () => {
     'cat .env', 'Get-Content .env', 'type .env', 'more .ENV', 'head -3 ./.env', 'cat "C:\\x\\.env"', 'cat .env*', 'cat .env.local',
     'cat .env.example.bak', 'grep TOKEN .env', 'cp .env.example .env', 'git show HEAD:.env', 'node --env-file=.env x.js',
     `node -e "require('fs').readFileSync('.env')"`, 'python -c "print(open(\'.env\').read())"', 'npm test && cat .env',
-    'cat .env --exclude=.env*', 'powershell -NoProfile -Command "Get-Content .env"',
+    'cat process\\sub\\.env', 'cat .env --exclude=.env*', 'powershell -NoProfile -Command "Get-Content .env"',
   ]);
 });
 
@@ -77,28 +80,34 @@ test('Bash: .env.example, process.env and other names are allowed', () => {
   bashAllowed([
     'cat .env.example', 'git add .env.example', 'npm run verify', 'node -e "console.log(process.env.PORT)"',
     'node -e "console.log(process?.env.PORT)"', 'node -e "const c = { ...process.env, A: 1 }"', 'cat server/envFile.js .envrc', 'cat prod.env',
+    'grep -rn "process\\.env" server', "grep -rnE 'process\\.env\\.[A-Z]+' server scripts",
   ]);
 });
 
 test('Bash: a whole-repo search that would read .env is blocked', () => {
   bashBlocked([
-    'grep -r TOKEN .', 'grep -R TOKEN ./', 'grep -rn TOKEN', 'grep -rnE "a|b" . | head', 'grep -rn TOKEN 2>/dev/null', 'grep -rne TOKEN .',
+    'grep -r TOKEN .', 'grep -R TOKEN ./', 'grep -rn TOKEN', 'grep -rnE "a|b" . | head', 'grep -rn TOKEN 2>/dev/null', 'grep -rn "<TOKEN>" > /tmp/out.txt', 'grep -rn TOKEN . 2>&1', 'grep -rne TOKEN .',
     'grep --recursive TOKEN .', `grep -rn TOKEN "${ROOT}"`, 'grep -rn TOKEN ..', 'cd server && cd .. && grep -rn TOKEN .',
-    'grep -rn TOKEN server .', 'grep -rn --include=* TOKEN .', 'grep -rn TOKEN . --exclude-dir=node_modules', 'grep -rn \\\n  TOKEN .',
-    'bash -c "grep -rn TOKEN ."',
+    'grep -rn TOKEN server .', 'grep -rn --include=* TOKEN .', 'grep -rn TOKEN . --exclude-dir=node_modules', 'grep -rn TOKEN . --exclude=.env', 'grep -rn TOKEN . --exclude=.git*', 'grep -rn \\\n  TOKEN .',
+    'bash -c "grep -rn TOKEN ."', 'timeout 5 grep -r TOKEN .', 'time grep -r TOKEN .', 'sudo grep -r TOKEN .', 'env A=1 grep -r TOKEN .', 'A=1 grep -r TOKEN .',
+    'echo x | xargs grep -r TOKEN .', 'if true; then grep -r TOKEN .; fi', 'for f in a; do grep -r TOKEN .; done', '{ grep -r TOKEN .; }', '! grep -r TOKEN .',
+    '/usr/bin/grep -r TOKEN .', 'grep -r TOKEN "$(pwd)"', 'grep -rn TOKEN $(pwd)', 'grep -rn TOKEN $PWD/', 'grep -rn TOKEN "$(git rev-parse --show-toplevel)"',
+    'grep -d recurse TOKEN .', 'grep --directories=recurse TOKEN .', 'rgrep TOKEN .',
     'findstr /s TOKEN *', 'findstr /s /i "TOKEN" *.*', 'findstr /si /c:"A TOKEN" *', 'cmd /c findstr /s TOKEN *.*',
     'powershell -Command "Select-String -Path * -Pattern TOKEN -Recurse"',
     'powershell -Command "Get-ChildItem -Recurse | Get-Content"', 'powershell -Command "gci . -Recurse -File | Select-String TOKEN"',
     'powershell -Command "Get-ChildItem -Recurse | ForEach-Object { Get-Content $_ }"',
+    'powershell -Command "Get-ChildItem -r | sls TOKEN"', 'powershell -Command "ls -r | cat"', 'time powershell -Command "gci -s | gc"',
   ]);
   bashBlocked(['grep -rn TOKEN ..'], path.join(ROOT, 'server'));
 });
 
 test('Bash: a search that leaves .env out, or never reaches it, is allowed', () => {
   bashAllowed([
-    'grep -r TOKEN . --exclude=.env*', "grep -r TOKEN . --exclude='.env*'", 'grep -rn --exclude ".env*" TOKEN .', 'grep -rn --include=*.js TOKEN .',
-    'grep -rn "settings/recipes" public/', 'grep -rn TOKEN server docs', 'grep -n TOKEN README.md', 'grep -e -r README.md', 'cd server && grep -rn TOKEN .',
-    'git log --oneline | grep -i env', 'findstr /s TOKEN *.js', 'findstr TOKEN README.md', 'findstr /s TOKEN server\\*.*', 'ls -R | cat',
+    'grep -r TOKEN . --exclude=.env*', "grep -r TOKEN . --exclude='.env*'", 'grep -rn --exclude ".env*" TOKEN .', "grep -rn TOKEN . --exclude='.*'", 'grep -rn TOKEN server --exclude=.env', 'grep -rn --include=*.js TOKEN .',
+    'grep -rn "settings/recipes" public/', 'grep -rn "<route path>" public/', 'grep -rn "> x" server > /tmp/out.txt', 'grep -rn TOKEN server docs', 'grep -n TOKEN README.md', 'grep -e -r README.md', 'cd server && grep -rn TOKEN .',
+    'git log --oneline | grep -i env', 'findstr /s TOKEN *.js', 'findstr TOKEN README.md', 'findstr /s TOKEN server\\*.*', 'ls -R | cat', 'ls -r | cat',
+    'git grep -rn TOKEN .', 'git ls-files | xargs grep -rn TOKEN', 'time grep -rn TOKEN server', 'if grep -rq TOKEN server; then echo yes; fi', 'grep -rn TOKEN "$(pwd)/server"',
     'powershell -Command "Get-ChildItem -Recurse -Exclude .env* | Get-Content"', 'powershell -Command "gci -Recurse -Filter *.js | gc"',
     'powershell -Command "Get-ChildItem server -Recurse | Get-Content"', 'powershell -Command "Get-ChildItem -Recurse"',
   ]);

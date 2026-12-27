@@ -160,8 +160,9 @@ looks only at what changed since. A fresh first review only if the fix rewrote m
 most two fix rounds. Still failing after two: leave the PR open, comment what is wrong in
 plain words, and stop.
 
-**Private words (ADR-150).** After the review, on the PR's branch: `node scripts/scrub-diff.js`. It
-checks the PR's added lines against a word list kept off this public repo, and prints only where.
+**Private words (ADR-150).** After the review, with the PR's branch checked out (`gh pr checkout <n>`):
+`node scripts/scrub-diff.js`. It checks the lines this branch adds against a word list kept off this
+public repo, and prints only where.
 - `PRIVATE WORDS: PASS`: go on.
 - `PRIVATE WORDS: FAIL <file>:<line>`: a fix round, like a reviewer FAIL. Open the named lines, remove
   or reword the private word (never repeat it in a commit message, a comment or the report), push,

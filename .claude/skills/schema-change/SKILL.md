@@ -15,10 +15,13 @@ name in the PR any line that does not apply. `server/db/CLAUDE.md` says what eac
    TABLE IF NOT EXISTS` never changes a table that already exists. The function is **imported and
    called in `server/db/connection.js` with the others, before schema.sql runs**, and has its test
    in `server/db/migrate.test.js`. Follow `migrateStockReceiptsNullableDestination`.
+   `SCHEMA_VERSION` (`connection.js`) goes up when something is changed or dropped, not when the
+   step only adds.
 3. **Every new write path:** `scripts/write-path-allowlist.json` loses the entries this step now
    writes, and `npm run audit:write-paths` stays clean. A new entry there is not yours to add: ask.
 4. **Seeds and fixtures,** when the table holds starting data: `seed-data.json`, `seed-data-B.json`,
-   `commissary-seed-data.json` and their tests (`server/db/seedData.test.js`).
+   `commissary-seed-data.json`, `seed.js` that loads them, and their tests
+   (`server/db/seedData.test.js`).
 5. **Backups:** `server/db/backup.js` needs no change for a new table (`VACUUM INTO` copies the whole
    database). A file kept beside the database does need one.
 6. **Docs:** `docs/data-model.md` is Cowork's, at the step's close. Never on the step's branch; say

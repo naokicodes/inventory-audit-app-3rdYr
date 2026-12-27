@@ -77,8 +77,8 @@ const base = process.argv[2] || 'origin/main';
 const git = spawnSync('git', ['-c', 'core.quotepath=off', 'diff', '--no-color', '--no-ext-diff', '--no-textconv',
   '--src-prefix=a/', '--dst-prefix=b/', '-U0', `${base}...HEAD`, '--'], { encoding: 'utf8', maxBuffer: 1024 * 1024 * 1024 });
 if (git.error || git.status !== 0) {
-  const why = git.error ? git.error.code : git.stderr.split('\n')[0].slice(0, 120);
-  finish(2, `SKIPPED (git failed: ${why})`);
+  // git's own words may repeat what was typed: only its code goes out.
+  finish(2, `SKIPPED (git failed: ${git.error ? git.error.code : `exit ${git.status}`})`);
 }
 
 const holds = matcher(terms);

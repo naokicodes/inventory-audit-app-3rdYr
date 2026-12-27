@@ -15,7 +15,7 @@
 | Other files | What starts them |
 |---|---|
 | `guard-db.js` | A Claude Code hook: blocks deleting `inventory.db` and its `-wal` / `-shm`. Other databases are not covered |
-| `guard-env.js` | A Claude Code hook: blocks opening or printing `.env` (and `.env.*`), and a whole-repo search that would read it. `.env.example` is free |
+| `guard-env.js` | A Claude Code hook: blocks opening or printing `.env` (and `.env.*`), and a recursive grep, findstr or PowerShell search of the whole repo that would read it. `.env.example` is free. Other ways in (`rg -uu`, `find -exec`) are not caught: never use them |
 | `scrub-diff.js` | `/continue` before a push, `/naoki-qs` before a merge: private words in a branch's added lines. The list stays off the repo; it prints only file and line |
 | `restaurant-pc.bat` | The restaurant PC's launcher: start, update, restore. A change here reaches the real PC |
 | `backup-db.js`, `restore-db.js` | That launcher |

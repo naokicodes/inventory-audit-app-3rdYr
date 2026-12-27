@@ -108,9 +108,9 @@ test('no list, an empty list and a git that fails: SKIPPED with the reason, exit
   const empty = path.join(tmp, 'empty.txt');
   fs.writeFileSync(empty, '# nothing yet\r\n\r\n   \r\n');
   assert.deepStrictEqual(scrub(['base'], { PRIVATE_TERMS_FILE: empty }), { code: 2, out: 'PRIVATE WORDS: SKIPPED (the word list is empty)\n' });
-  const r = scrub(['no-such-branch']);
+  const r = scrub(['zorbo-branch']);
   assert.strictEqual(r.code, 2);
-  assert.match(r.out, /^PRIVATE WORDS: SKIPPED \(git failed: .+\)\n$/);
+  assert.match(r.out, /^PRIVATE WORDS: SKIPPED \(git failed: exit \d+\)\n$/);
   assert.strictEqual(scrub([]).code, 2, 'the default base, origin/main, does not exist in this repo');
 });
 
