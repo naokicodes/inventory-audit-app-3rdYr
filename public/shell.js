@@ -60,6 +60,7 @@
       { label: 'Roles', href: 'roles.html' },
       { label: 'History', href: 'history.html' },
       { label: 'Typed sales', href: 'sales.html' },
+      { label: 'Photo import', href: 'photo-import.html' },
     ] },
   ];
 

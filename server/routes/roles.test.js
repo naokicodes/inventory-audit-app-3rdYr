@@ -105,6 +105,16 @@ test('admin creates "supervisor (no roster)" by copy, turns roster_all off; the 
   assert.strictEqual(logCount(), before + 1, 'no log row for a no-op');
 });
 
+test('photo-import: an admin gives a role import_photos and takes it back; the Roles page labels it', async () => {
+  const on = await call('PUT', `/api/roles/${copyId}/capabilities`, 'admin', { capability: 'import_photos', on: true });
+  assert.strictEqual(on.status, 200, JSON.stringify(on.body));
+  assert.ok(on.body.role.switches.includes('import_photos'));
+  const off = await call('PUT', `/api/roles/${copyId}/capabilities`, 'admin', { capability: 'import_photos', on: false });
+  assert.ok(!off.body.role.switches.includes('import_photos'));
+  const page = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', '..', 'public', 'roles.html'), 'utf8');
+  assert.ok(page.includes("['import_photos', null, 'Photo import']"));
+});
+
 test('a legacy flag toggle updates the roles column, with a log row', async () => {
   const before = logCount();
   const res = await call('PUT', `/api/roles/${copyId}/capabilities`, 'admin', { capability: 'finalize', on: true });

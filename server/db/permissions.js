@@ -28,8 +28,10 @@ const LEGACY = {
 // Switches: rows in role_capabilities.
 // Step cost-guard (ADR-060, ADR-062): see_costs shows the money fields;
 // edit_side_items lets a role add side-item conversions.
+// Step photo-import (ADR-147): import_photos is in no default set - admins have
+// it through admin, and an admin can give it to a role on the Roles page.
 const SWITCHES = ['sees_expected', 'roster_kitchen', 'roster_all', 'pick_tonight', 'manage_staff',
-  'see_costs', 'edit_side_items', 'edit_suppliers', 'write_po'];
+  'see_costs', 'edit_side_items', 'edit_suppliers', 'write_po', 'import_photos'];
 const CAPABILITIES = [...Object.keys(LEGACY), ...SWITCHES];
 
 const SUPER_ADMIN = 'super-admin';

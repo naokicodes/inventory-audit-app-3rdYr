@@ -22,6 +22,7 @@ who is asking, calls an engine (`server/engines`) and answers. Each has its test
 | `sideItems.js` | `/side-items*`, `/side-item-links` (the path for an item's suppliers is in `suppliers.js`) | no page of its own yet |
 | `suppliers.js` | `/suppliers*`, `/side-items/:id/suppliers` | suppliers |
 | `poLines.js` | `/po-lines*` | po (Order) |
+| `photoImport.js` | `/photo-import`, `/photo-import/preview`. The switch is checked per line, in the engine | photo-import |
 
 ## Who may do what, in this order
 
