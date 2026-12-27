@@ -115,7 +115,8 @@ it yourself: do not hand searching or planning to Explore, Plan or general-purpo
 of which starts from scratch and re-reads the docs. Read the step's own section, never the whole
 file, and always from `origin/main` (ADR-072; the branch's copy can be older than the newest decision
 block): `git show origin/main:docs/session-status.md | awk '/^## Step <step-id> -/{f=1;print;next} /^## /{f=0} f'`. For "who
-calls this", grep (`*.html` too).
+calls this", grep (`*.html` too). A step whose Touches has `server/db/schema.sql` also follows
+`.claude/skills/schema-change/SKILL.md`: read it before you change the schema.
 
 On the claimed branch, follow `start.md` sections 4 and 5, then `/continue` (the
 `/step` procedure, phases 4 to 7), without pausing for `/continue`. At phase 7 do
@@ -158,6 +159,18 @@ If a check fails, fix it on the same branch, push, and check again with a
 looks only at what changed since. A fresh first review only if the fix rewrote most of the PR. At
 most two fix rounds. Still failing after two: leave the PR open, comment what is wrong in
 plain words, and stop.
+
+**Private words (ADR-150).** After the review, with the PR's branch checked out (`gh pr checkout <n>`):
+`node scripts/scrub-diff.js`. It checks the lines this branch adds against a word list kept off this
+public repo, and prints only where.
+- `PRIVATE WORDS: PASS`: go on.
+- `PRIVATE WORDS: FAIL <file>:<line>`: a fix round, like a reviewer FAIL. Open the named lines, remove
+  or reword the private word (never repeat it in a commit message, a comment or the report), push,
+  and run it again.
+- `PRIVATE WORDS: SKIPPED (<reason>)`: nothing was checked. **Do not merge:** stop with "Put the word
+  list back first." and the reason.
+
+Run it again after every later push to the branch.
 
 **cubic's findings (ADR-071, ADR-075).** cubic, the automatic GitHub reviewer, is optional: it does
 not review every push and often reviews hours later, so never wait for it. Once CI is green, read
@@ -233,12 +246,13 @@ first.
 
 ## 8. Report in plain words
 
-At most eight short lines, no jargon, no file names unless someone must act on one:
+At most nine short lines, no jargon, no file names unless someone must act on one:
 - **Merged** / **Ready for Naoki** / **Stopped:** what this does, in words a
   restaurant person would understand (PR #n), or why it stopped, in one sentence.
 - **See it:** where to look in the app, or "nothing to see, it works behind the
   scenes".
 - **You need to:** the one thing a person must do, if anything.
+- **Private words:** PASS, or FAIL with the files and lines, or SKIPPED with the reason (section 5).
 - **cubic:** only when something was left as Contradicts or Not in this step: how many, and "see
   the PR comment".
 - **Skipped:** for the automatic order, each candidate passed over and why
