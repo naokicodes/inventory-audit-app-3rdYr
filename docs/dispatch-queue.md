@@ -914,6 +914,7 @@ items' how_bought; picking the Backup as the Main swaps them; the two test files
 read-only stays 403. See the spec's 2026-12-13b block.
 
 ### Step photo-import - Photo import: paste the landing photos' numbers, check, import  [runnable]
+**CLOSED 2026-12-27, PR #157 (`1670cca`).**
 Touches: server/engines/photoImport.js, server/engines/photoImport.test.js, server/routes/photoImport.js, server/routes/photoImport.test.js, server/index.js, server/engines/blindCount.js, server/db/permissions.js, server/db/permissions.test.js, server/routes/allocations.js, scripts/write-path-allowlist.json, public/photo-import.html, public/shell.js, public/roles.html, public/daily-audit.html, server/uiShell.test.js, server/routes/roles.test.js
 **2026-12-14:** ADR-147. An admin pastes lines from our Landing Sheet, checks the preview by
 restaurant and day, presses Import. A person's number always stays (the differences are listed);

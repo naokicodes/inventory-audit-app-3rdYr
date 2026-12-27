@@ -8011,6 +8011,7 @@ lines (po-lines); importing suppliers from the settings workbook (later, if the 
   step) -> the ui-checks list.
 
 ## Step photo-import - Photo import: paste the numbers read from the landing photos, check, import (A0, 2026-12-14)
+**CLOSED 2026-12-27, PR #157 (`1670cca`).**
 
 Decided 2026-12-14 (ADR-147; Naoki at 11:19, the format and rules Cowork's for him to confirm). No
 schema change. Before purchaser-run (Naoki). The step builds the app's side only: our Landing Sheet
