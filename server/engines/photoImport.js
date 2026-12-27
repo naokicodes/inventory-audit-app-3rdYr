@@ -192,8 +192,8 @@ function resolve(find, parsed) {
   return { ...row, type: find.conversion, into: { ...into[0], number, given } };
 }
 
-// Decimals added up, without 0.30000000000000004.
-const total = numbers => Number(numbers.reduce((n, x) => n + x, 0).toFixed(6));
+// 0.1 + 0.2 as 0.3, not 0.30000000000000004.
+const tidy = n => Number(n.toPrecision(12));
 
 // Which number a line is about: restaurant, day, item and what (and OUT's type,
 // MOVE's into). Null when it does not name them all.
@@ -240,15 +240,15 @@ function joinRepeats(rows) {
         refuse(`${lines} - give = n on every line or on none`);
         continue;
       }
-      const added = total(group.map(r => r.number));
-      const into = first.what === 'MOVE' ? total(group.map(r => r.into.number)) : 0;
+      const added = group.reduce((n, r) => n + r.number, 0);
+      const into = first.what === 'MOVE' ? group.reduce((n, r) => n + r.into.number, 0) : 0;
       const tooLarge = quantity(added).reason || quantity(into).reason;
       if (tooLarge) {
         refuse(`${lines} added together: the number ${tooLarge}`);
         continue;
       }
-      first.number = added;
-      if (first.what === 'MOVE') first.into = { ...first.into, number: into };
+      first.number = tidy(added);
+      if (first.what === 'MOVE') first.into = { ...first.into, number: tidy(into) };
       first.repeats = `${lines} added`;
     }
     // Every added line keeps its note; the same ending's note is not said twice.

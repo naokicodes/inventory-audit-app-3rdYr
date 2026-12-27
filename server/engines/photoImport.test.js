@@ -193,14 +193,15 @@ test('repeats: two in-house lines for one meat and day import as their sum with 
   assert.strictEqual(adjustments(id).length, 2);
 });
 
-test('repeats: two NEW lines are added, for a meat and for a dish; the first photo is kept', () => {
+test('repeats: NEW lines are added, for a meat and for a dish; the first photo given is kept', () => {
   const beef = meat('Beef Boxes');
   const tray = dish('Tray Dish');
   importText([
     today('RA', 'Beef Boxes', 'NEW', '10', '', 'box 1'), today('RA', 'Beef Boxes', 'NEW', '12.5', '', 'box 2', 'https://photos/9'),
+    today('RA', 'Beef Boxes', 'NEW', '0.5', '', '', 'https://photos/10'),
     today('RA', 'Tray Dish', 'NEW', '4'), today('RA', 'Tray Dish', 'NEW', '6'), today('RA', 'Tray Dish', 'NEW', '1'),
   ].join('\n'));
-  assert.deepStrictEqual(receipts(beef).map(r => [r.quantity, r.notes, r.photo_path]), [[22.5, 'From the landing photo - box 1; box 2', 'https://photos/9']]);
+  assert.deepStrictEqual(receipts(beef).map(r => [r.quantity, r.notes, r.photo_path]), [[23, 'From the landing photo - box 1; box 2', 'https://photos/9']]);
   assert.deepStrictEqual(all('SELECT portions_produced FROM prepped WHERE dish_id = ?', tray), [{ portions_produced: 11 }]);
 });
 
