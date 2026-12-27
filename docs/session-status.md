@@ -7195,6 +7195,7 @@ Not in scope: hiding links by role (with login-tonight); HTTPS and a tab-free wi
 hosting); the visual pass from the mockups (after the roster and login steps); offline use.
 
 ## Step forequarter - the seed's Forequarter replaces Shortplate (A0, 2026-11-23)
+**CLOSED 2026-12-27, PR #164 (`f8938ce`).**
 
 Decided 2026-11-23 (ADR-116; Naoki). Naoki's lane, after the official switch (Forequarter is on
 trial now). Data

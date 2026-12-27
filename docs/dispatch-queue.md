@@ -287,6 +287,7 @@ after sales-cache, before sign-the-cookie. PUBLIC -> click-through (390px and 13
 spec: session-status.md -> "Step ui-shell".
 
 ### Step forequarter - the seed's Forequarter replaces Shortplate  [runnable]
+**CLOSED 2026-12-27, PR #164 (`f8938ce`).**
 Touches: server/db/seed-data.json, server/db/commissary-seed-data.json, server/db/seedData.test.js (and each test that reads M05 from the seed files)
 ADR-116: Silingan's "Kare-Kare meat" (M12) becomes Forequarter for the braised beef, the nilaga and
 Kare-Kare (0.3 kg each since 2026-12-07); Shortplate leaves the seed; the commissary's Shortplate becomes Forequarter.
