@@ -1,6 +1,7 @@
 // Step fc-landing-lines: the starting data a fresh install gets - FC's 27
-// paper landing lines in the paper's order, no FC dishes or recipes, two meal
-// slots for FC, and Silingan's Kare-Kare placeholder meat and dish.
+// paper landing lines in the paper's order, no FC dishes or recipes, and two
+// meal slots for FC. Step forequarter (ADR-116): Forequarter where Shortplate
+// was, for Silingan's braised beef, nilaga and Kare-Kare, and at the commissary.
 //
 // Runs seed.js against a scratch file in the OS temp directory, never the
 // live inventory.db.
@@ -95,17 +96,47 @@ test('FC gets two meal slots, Meal 1 and Meal 2', () => {
   assert.deepStrictEqual(names, ['Meal 1', 'Meal 2']);
 });
 
-test('Restaurant A gains M12 "Kare-Kare meat" (kg) and D044 "Kare-Kare" with no recipe line', () => {
+test('Restaurant A: M12 is Forequarter (kg), and Shortplate (M05) is gone', () => {
   withDb(db => {
     const ra = rid(db, 'RA');
     const meat = db.prepare('SELECT name, unit, cost_per_unit FROM meats WHERE restaurant_id = ? AND meat_code = ?').get(ra, 'M12');
-    assert.deepStrictEqual({ ...meat }, { name: 'Kare-Kare meat', unit: 'kg', cost_per_unit: null });
-    const dish = db.prepare('SELECT id, name, prep_type, cost_per_portion FROM dishes WHERE restaurant_id = ? AND dish_code = ?').get(ra, 'D044');
-    assert.strictEqual(dish.name, 'Kare-Kare');
-    assert.strictEqual(dish.prep_type, 'DIRECT');
-    assert.strictEqual(dish.cost_per_portion, null);
-    assert.strictEqual(db.prepare('SELECT COUNT(*) AS n FROM recipe_bom WHERE dish_id = ?').get(dish.id).n, 0);
-    assert.strictEqual(db.prepare('SELECT COUNT(*) AS n FROM meats WHERE restaurant_id = ?').get(ra).n, 12);
+    assert.deepStrictEqual({ ...meat }, { name: 'Forequarter', unit: 'kg', cost_per_unit: null });
+    const meats = db.prepare('SELECT meat_code, name FROM meats WHERE restaurant_id = ? ORDER BY meat_code').all(ra);
+    assert.strictEqual(meats.length, 11);
+    assert.ok(!meats.some(m => m.meat_code === 'M05' || /shortplate|kare-kare/i.test(m.name)));
+  });
+});
+
+test('the braised beef, the nilaga and Kare-Kare are portion rows, 0.3 kg of Forequarter each and nothing else', () => {
+  withDb(db => {
+    const ra = rid(db, 'RA');
+    const lines = db.prepare(`
+      SELECT d.dish_code, d.name, d.prep_type, d.cost_per_portion, m.meat_code, rb.quantity, rb.effective_until
+        FROM dishes d LEFT JOIN recipe_bom rb ON rb.dish_id = d.id LEFT JOIN meats m ON m.id = rb.meat_id
+       WHERE d.restaurant_id = ? AND (d.dish_code IN ('D015', 'D037', 'D044') OR m.meat_code = 'M12') ORDER BY d.dish_code
+    `).all(ra).map(r => ({ ...r }));
+    const line = (dish_code, name) => ({
+      dish_code, name, prep_type: 'BATCH_PREPPED', cost_per_portion: null, meat_code: 'M12', quantity: 0.3, effective_until: null,
+    });
+    assert.deepStrictEqual(lines, [
+      line('D015', 'Braised Beef Short Plate'), line('D037', 'Beef Short Plate Nilaga'), line('D044', 'Kare-Kare'),
+    ]);
+  });
+});
+
+test('every recipe line in the seed finds its dish and its meat', () => {
+  assert.ok(!/SKIPPED/.test(first.stdout), first.stdout);
+});
+
+test('the commissary: M08 and its meat type are Forequarter, and no Shortplate is left', () => {
+  withDb(db => {
+    const meat = db.prepare(`
+      SELECT cm.name, cm.unit, mt.name AS meat_type FROM commissary_meats cm JOIN meat_types mt ON mt.id = cm.meat_type_id WHERE cm.code = 'M08'
+    `).get();
+    assert.deepStrictEqual({ ...meat }, { name: 'Forequarter', unit: 'kg', meat_type: 'Forequarter' });
+    for (const table of ['commissary_meats', 'meat_types']) {
+      assert.strictEqual(db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE name = 'Shortplate'`).get().n, 0, table);
+    }
   });
 });
 

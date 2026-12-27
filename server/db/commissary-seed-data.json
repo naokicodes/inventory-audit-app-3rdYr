@@ -5,7 +5,7 @@
     "Pork Belly",
     "Jowl",
     "Pata",
-    "Shortplate",
+    "Forequarter",
     "Pork Steak",
     "French Cut",
     "Pompano",
@@ -72,11 +72,11 @@
     },
     {
       "code": "M08",
-      "name": "Shortplate",
+      "name": "Forequarter",
       "unit": "kg",
       "allowed_leeway_pct": 0.2,
       "cost_per_unit": null,
-      "meat_type": "Shortplate"
+      "meat_type": "Forequarter"
     },
     {
       "code": "M09",
