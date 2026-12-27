@@ -101,8 +101,8 @@ function simpleCommands(text) {
       for (i++; i < line.length && line[i] !== c; i++) if (c === '"' && line[i] === '\\') i++;
       word = (word ?? '') + line.slice(from, i);
       plain = false;
-    } else if (/[|&;()\n]/.test(c)) {
-      const twice = line[i + 1] === c;
+    } else if (/[|&;()`\n]/.test(c)) {
+      const twice = /[|&;]/.test(c) && line[i + 1] === c;
       endCommand(c === '|' && !twice);
       if (twice) i++;
     } else if (/\s/.test(c)) endWord();
@@ -154,7 +154,7 @@ function leavesEnvOut(args, exclude, include) {
   return FAMILY.every(name => out.some(glob => globTest(glob).test(name))) || (only.length > 0 && !only.some(filterTakesEnv));
 }
 
-const LONG_WITH_VALUE = /^--(regexp|file|include|exclude|exclude-dir|exclude-from|max-count|context|after-context|before-context)$/;
+const LONG_WITH_VALUE = /^--(regexp|file|include|exclude|exclude-dir|exclude-from|max-count|context|after-context|before-context|directories)$/;
 function grepReadsRoot(args, cwd, { recursive = false, pathsPiped = false } = {}) {
   let patternGiven = false;
   const rest = [];
@@ -162,7 +162,7 @@ function grepReadsRoot(args, cwd, { recursive = false, pathsPiped = false } = {}
     const a = args[i];
     if (a === '--') { rest.push(...args.slice(i + 1)); break; }
     if (a.startsWith('--')) {
-      if (/^--(dereference-)?recursive$/.test(a) || a === '--directories=recurse') recursive = true;
+      if (/^--(dereference-)?recursive$/.test(a) || /^--directories[= ]recurse$/.test(a.includes('=') ? a : `${a} ${args[i + 1]}`)) recursive = true;
       if (/^--(regexp|file)(=|$)/.test(a)) patternGiven = true;
       if (LONG_WITH_VALUE.test(a)) i++;
     } else if (/^-./.test(a)) {
@@ -192,10 +192,11 @@ function findstrReadsRoot(args, cwd) {
 const PS_LIST = ['get-childitem', 'gci', 'ls', 'dir'];
 const PS_SEARCH = ['select-string', 'sls'];
 const PS_PRINT = ['get-content', 'gc', 'cat', 'type', ...PS_SEARCH];
-const PS_RECURSE = /^-(r|re|rec\w*|s)$/i; // PowerShell takes the short forms
+const PS_RECURSE = /^-(r|re|rec\w*)$/i; // PowerShell takes the short forms
 const PS_SWITCH = /^-(r|re|rec\w*|s|file|directory|force|hidden|name)$/i;
 function powershellReadsRoot(name, args, pipedInto, cwd) {
-  if (!args.some(a => PS_RECURSE.test(a))) return false;
+  const deep = args.some(a => PS_RECURSE.test(a) || (PS_LIST.includes(name) && /^-s$/i.test(a))); // -s: a listing's own short form
+  if (!deep) return false;
   const prints = pipedInto.some(c => c.words.some(w => PS_PRINT.includes(w.toLowerCase())));
   if (!PS_SEARCH.includes(name) && !(PS_LIST.includes(name) && prints)) return false;
   if (leavesEnvOut(args, ['-exclude'], ['-include', '-filter'])) return false;
@@ -256,8 +257,9 @@ function main() {
   }
   if (tool === 'Bash') {
     // Leaving .env out by name (--exclude=.env*, -Exclude .env*) is not reading it.
+    // "--exclude .env*" without quotes is: the shell puts the files' names there.
     const command = String(input.command || '');
-    const spoken = command.replace(/(--exclude[= ]|-Exclude\s+)([^\s;|&<>()]+)/gi,
+    const spoken = command.replace(/(--exclude=|--exclude\s+(?=["'])|(?<!-)-Exclude\s+)([^\s;|&<>()]+)/gi,
       (all, option, list) => option + list.replace(/\.env\*?(?=$|["',])/gi, ''));
     if (namesIt(spoken) || readsWholeRepo(command, call.cwd || ROOT)) block();
   }
