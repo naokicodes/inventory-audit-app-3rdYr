@@ -100,6 +100,7 @@
       <label>Meat <select id="recipe-meat"></select></label>
       <label>Quantity <input id="recipe-qty" type="number" step="0.001"></label>
       <button id="add-recipe">Add Ingredient Line</button>
+      <span id="recipe-msg" role="status"></span>
     </div>
     <div id="recipes-table">Loading...</div>
   </section>
@@ -300,12 +301,27 @@
     }
     const rowIdOf = row => row.dataset.id || (row.querySelector('[data-id]') || {}).dataset?.id;
     // Reloads the row's table, then shows the message on the row with the same id.
+    // A recipe line another tab changed comes back with a new id: its row is the
+    // one with the same dish and meat (data-line), and with none left the message
+    // goes beside the Add button (step recipe-change-day).
     async function reloadAndMark(row, text, error) {
       const box = row.closest('[id]');
       const id = rowIdOf(row);
-      if (box && tableLoaders[box.id]) await tableLoaders[box.id]();
-      const same = box && id ? box.querySelector(`[data-id="${id}"]`) : null;
-      rowMessage(same ? same.closest('tr') : row, text, error);
+      const line = row.dataset.line;
+      try {
+        if (box && tableLoaders[box.id]) await tableLoaders[box.id]();
+      } catch (err) { /* no answer from the server: the rows on screen stay */ }
+      const same = (box && id && box.querySelector(`[data-id="${id}"]`))
+        || (box && line && box.querySelector(`[data-line="${line}"]`));
+      if (!same && line) {
+        recipeMessage(`${row.cells[0].textContent}, ${row.cells[1].textContent}: ${text}`);
+        document.getElementById('recipe-msg').scrollIntoView({ block: 'center' });
+        return;
+      }
+      const shown = same ? same.closest('tr') : row;
+      rowMessage(shown, text, error);
+      // The reloaded table is back at its left edge; on a phone the message is past it.
+      if (line) shown.querySelector('.row-msg').scrollIntoView({ block: 'center', inline: 'nearest' });
     }
     // PUTs body to url for this table row. Returns the server's answer, or null when refused.
     async function saveRow(url, body, row) {
@@ -551,6 +567,13 @@
       document.getElementById('recipe-dish').innerHTML = dishes.map(d => `<option value="${d.id}">${d.name}</option>`).join('');
     }
 
+    // Beside the Add button; '' clears it.
+    function recipeMessage(text) {
+      const msg = document.getElementById('recipe-msg');
+      msg.className = text ? 'status-message error' : '';
+      msg.textContent = text;
+    }
+
     async function loadRecipes() {
       const res = await fetch(`/api/settings/recipes?restaurant_id=${currentRestaurantId}`);
       const rows = await res.json();
@@ -559,7 +582,7 @@
         <table>
           <thead><tr><th>Dish</th><th>Meat</th><th>Quantity</th><th>Unit</th><th></th></tr></thead>
           <tbody>${rows.map(r => `
-            <tr>
+            <tr data-line="${r.dish_id}-${r.meat_id}">
               <td>${r.dish_name}</td>
               <td>${r.meat_name}</td>
               <td><input type="number" step="0.001" value="${r.quantity}" data-id="${r.id}" class="recipe-qty-edit" style="width:5rem"></td>
@@ -572,15 +595,30 @@
       `;
       document.querySelectorAll('.recipe-qty-edit').forEach(el => el.addEventListener('change', async (e) => {
         const row = e.target.closest('tr');
+        recipeMessage('');
         const saved = await saveRow(`/api/settings/recipes/${e.target.dataset.id}`, { quantity: e.target.value }, row);
         // The change is a new recipe row: later edits and Remove use its id.
         if (saved && saved.id) row.querySelectorAll('[data-id]').forEach(box => { box.dataset.id = saved.id; });
       }));
       document.querySelectorAll('.recipe-delete').forEach(el => el.addEventListener('click', async (e) => {
         if (!confirm('Remove this ingredient line from the recipe?')) return;
-        await fetch(`/api/settings/recipes/${e.target.dataset.id}`, { method: 'DELETE' });
-        loadRecipes();
+        const row = e.target.closest('tr');
+        recipeMessage('');
+        const error = await recipeRefusal(`/api/settings/recipes/${e.target.dataset.id}`, { method: 'DELETE' });
+        if (error) await reloadAndMark(row, error, true);
+        else loadRecipes();
       }));
+    }
+
+    // Sends one Add or Remove: null when it was done, else the words to show.
+    async function recipeRefusal(url, options) {
+      try {
+        const res = await fetch(url, options);
+        if (res.ok) return null;
+        return (await res.json().catch(() => ({}))).error || `Not saved (${res.status})`;
+      } catch (err) {
+        return 'Could not reach the server. Nothing was changed.';
+      }
     }
 
     document.getElementById('add-recipe').addEventListener('click', async () => {
@@ -588,11 +626,12 @@
       const meat_id = document.getElementById('recipe-meat').value;
       const quantity = document.getElementById('recipe-qty').value;
       if (!quantity) return alert('Quantity is required.');
-      await fetch('/api/settings/recipes', {
+      const error = await recipeRefusal('/api/settings/recipes', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ dish_id, meat_id, quantity })
       });
-      document.getElementById('recipe-qty').value = '';
+      recipeMessage(error || '');
+      if (!error) document.getElementById('recipe-qty').value = '';   // refused: what was typed stays
       loadRecipes();
     });
 
