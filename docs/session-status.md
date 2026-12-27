@@ -7299,6 +7299,7 @@ line another tab already changed are refused in words and the list shows the cur
 change and Remove still work.
 
 ## Step dev-guards - .env is never read by Claude; private words checked before a merge; a schema checklist (A0, 2026-12-24)
+**CLOSED 2026-12-27, PR #165 (`27aac0d`).**
 
 Decided 2026-12-24 (ADR-150; Naoki). After photo-import (it shares no file with it, but one build at
 a time). No app code, no schema. Opus 5.6, Medium.

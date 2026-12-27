@@ -297,6 +297,7 @@ forequarter".
 portion row, 0.3 kg forequarter per portion made). Sonnet, High. See the spec's 2026-12-24 block.
 
 ### Step dev-guards - .env never read; private words checked before a merge; a schema checklist  [blocked: photo-import (order)]
+**CLOSED 2026-12-27, PR #165 (`27aac0d`).**
 Touches: scripts/guard-env.js, scripts/scrub-diff.js, server/guardEnv.test.js, server/scrubDiff.test.js, .claude/settings.json, .claude/skills/schema-change/SKILL.md, .claude/commands/naoki-qs.md, .claude/commands/continue.md
 **2026-12-24:** ADR-150 (Naoki). A PreToolUse hook blocks reading or printing .env; a script checks
 each PR's added lines against a word list off the repo (PASS / FAIL file:line / SKIPPED, never the
