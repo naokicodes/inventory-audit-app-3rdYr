@@ -24,6 +24,9 @@
       "received_at": "step receive - the receive screen writes when it arrived.",
       "extra": "step receive - the receive screen marks a line that came without being ordered."
     },
+    "purchase_receipts": {
+      "paid_from_till": "written by other-expenses."
+    },
     "activity_log": {
       "timestamp": "Declared DEFAULT (datetime('now')) in schema.sql - written by SQLite, correctly never named by a route."
     }

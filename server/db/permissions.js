@@ -30,8 +30,10 @@ const LEGACY = {
 // edit_side_items lets a role add side-item conversions.
 // Step photo-import (ADR-147): import_photos is in no default set - admins have
 // it through admin, and an admin can give it to a role on the Roles page.
+// Step purchaser-run (ADR-123): purchase is in no default set either - an admin
+// makes a "Purchaser" role with it.
 const SWITCHES = ['sees_expected', 'roster_kitchen', 'roster_all', 'pick_tonight', 'manage_staff',
-  'see_costs', 'edit_side_items', 'edit_suppliers', 'write_po', 'import_photos'];
+  'see_costs', 'edit_side_items', 'edit_suppliers', 'write_po', 'import_photos', 'purchase', 'check_runs'];
 const CAPABILITIES = [...Object.keys(LEGACY), ...SWITCHES];
 
 const SUPER_ADMIN = 'super-admin';
@@ -62,12 +64,19 @@ const DEFAULT_SETS = {
     'head-chef': ['write_po'],
     supervisor: ['write_po'],
   },
+  // Step purchaser-run (ADR-123): who checks the purchasers' runs.
+  'run-switches': {
+    supervisor: ['check_runs'],
+  },
 };
 
 // Step cost-guard (ADR-060, ADR-100): the money fields a reader without
 // see_costs never gets. The rice price is a unit price; the budgets are the
 // owners' figures. allowed_leeway_pct is not money and stays.
-const COST_FIELDS = ['cost_per_unit', 'cost_per_portion', 'price_per_kg', 'fixed_budget', 'per_head_rate'];
+// Step purchaser-run: a run's money (ADR-122), so History, which anyone may
+// open, never shows it to them.
+const COST_FIELDS = ['cost_per_unit', 'cost_per_portion', 'price_per_kg', 'fixed_budget', 'per_head_rate',
+  'cash_given_cents', 'cash_counted_cents', 'total_cents', 'amount_cents'];
 
 /** A copy of `row` without any COST_FIELDS key (null and non-objects pass through). */
 function withoutCosts(row) {

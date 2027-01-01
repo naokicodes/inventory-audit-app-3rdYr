@@ -51,9 +51,11 @@
     ] },
     // Step suppliers (ADR-119, ADR-143): Buying sits between Management and Admin.
     // Step po-lines (ADR-143): Order, the day's order per restaurant.
+    // Step purchaser-run (ADR-122): Purchases, the purchaser's run.
     { name: 'Buying', links: [
       { label: 'Suppliers', href: 'suppliers.html' },
       { label: 'Order', href: 'po.html' },
+      { label: 'Purchases', href: 'purchases.html' },
     ] },
     { name: 'Admin', links: [
       { label: 'Settings', href: 'settings.html' },

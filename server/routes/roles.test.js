@@ -67,7 +67,7 @@ test('GET /api/roles: anyone signed in reads it; only an admin may edit; logged 
   assert.strictEqual(asChecker.status, 200);
   assert.strictEqual(asChecker.body.can_edit, false);
   const supervisor = asChecker.body.roles.find(r => r.name === 'supervisor');
-  assert.deepStrictEqual(supervisor.switches, ['sees_expected', 'roster_all', 'pick_tonight', 'manage_staff', 'see_costs', 'edit_suppliers', 'write_po']);
+  assert.deepStrictEqual(supervisor.switches, ['sees_expected', 'roster_all', 'pick_tonight', 'manage_staff', 'see_costs', 'edit_suppliers', 'write_po', 'check_runs']);
   assert.strictEqual(supervisor.built_in, true);
   const chef = asChecker.body.people.find(p => p.id === users.chef);
   assert.strictEqual(chef.base_role, 'head-chef');
@@ -113,6 +113,9 @@ test('photo-import: an admin gives a role import_photos and takes it back; the R
   assert.ok(!off.body.role.switches.includes('import_photos'));
   const page = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', '..', 'public', 'roles.html'), 'utf8');
   assert.ok(page.includes("['import_photos', null, 'Photo import']"));
+  // Step purchaser-run (ADR-123).
+  assert.ok(page.includes("['purchase', null, 'Records their own purchases run']"));
+  assert.ok(page.includes("['check_runs', null, \"Checks the purchasers' runs\"]"));
 });
 
 test('a legacy flag toggle updates the roles column, with a log row', async () => {

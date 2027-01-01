@@ -5,6 +5,8 @@
 *.sqlite
 *.sqlite3
 /uploads/
+# Receipt photos, kept beside the database (a dev database sits in server/db).
+photos/
 
 # Claude Code's local-only settings (API keys, personal tool permissions) -
 # NOT the whole .claude/ folder: its commands, agents, rules and settings.json,
