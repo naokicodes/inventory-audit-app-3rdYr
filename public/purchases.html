@@ -224,15 +224,15 @@
 
     // One save at a time, then the run is read again (another phone may have
     // changed it). A refusal keeps what was typed; a run checked meanwhile (409)
-    // is loaded again with the message.
+    // is loaded again with the message. Work that answers false saved nothing.
     async function change(key, work) {
       if (saving) return;
       saving = true;
       refusal = null;
       say('Saving...');
       try {
-        await work();
-        if (await load()) saved();
+        const done = await work();
+        if (await load() && done !== false) saved();
       } catch (err) {
         if (err.status === 409) {
           form = null; cash = {};
@@ -292,29 +292,36 @@
       }
     }
     // A photo that fails keeps its receipt: the row says so and can send it again.
+    // Returns whether it went through.
     async function sendPhoto(id, blob) {
       try {
         await call('PUT', `/api/purchase-receipts/${id}/photo`, blob, 'image/jpeg');
         unsent.delete(id);
+        return true;
       } catch (err) {
         if (err.status === 409) throw err;
         unsent.set(id, { blob, why: err.status ? err.message : '' });
+        return false;
       }
     }
+    // The page behind the photo is out of reach until it is closed.
+    const behind = [document.querySelector('nav'), document.querySelector('main')];
     function showPhoto(url) {
       const back = document.activeElement;
       const close = button('Close', () => {
         viewerEl.hidden = true;
         viewerEl.replaceChildren();
+        for (const node of behind) node.inert = false;
         if (back) back.focus();
       });
       const img = el('img', { src: url, alt: 'The receipt' });
       img.addEventListener('error', () => img.replaceWith(el('p', { className: 'refusal', textContent: 'Could not load the photo.' })));
       viewerEl.replaceChildren(close, img);
       viewerEl.hidden = false;
+      for (const node of behind) node.inert = true;
       close.focus();
     }
-    viewerEl.addEventListener('keydown', (e) => { if (e.key === 'Escape') viewerEl.querySelector('button').click(); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !viewerEl.hidden) viewerEl.querySelector('button').click(); });
 
     // --- the run ---
     const siteName = (code) => (data.restaurants.find((r) => r.code === code) || {}).name || code;

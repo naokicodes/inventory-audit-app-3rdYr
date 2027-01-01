@@ -196,7 +196,7 @@ test('paid_from_till reads 0 and the run\'s routes neither take nor change it', 
   const till = id => db.prepare('SELECT paid_from_till AS t FROM purchase_receipts WHERE id = ?').get(id).t;
   const r = await call('POST', '/api/purchases/receipts', 'buyer', receipt({ paid_from_till: 1, total: '1' }));
   assert.strictEqual(till(r.body.receipt.id), 0);
-  await call('PUT', `/api/purchases/receipts/${r.body.receipt.id}`, 'buyer', { paid_from_till: 1 });
+  assert.strictEqual((await call('PUT', `/api/purchases/receipts/${r.body.receipt.id}`, 'buyer', { paid_from_till: 1, total: '2' })).status, 200);
   assert.strictEqual(till(r.body.receipt.id), 0);
   assert.strictEqual((await call('DELETE', `/api/purchases/receipts/${r.body.receipt.id}`, 'buyer')).status, 200);
 });

@@ -128,9 +128,13 @@ function applyChanges(db, ctx, table, before, next) {
   log(db, ctx, table, before.id, 'UPDATE', before, after);
 }
 
+// Asked before a new row's own checks: a checked run answers 409 to anything.
+const refuseIfChecked = (db, userId, date) => refuseChecked(findRun(db, userId, date));
+
 // Cash given and cash counted; only the one that was sent changes, a blank
 // clears it.
 function setCash(db, { userId, date, ...fields }, ctx) {
+  refuseIfChecked(db, userId, date);
   const next = {};
   for (const [field, column] of [['cash_given', 'cash_given_cents'], ['cash_counted', 'cash_counted_cents']]) {
     if (field in fields) next[column] = isBlank(fields[field]) ? null : toCents(fields[field]);
@@ -155,8 +159,10 @@ function removeRow(db, table, id, what, ctx) {
   log(db, ctx, table, id, 'DELETE', row, null);
 }
 
-// Checked before the run is made, so a refused first line leaves no empty run.
+// The fields are checked before the run is made, so a refused first line leaves
+// no empty run.
 function addReceipt(db, { userId, date, ...fields }, ctx) {
+  refuseIfChecked(db, userId, date);
   const store = checkStore(db, fields);
   const site = checkSite(db, fields.for_site);
   const total = toCents(fields.total);
@@ -184,6 +190,7 @@ const removeReceipt = (db, id, ctx) => removeRow(db, 'purchase_receipts', id, 'r
 
 // A cash out names a person and no restaurant (ADR-126); the others the reverse.
 function addLine(db, { userId, date, ...fields }, ctx) {
+  refuseIfChecked(db, userId, date);
   if (!KINDS.includes(fields.kind)) throw bad('Pick fare, tip, other or cash out.');
   const cashOut = fields.kind === 'CASH_OUT';
   const person = cashOut ? checkPerson(fields.person) : null;

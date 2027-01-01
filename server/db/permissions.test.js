@@ -547,7 +547,7 @@ test('cost-guard: see_costs - head-chef, supervisor, management and admin yes; c
   }
 });
 
-test('on an empty file (server started before the seed) the switches wait for the roles instead of being marked applied', () => {
+test('on an empty file (server started before the seed) the sets that name a seeded role wait for it; run-switches names only the supervisor and applies', () => {
   const mem = new DatabaseSync(':memory:');
   mem.exec(fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8'));
   // run-switches names only the supervisor, which the start itself adds.

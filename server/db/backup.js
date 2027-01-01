@@ -163,7 +163,8 @@ function mirrorPhotos(fromDir, toDir) {
       else if (entry.isFile() && !entry.name.endsWith('.part')) {
         const dest = path.join(toDir, rel);
         try {
-          if (fs.existsSync(dest)) continue;
+          const there = fs.statSync(dest, { throwIfNoEntry: false });
+          if (there && there.isFile()) continue;
           fs.mkdirSync(path.dirname(dest), { recursive: true });
           copyThroughPart(path.join(fromDir, rel), dest);
           result.copied++;

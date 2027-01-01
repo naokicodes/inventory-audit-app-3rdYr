@@ -707,8 +707,8 @@ CREATE INDEX IF NOT EXISTS idx_po_lines_site_date ON po_lines(site_code, for_dat
 -- one per person and business day, its receipts, and its other lines.
 -- server/engines/purchaseRuns.js is the only writer and checks the store, the
 -- restaurant (restaurants.code) and the kinds. Money is whole centavos. Spent,
--- cash left and the short are worked out, never stored. A row is switched off
--- (active = 0), never deleted.
+-- cash left and the short are worked out, never stored. A receipt or a line is
+-- switched off (active = 0), never deleted.
 CREATE TABLE IF NOT EXISTS purchase_runs (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id INTEGER NOT NULL REFERENCES users(id),
@@ -754,6 +754,9 @@ CREATE TABLE IF NOT EXISTS purchase_run_lines (
   active INTEGER NOT NULL DEFAULT 1,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+CREATE INDEX IF NOT EXISTS idx_purchase_runs_date ON purchase_runs(business_date);
+CREATE INDEX IF NOT EXISTS idx_purchase_receipts_run ON purchase_receipts(run_id);
+CREATE INDEX IF NOT EXISTS idx_purchase_run_lines_run ON purchase_run_lines(run_id);
 
 -- 18. Role switches and role assignments (step role-assignments, ADR-034 /
 -- ADR-038). server/db/permissions.js is the only writer and answers every

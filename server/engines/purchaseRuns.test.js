@@ -204,6 +204,10 @@ test('a checked run refuses every write until it is unchecked; a second check ke
   for (const change of [
     () => runs.setCash(db, { ...mine, cash_given: '1' }, by),
     () => runs.addReceipt(db, receipt(), by),
+    // A bad amount is no way past the check.
+    () => runs.setCash(db, { ...mine, cash_given: '1,0' }, by),
+    () => runs.addReceipt(db, receipt({ total: '' }), by),
+    () => runs.addLine(db, line({ for_site: null }), by),
     () => runs.updateReceipt(db, r.id, { total: '1' }, by),
     () => runs.removeReceipt(db, r.id, by),
     () => runs.addLine(db, line(), by),

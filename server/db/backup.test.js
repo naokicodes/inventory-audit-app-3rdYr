@@ -396,6 +396,7 @@ test('photos are mirrored once into the backups and the copy folder; a second ba
   const all = ['receipt-1-aaaaaaaa.jpg', 'receipt-2-bbbbbbbb.jpg', 'receipt-4-dddddddd.jpg'];
   assert.deepStrictEqual(photosIn(backups), all);
   assert.deepStrictEqual(photosIn(copyDir), all);
+  assert.deepStrictEqual(photosIn(dir), ['receipt-1-aaaaaaaa.jpg', 'receipt-3-cccccccc.jpg.part', 'receipt-4-dddddddd.jpg'], 'the photos themselves are left alone');
   assert.strictEqual(fs.readFileSync(path.join(backups, 'photos', '2026', '11', 'receipt-1-aaaaaaaa.jpg'), 'utf8'), 'kept as it was copied');
   assert.strictEqual(fs.readFileSync(path.join(copyDir, 'photos', '2027', '01', 'receipt-4-dddddddd.jpg'), 'utf8'), 'four');
 });
