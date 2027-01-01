@@ -195,6 +195,7 @@ flight. (ADR-001 explains the split.)
 | ADR-150 | Dev guards: a hook keeps Claude from reading .env, a script checks every PR for private words, schema steps follow one checklist | Accepted 2026-12-24 |
 | ADR-151 | Folder guides: each main folder tells Claude Code what is in it | Accepted 2026-12-27 |
 | ADR-152 | Graphify leaves the repo: folder guides and search instead | Accepted 2026-12-27 |
+| ADR-153 | The purpose; the Hub is the auditor's side, the app the staff's; the receipt steps first | Accepted 2027-01-01 |
 
 **Reversal pairs (A14a, recorded 2026-11-12).** ADR-048 to ADR-059 record swings decided before
 these records existed, in pairs: each older record is marked superseded by the one after it, and
