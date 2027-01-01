@@ -309,14 +309,14 @@ function setPhoto(db, id, data, dataDir, ctx) {
     fs.writeFileSync(part, data);
     fs.renameSync(part, file);
   } catch (err) {
-    fs.rmSync(part, { force: true });
+    try { fs.rmSync(part, { force: true }); } catch { /* the first error is the one that matters */ }
     console.error(`The photo of receipt ${id} was not written:`, err);
     throw fail(507, err.code === 'ENOSPC' ? 'The disk is full.' : 'The photo could not be kept on the PC.');
   }
   try {
     applyChanges(db, ctx, 'purchase_receipts', row, { photo_path: relative });
   } catch (err) {
-    fs.rmSync(file, { force: true });
+    try { fs.rmSync(file, { force: true }); } catch { /* as above */ }
     throw err;
   }
   return rawRow(db, 'purchase_receipts', id);
