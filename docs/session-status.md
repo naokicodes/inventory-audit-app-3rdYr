@@ -143,8 +143,8 @@ disagree, that is a bug: ask Naoki and fix both the same day.
 - **Two sides (Naoki, 2026-12-31):** the Hub (our workbook, off the repo) is the pilot and the
   auditor's side; the app is the staff's side. The app keeps each receipt's grand total; the Hub keeps
   receipt lines, prices and findings and never a receipt total. The weekly check compares them.
-- **Queue order (reverses the 2026-12-24 block's):** purchaser-run, receive, other-expenses, then
-  photo-import-folder (also waits for the Hub's Import tab and signed script), then portion-out. The
+- **Queue order (the receipt steps move ahead of photo-import-folder and portion-out; photo-import and
+  dev-guards are merged):** purchaser-run, receive, other-expenses, then photo-import-folder (also waits for the Hub's Import tab and signed script), then portion-out. The
   workbook check the receipt steps waited on is done (ADR-153's Context).
 - **Receipts:** a receipt is on the tally of the day it arrived (no tally-night column);
   `purchase_receipts.paid_from_till` (purchaser-run) and the till sum (other-expenses); payroll is not
@@ -8954,6 +8954,8 @@ Not in scope: cashier expenses (A13); fares, tips and cash outs; unit prices and
   none). A ticked receipt stays in the list, marked "Till". At the bottom, "Other expenses: <sum>"
   counts only receipts not ticked; when any is ticked, "Paid from the till: <sum>" shows under it (the
   tally's Cashier expenses). "<n> without a total" counts ticked ones too. + Receipt has the same tick.
+  A bill paid partly from the till is typed as two receipts, the till part ticked (as ADR-126's shared
+  receipt).
 - Payroll is not typed here. A buy with no store on the tally ("P.O") is + Receipt with the typed
   store "P.O".
 - Server: dayFor's receipts carry paid_from_till; it returns sum_cents (not ticked) and

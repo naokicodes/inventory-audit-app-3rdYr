@@ -5,7 +5,7 @@
   side; 2027-01-01 19:01 "Recs" on Cowork's recommendations; 19:14 "Continue" on point 4 as narrowed
   in the chat)
 - Supersedes: the queue order in session-status.md's "2026-12-24 Cowork" block (photo-import-folder
-  and portion-out before the receipt steps). Amends ADR-143's Other expenses sum (point 7) and the
+  and portion-out before the receipt steps). Amends ADR-143's Other expenses sum (point 2) and the
   purchaser-run spec's `purchase_receipts` (one column).
 
 ## Context
@@ -55,7 +55,8 @@
 7. **Paid from the till:** `purchase_receipts` gains `paid_from_till`, made in purchaser-run. Only a
    delivery receipt (no run) can be ticked; a run receipt is paid from the purchaser's cash. Other
    expenses leaves a ticked receipt out of its sum and shows "Paid from the till: <sum>" under it,
-   which matches the tally's Cashier expenses.
+   which matches the tally's Cashier expenses. A bill paid partly from the till is typed as two
+   receipts, the till part ticked, as a shared receipt is two receipts (ADR-126).
 8. **Not receipts:** payroll is not typed into the app's Other expenses; the Hub's tally lines carry
    it (their Payroll category) and the weekly check takes it off before comparing. A buy with no
    store ("P.O") is a "+ Receipt" with the typed store name "P.O".

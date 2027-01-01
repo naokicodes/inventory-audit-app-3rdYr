@@ -63,8 +63,8 @@ Status: IRL Written (payroll template, the purchaser's logbook, the cashier's ta
   template, 2026-11-17. How long: Saturday to Sunday, 2026-11-22.)
 - The cash-out lines: ADR-126 is the working reading; Naoki looks further. Who covers a short:
   answered 2026-11-26, payroll (ADR-125).
-- The tally's "AMD", "P.O" and "comp": Naoki's reading (2026-11-26, IRL above), to confirm with the
-  cashier. 2027-01-01 (ADR-153): "AMD" is the frozen-meat supplier; "P.O" is typed as a store in
+- The tally's "comp": Naoki's reading (2026-11-26, IRL above), to confirm. "AMD" and "P.O" are
+  settled (ADR-153, 2027-01-01): "AMD" is the frozen-meat supplier; "P.O" is typed as a store in
   Other expenses; a delivery paid from the till is ticked there and left out of the sum.
 - Operating expenses (gas, electricity, water): entered where? (Final scope)
 - Queue item A13.

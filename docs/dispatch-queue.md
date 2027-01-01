@@ -220,6 +220,12 @@ is. Read the step's own section in `session-status.md` before starting.
 > dev-guards are to be built and merged in one Cowork chat, in that order, through /naoki-qs sections
 > 5 to 7; photo-import-folder and portion-out in a second one. Each step's CLOSED line says when it is. The normal split stays the rule after that.
 
+> **2027-01-01 (ADR-153) - Order now: purchaser-run -> receive -> other-expenses -> photo-import-folder
+> -> portion-out.** This replaces the 2026-12-24 order after dev-guards. Cowork's workbook check of the
+> three receipt steps is done (this note and ADR-153 name it checked). The receipt steps are built in
+> Code (ADR-142's split). The 2026-12-27 exception still covers photo-import-folder and portion-out
+> when their turn comes; photo-import-folder also waits for the Hub's Import tab (Cowork, off the repo).
+
 #### Fable fixes (2026-11-17)
 
 ### Step stale-saves - a row nobody touched never saves  [runnable]
@@ -959,9 +965,9 @@ schema.sql, auditEngine.js, photoImport.js, daily-audit.html). Cowork specs it i
 architecture chat; it builds after photo-import (photoImport.js is shared).
 
 ### Step purchaser-run - the purchaser's run: receipts, fares, cash, the short  [runnable]
-Touches: server/db/schema.sql, server/engines/purchaseRuns.js, server/engines/purchaseRuns.test.js, server/routes/purchases.js, server/routes/purchases.test.js, server/index.js, server/db/permissions.js, server/db/permissions.test.js, server/db/backup.js, server/db/backup.test.js, scripts/backup-db.js, public/purchases.html, public/shell.js, public/roles.html, .gitignore, server/uiShell.test.js, server/routes/roles.test.js
+Touches: server/db/schema.sql, server/engines/purchaseRuns.js, server/engines/purchaseRuns.test.js, server/routes/purchases.js, server/routes/purchases.test.js, server/index.js, server/db/permissions.js, server/db/permissions.test.js, server/db/backup.js, server/db/backup.test.js, scripts/backup-db.js, public/purchases.html, public/shell.js, public/roles.html, .gitignore, server/uiShell.test.js, server/routes/roles.test.js, scripts/write-path-allowlist.json
 **2027-01-01 (ADR-153):** runnable: first in the queue; the workbook check is done. `purchase_receipts`
-gains `paid_from_till` (the spec's 2027-01-01 block). Touches add: scripts/write-path-allowlist.json.
+gains `paid_from_till` (the spec's 2027-01-01 block); Touches gain scripts/write-path-allowlist.json.
 Opus 5.6, High, in Code.
 **2026-12-24:** after portion-out (order), and once Cowork has checked it against our workbook's
 receipts and tally tabs (a docs PR says so; Naoki, Q1 "recs").
