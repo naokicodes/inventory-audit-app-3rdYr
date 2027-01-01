@@ -40,7 +40,8 @@ Status: IRL Written (payroll template, the purchaser's logbook, the cashier's ta
   shift readings and their total, less discounts; and pizza sales worked out by hand (an old
   habit). The two Loyverse shift reports are clipped on.
 - 2026-11-26 (Naoki's reading, to confirm with the cashier): "comp" under in-house is complimentary;
-  "AMD" (in both expense lists) may be a one-off item, not a supplier; "P.O" under other expenses is a
+  "AMD" (in both expense lists) may be a one-off item, not a supplier (corrected 2027-01-01, ADR-153:
+  it is the frozen-meat supplier; seen under both lists on one night, part paid from the till); "P.O" under other expenses is a
   buy with no store name. The stores under other expenses match the purchaser's page for Silingan
   (11-17) to the peso, without its fares and tip.
 
@@ -63,7 +64,8 @@ Status: IRL Written (payroll template, the purchaser's logbook, the cashier's ta
 - The cash-out lines: ADR-126 is the working reading; Naoki looks further. Who covers a short:
   answered 2026-11-26, payroll (ADR-125).
 - The tally's "AMD", "P.O" and "comp": Naoki's reading (2026-11-26, IRL above), to confirm with the
-  cashier.
+  cashier. 2027-01-01 (ADR-153): "AMD" is the frozen-meat supplier; "P.O" is typed as a store in
+  Other expenses; a delivery paid from the till is ticked there and left out of the sum.
 - Operating expenses (gas, electricity, water): entered where? (Final scope)
 - Queue item A13.
 - 2026-11-23 (ADR-117): the purchaser's run moves into the app as expenses: each receipt's grand

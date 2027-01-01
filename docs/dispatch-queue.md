@@ -935,15 +935,18 @@ others for the same number. Spec: "Added 2026-12-27".
 **2026-12-24:** Naoki confirmed the format and rules; the lines now come from our workbook (ADR-148).
 Build as written.
 
-### Step photo-import-folder - the photo lines import by themselves from a Drive folder  [blocked: photo-import (code); dev-guards (order)]
+### Step photo-import-folder - the photo lines import by themselves from a Drive folder  [blocked: other-expenses (order, ADR-153); the Hub's Import tab (Cowork)]
 Touches: server/engines/photoImport.js, server/engines/photoImportFolder.js, server/engines/photoImportFolder.test.js, server/routes/photoImport.js, server/routes/photoImport.test.js, server/index.js, public/photo-import.html, .env.example, scripts/restaurant-pc.bat
 **2026-12-24:** ADR-148. .env's PHOTO_IMPORT_DIR and PHOTO_IMPORT_AUTO; the app reads the folder's
 app-import.tsv at start and every 30 minutes and imports a complete file (its "# end" line) with
 ADR-147's rules, marked as Duet's (no login, user id null); the file is signed (PHOTO_IMPORT_KEY). The first file is pressed by a person;
 then auto. No schema change. Permissions and data integrity: Opus, High. PUBLIC -> click-through.
 Full spec: session-status.md -> "Step photo-import-folder".
+**2027-01-01 (ADR-153):** after other-expenses (order), and once the Hub's Import tab and its signed
+hourly script exist (Cowork, off the repo).
 
 ### Step portion-out - a dish's portions out (Silingan's in-house) in the portion audit  [blocked: photo-import-folder (order)]
+**2027-01-01 (ADR-153):** after photo-import-folder, which now follows the three receipt steps.
 Touches: server/db/schema.sql, server/engines/auditEngine.js, server/engines/auditEngine.test.js, server/engines/photoImport.js, server/engines/photoImport.test.js, server/routes/dailyAudit.js, server/routes/dailyAudit.test.js, public/daily-audit.html, scripts/write-path-allowlist.json, server/uiShell.test.js
 **2026-12-24:** specced (ADR-149; Naoki: P1, P2, P3, M1 "rec"). New table portion_outs; the portion
 audit takes the outs off Ending (calc); a portion moved into a dish the app has is taken off that
@@ -955,8 +958,11 @@ day; computeDishAudit takes them off the expected END; the import writes them (s
 schema.sql, auditEngine.js, photoImport.js, daily-audit.html). Cowork specs it in the next
 architecture chat; it builds after photo-import (photoImport.js is shared).
 
-### Step purchaser-run - the purchaser's run: receipts, fares, cash, the short  [blocked: portion-out (order); Cowork's workbook check (2026-12-24)]
+### Step purchaser-run - the purchaser's run: receipts, fares, cash, the short  [runnable]
 Touches: server/db/schema.sql, server/engines/purchaseRuns.js, server/engines/purchaseRuns.test.js, server/routes/purchases.js, server/routes/purchases.test.js, server/index.js, server/db/permissions.js, server/db/permissions.test.js, server/db/backup.js, server/db/backup.test.js, scripts/backup-db.js, public/purchases.html, public/shell.js, public/roles.html, .gitignore, server/uiShell.test.js, server/routes/roles.test.js
+**2027-01-01 (ADR-153):** runnable: first in the queue; the workbook check is done. `purchase_receipts`
+gains `paid_from_till` (the spec's 2027-01-01 block). Touches add: scripts/write-path-allowlist.json.
+Opus 5.6, High, in Code.
 **2026-12-24:** after portion-out (order), and once Cowork has checked it against our workbook's
 receipts and tally tabs (a docs PR says so; Naoki, Q1 "recs").
 **2026-12-14b:** after photo-import (order; ADR-147, Naoki 11:19): runnable once it is merged.
@@ -986,7 +992,7 @@ PUBLIC -> click-through. Full spec: session-status.md -> "Step po-lines".
 **2026-12-14b (#149):** PR #148 gets a fix round: cubic's six fixes and the empty day's words "No
 order for <day> yet."; the three choices stay as built. See the spec's 2026-12-14 block.
 
-### Step receive - the receive screen: groups, ticks, counts, All here  [blocked: purchaser-run (order); Cowork's workbook check (2026-12-24)]
+### Step receive - the receive screen: groups, ticks, counts, All here  [blocked: purchaser-run (order)]
 Touches: server/db/schema.sql, server/engines/receive.js, server/engines/receive.test.js, server/routes/receive.js, server/routes/receive.test.js, server/routes/settings.js, server/routes/settings.test.js, server/routes/purchases.js, server/index.js, server/db/permissions.js, server/db/permissions.test.js, scripts/write-path-allowlist.json, public/receive.html, public/settings.html, public/shell.js, public/roles.html
 ADR-121, ADR-123: group buttons by supplier (Kitchen | Podium), weights ticked with a leeway, pieces
 filled in with - / +, "All here" per group, Waiting and + Extra, the run's receipt on its group;
@@ -994,8 +1000,10 @@ Settings -> Receiving; switch receive (supervisor, head-chef). 2026-12-13: Meat 
 here; the cashier types a delivery receipt's total (other-expenses). New table. PUBLIC ->
 click-through. Full spec: session-status.md -> "Step receive".
 
-### Step other-expenses - the cashier's Other expenses: the day's receipts and their sum  [blocked: receive (order); Cowork's workbook check (2026-12-24)]
-Touches: server/engines/otherExpenses.js, server/engines/otherExpenses.test.js, server/routes/otherExpenses.js, server/routes/otherExpenses.test.js, server/routes/purchases.js, server/index.js, server/db/permissions.js, server/db/permissions.test.js, public/other-expenses.html, public/shell.js, public/roles.html
+### Step other-expenses - the cashier's Other expenses: the day's receipts and their sum  [blocked: receive (order)]
+Touches: server/engines/otherExpenses.js, server/engines/otherExpenses.test.js, server/routes/otherExpenses.js, server/routes/otherExpenses.test.js, server/routes/purchases.js, server/index.js, server/db/permissions.js, server/db/permissions.test.js, public/other-expenses.html, public/shell.js, public/roles.html, scripts/write-path-allowlist.json
+**2027-01-01 (ADR-153):** the "Paid from the till" tick on delivery receipts and the till sum; payroll not
+typed here; "P.O" a typed store (the spec's 2027-01-01 block). Money: Opus 5.6, High.
 ADR-143: the day's run receipts and delivery receipts for a restaurant, their sum to copy onto the
 tally; the cashier types only a delivery receipt's total (+ Receipt for one with no photo); switch
 other_expenses (supervisor; a Cashier role on the Roles page). No new table. PUBLIC -> click-through.

@@ -132,9 +132,26 @@ the runner reads the last count line in each file.
 **Decision records - from 2026-10-20 (ADR-001).** New and harvested decisions live in
 `docs/decisions/` (one file each, with the why); retired handoffs live in
 `docs/archive/handoffs/` (history, not current). Recorded so far: ADR-001
-to ADR-152; the index, and a map from handoff item numbers to records, is in
+to ADR-153; the index, and a map from handoff item numbers to records, is in
 `docs/decisions/README.md`. If an entry here and an ADR
 disagree, that is a bug: ask Naoki and fix both the same day.
+
+### 2027-01-01 Cowork (architecture: the purpose; the Hub and the app; receipts first) - decided (ADR-153, in the steps)
+
+- **Purpose (ADR-153; Naoki, 2027-01-01 19:01, "Recs"):** "Show where food or money leaked between
+  buying and selling, while someone can still explain it."
+- **Two sides (Naoki, 2026-12-31):** the Hub (our workbook, off the repo) is the pilot and the
+  auditor's side; the app is the staff's side. The app keeps each receipt's grand total; the Hub keeps
+  receipt lines, prices and findings and never a receipt total. The weekly check compares them.
+- **Queue order (reverses the 2026-12-24 block's):** purchaser-run, receive, other-expenses, then
+  photo-import-folder (also waits for the Hub's Import tab and signed script), then portion-out. The
+  workbook check the receipt steps waited on is done (ADR-153's Context).
+- **Receipts:** a receipt is on the tally of the day it arrived (no tally-night column);
+  `purchase_receipts.paid_from_till` (purchaser-run) and the till sum (other-expenses); payroll is not
+  typed into Other expenses; "P.O" is a typed store. See the two steps' "Decisions 2027-01-01" blocks.
+- **Off the repo (the Hub):** the first ten items of the weekly report; who answers (meats: the head
+  chef; receipts: settled from the PO and the arrival count, asking whoever received only when they
+  disagree); a one-peso leeway for Silingan's tally.
 
 ### 2026-12-24 Cowork (architecture: Cowork's calls confirmed; portion-out; the folder import; landing and PO notes) - decided (ADR-148, ADR-149, in the steps)
 
@@ -8598,6 +8615,16 @@ deleting old photos (kept for now, ADR-068); a free-space warning (the health li
 - Tests: "a for_site off the list refused" becomes "an unknown or switched-off restaurant refused".
   Everything else stands.
 
+**Decisions 2027-01-01 (ADR-153; Naoki, "Recs").** These override the text above where they differ.
+- `purchase_receipts` gains `paid_from_till INTEGER NOT NULL DEFAULT 0 CHECK (paid_from_till IN (0,
+  1))`. This step makes the column and never sets it: a run receipt is paid from the purchaser's cash.
+  Step other-expenses writes it for delivery receipts. Until then audit-write-paths may list it:
+  add it to scripts/write-path-allowlist.json with the reason "written by other-expenses" (Touches
+  add: scripts/write-path-allowlist.json).
+- No tally-night column: a receipt is on the tally of the business day it arrived.
+- Tests add: a new receipt reads paid_from_till 0; the run's routes neither take nor change it.
+- Runnable once this block is on main (the workbook check is done; the order puts this step first).
+
 ## Step po-lines - a day's PO per restaurant, typed (A9, 2026-11-23)
 **CLOSED 2026-12-14, PR #148 (`18534b4`).**
 
@@ -8921,3 +8948,23 @@ tally's Other expenses for that day, and copying it takes less time than adding 
 
 Not in scope: cashier expenses (A13); fares, tips and cash outs; unit prices and receipt lines
 (ADR-020 waits); a photo taken by the cashier; checking the sum against the tally.
+
+**Decisions 2027-01-01 (ADR-153; Naoki, "Recs").** These override the text above where they differ.
+- What the cashier sees: a delivery receipt's row has a "Paid from the till" tick (a run receipt has
+  none). A ticked receipt stays in the list, marked "Till". At the bottom, "Other expenses: <sum>"
+  counts only receipts not ticked; when any is ticked, "Paid from the till: <sum>" shows under it (the
+  tally's Cashier expenses). "<n> without a total" counts ticked ones too. + Receipt has the same tick.
+- Payroll is not typed here. A buy with no store on the tally ("P.O") is + Receipt with the typed
+  store "P.O".
+- Server: dayFor's receipts carry paid_from_till; it returns sum_cents (not ticked) and
+  till_sum_cents (ticked). setTill(db, receiptId, on, ctx): delivery receipts only (400 "A run
+  receipt is paid from the purchaser's cash."), with setTotal's day, site and logging rules.
+  PUT /api/other-expenses/receipts/:id/till with { on: true | false } (else 400 "Send on as true or
+  false."). addDelivery takes an optional paid_from_till (true or false; default false).
+- The "Cashier expenses (paid from the till) are not here" line now means the till's own spending: a
+  delivery paid from the till is listed and ticked, not summed.
+- Tests add: the sum leaves a ticked receipt out and the till sum has it; ticking a run receipt is
+  refused; a ticked receipt's total can be typed; untick puts it back in the sum; each change logged.
+- Click-through adds, as Test Counter RA: tick the delivery receipt; the sum drops by its total and
+  "Paid from the till" shows it.
+- Touches add: scripts/write-path-allowlist.json (remove the purchaser-run entry for paid_from_till).
