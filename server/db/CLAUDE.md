@@ -12,7 +12,7 @@ SQLite through Node's built-in `node:sqlite`. What every table and column means:
 | `activityLog.js` | `withTransaction` and `logActivity` |
 | `permissions.js` | **The one place that answers "may this person do X here"**: `can`, `canAnySite`, the switches, roles, hidden costs |
 | `siteAccess.js` | Which sites a person may use, and which site a row belongs to |
-| `backup.js` | One-file backups and putting one back |
+| `backup.js` | One-file backups, putting one back, and the copy of the receipt photos (`photos/`, kept beside the database) |
 | `seed.js` + `seed-data.json`, `seed-data-B.json`, `commissary-seed-data.json` | First data: Restaurant A, FC, the commissary |
 | `testAccounts.js` | The fake "Test ..." logins |
 | `loyverse-name-map.json` | Loyverse item names to our dishes and groups |

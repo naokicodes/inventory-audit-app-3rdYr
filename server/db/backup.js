@@ -138,9 +138,49 @@ function moveFile(from, to) {
   }
 }
 
-// One backup of dbFile into dir. Returns { name, file, bytes, copied, copyError, notes }: copied is
-// true, false (the local backup stands, the copy failed) or null (no copyDir); notes are tidying
-// or .env-copy problems after the backup was made. Throws when there is no
+// Step purchaser-run (ADR-122): the receipt photos kept beside the database (photos/YYYY/MM). Copies
+// every file toDir does not have yet, at the same relative path, and deletes nothing. A photo that
+// fails is counted and tried again at the next backup. Returns { copied, failed, error }.
+const PHOTOS = 'photos';
+function mirrorPhotos(fromDir, toDir) {
+  const result = { copied: 0, failed: 0, error: null };
+  const failed = (err) => {
+    result.failed++;
+    result.error = result.error || reason(err);
+  };
+  const walk = (relative) => {
+    let entries;
+    try {
+      entries = fs.readdirSync(path.join(fromDir, relative), { withFileTypes: true });
+    } catch (err) {
+      if (err.code !== 'ENOENT') failed(err); // no photos folder yet: nothing to copy
+      return;
+    }
+    for (const entry of entries) {
+      const rel = path.join(relative, entry.name);
+      if (entry.isDirectory()) walk(rel);
+      // a .part is a photo still being written
+      else if (entry.isFile() && !entry.name.endsWith('.part')) {
+        const dest = path.join(toDir, rel);
+        try {
+          if (fs.existsSync(dest)) continue;
+          fs.mkdirSync(path.dirname(dest), { recursive: true });
+          copyThroughPart(path.join(fromDir, rel), dest);
+          result.copied++;
+        } catch (err) {
+          failed(err);
+        }
+      }
+    }
+  };
+  walk('');
+  return result;
+}
+
+// One backup of dbFile into dir. Returns { name, file, bytes, copied, copyError, photos, notes }: copied is
+// true, false (the local backup stands, the copy failed) or null (no copyDir); photos is how many
+// new photos were copied into dir; notes are tidying, .env-copy or photo problems after the backup
+// was made. Throws when there is no
 // database file (err.code 'NO_DATABASE', and nothing is made) or the backup itself failed (no
 // file is left under a backup's name).
 function runBackup({ dbFile, dir, label, copyDir, envFile, now = new Date(), keepRule = true }) {
@@ -189,7 +229,7 @@ function runBackup({ dbFile, dir, label, copyDir, envFile, now = new Date(), kee
 
   // The backup is made from here on: tidying and the .env copy can only add a note, never undo it
   // or stop the copy below.
-  const result = { name, file, bytes: fs.statSync(file).size, copied: null, copyError: null, notes: [] };
+  const result = { name, file, bytes: fs.statSync(file).size, copied: null, copyError: null, photos: 0, notes: [] };
   if (keepRule) {
     try {
       applyKeepRule(dir, now);
@@ -208,6 +248,16 @@ function runBackup({ dbFile, dir, label, copyDir, envFile, now = new Date(), kee
     }
   }
 
+  const photosFrom = path.join(path.dirname(dbFile), PHOTOS);
+  const copyPhotos = (toDir, where) => {
+    const photos = mirrorPhotos(photosFrom, path.join(toDir, PHOTOS));
+    if (photos.failed) {
+      result.notes.push(`${photos.failed} photo${photos.failed === 1 ? ' was' : 's were'} not copied to the ${where}: ${photos.error}. The next backup tries again.`);
+    }
+    return photos.copied;
+  };
+  result.photos = copyPhotos(dir, 'backups');
+
   if (copyDir) {
     try {
       if (!fs.existsSync(copyDir) || !fs.statSync(copyDir).isDirectory()) {
@@ -223,6 +273,7 @@ function runBackup({ dbFile, dir, label, copyDir, envFile, now = new Date(), kee
         }
       }
       result.copied = true;
+      copyPhotos(copyDir, 'copy folder');
     } catch (err) {
       result.copied = false;
       result.copyError = reason(err);

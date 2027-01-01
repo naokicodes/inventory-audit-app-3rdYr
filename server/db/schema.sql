@@ -703,6 +703,58 @@ CREATE TABLE IF NOT EXISTS po_lines (
 );
 CREATE INDEX IF NOT EXISTS idx_po_lines_site_date ON po_lines(site_code, for_date);
 
+-- Step purchaser-run (ADR-117, ADR-122, ADR-126, ADR-153): a purchaser's run,
+-- one per person and business day, its receipts, and its other lines.
+-- server/engines/purchaseRuns.js is the only writer and checks the store, the
+-- restaurant (restaurants.code) and the kinds. Money is whole centavos. Spent,
+-- cash left and the short are worked out, never stored. A row is switched off
+-- (active = 0), never deleted.
+CREATE TABLE IF NOT EXISTS purchase_runs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  business_date TEXT NOT NULL,
+  cash_given_cents INTEGER,
+  cash_counted_cents INTEGER,
+  checked_by_user_id INTEGER REFERENCES users(id),
+  checked_at TEXT,
+  created_by_user_id INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (user_id, business_date)
+);
+
+-- run_id and total_cents are NULL only for a receiver's photo (step receive).
+-- store_name is a store typed by hand, when supplier_id is NULL. photo_path is
+-- relative to the database's folder. paid_from_till: a run's receipt is paid
+-- from the purchaser's cash, so 0; step other-expenses ticks a delivery's.
+CREATE TABLE IF NOT EXISTS purchase_receipts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  run_id INTEGER REFERENCES purchase_runs(id),
+  supplier_id INTEGER REFERENCES suppliers(id),
+  store_name TEXT,
+  for_site TEXT NOT NULL,
+  business_date TEXT NOT NULL,
+  total_cents INTEGER,
+  photo_path TEXT,
+  paid_from_till INTEGER NOT NULL DEFAULT 0 CHECK (paid_from_till IN (0, 1)),
+  active INTEGER NOT NULL DEFAULT 1,
+  created_by_user_id INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- kind: FARE, TIP, OTHER or CASH_OUT. A cash out has a person and no for_site
+-- (ADR-126); the others have a for_site and no person.
+CREATE TABLE IF NOT EXISTS purchase_run_lines (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  run_id INTEGER NOT NULL REFERENCES purchase_runs(id),
+  kind TEXT NOT NULL,
+  amount_cents INTEGER NOT NULL,
+  for_site TEXT,
+  person TEXT,
+  note TEXT,
+  active INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
 -- 18. Role switches and role assignments (step role-assignments, ADR-034 /
 -- ADR-038). server/db/permissions.js is the only writer and answers every
 -- capability question; canUseSite in server/db/siteAccess.js also reads

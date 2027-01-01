@@ -72,7 +72,7 @@ function main() {
     return 1;
   }
 
-  const made = `Backed up to ${path.join(shortDir(dir), result.name)} (${sizeText(result.bytes)})`;
+  const made = `Backed up to ${path.join(shortDir(dir), result.name)} (${sizeText(result.bytes)}), ${result.photos} new photo${result.photos === 1 ? '' : 's'}`;
   if (result.copied === true) console.log(`  ${made}; copied to ${copyDir}`);
   else if (result.copied === false) console.log(`  ${made}; not copied: ${result.copyError}`);
   else console.log(`  ${made}`);

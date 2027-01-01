@@ -22,6 +22,7 @@ Every engine has its test beside it (`<name>.test.js`).
 | `sideItems.js` | Side items (veggies, pantry, bar): catalog, units, which sheet lists them |
 | `suppliers.js` | Suppliers, and each item's main and backup |
 | `poLines.js` | A day's order lines per restaurant |
+| `purchaseRuns.js` | A purchaser's run: cash, receipts and their photos, fares, tips, cash outs, the short |
 | `staffMealSettings.js` | Staff meal slots, budgets, rice rates |
 
 ## Rules here
@@ -31,7 +32,7 @@ Every engine has its test beside it (`<name>.test.js`).
 - `auditEngine.js`, the two commissary engines and the two `loyverse*` files only read. Keep them so.
 - **Who opens the transaction,** so a change and its `activity_log` row are saved together:
   - the engine does: `roster`, `staff`, `stations`, `tonightPicks`, `staffMealSettings`, `photoImport`
-  - the route must wrap the call in `withTransaction`: `sideItems`, `suppliers`, `poLines`
+  - the route must wrap the call in `withTransaction`: `sideItems`, `suppliers`, `poLines`, `purchaseRuns`
   - `blindCount` and `monthOpening` open their own where they write more than one row, and write no
     `activity_log` row (counts keep their history in `count_entries`)
 - Bad input writes nothing, and comes back in one of two ways. `blindCount` and `monthOpening` return

@@ -365,6 +365,71 @@ test('listBackups: local newest first, then copy-folder backups that are not loc
   assert.strictEqual(newestBackup(path.join(dir, 'none'), NOW), null);
 });
 
+// --- Step purchaser-run (ADR-122): the photos beside the database ---
+
+function addPhoto(dir, relative, text) {
+  const file = path.join(dir, 'photos', relative);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, text);
+}
+const photosIn = (dir) => fs.readdirSync(path.join(dir, 'photos'), { recursive: true, withFileTypes: true })
+  .filter((e) => e.isFile()).map((e) => e.name).sort();
+
+test('photos are mirrored once into the backups and the copy folder; a second backup copies only the new one; nothing is deleted', () => {
+  const dir = freshDir('photos');
+  const { dbFile, db } = makeDb(dir);
+  const backups = path.join(dir, 'backups');
+  const copyDir = path.join(dir, 'copy');
+  fs.mkdirSync(copyDir);
+  const run = (minute) => runBackup({ dbFile, dir: backups, copyDir, now: new Date(2026, 10, 23, 15, minute) });
+  assert.strictEqual(run(0).photos, 0, 'no photos folder yet');
+  addPhoto(dir, '2026/11/receipt-1-aaaaaaaa.jpg', 'one');
+  addPhoto(dir, '2026/12/receipt-2-bbbbbbbb.jpg', 'two');
+  addPhoto(dir, '2026/12/receipt-3-cccccccc.jpg.part', 'half written');
+  assert.deepStrictEqual([run(1).photos, run(2).photos], [2, 0]);
+  fs.writeFileSync(path.join(backups, 'photos', '2026', '11', 'receipt-1-aaaaaaaa.jpg'), 'kept as it was copied');
+  fs.rmSync(path.join(dir, 'photos', '2026', '12', 'receipt-2-bbbbbbbb.jpg'));
+  addPhoto(dir, '2027/01/receipt-4-dddddddd.jpg', 'four');
+  const last = run(3);
+  db.close();
+  assert.deepStrictEqual([last.photos, last.copied, last.notes], [1, true, []]);
+  const all = ['receipt-1-aaaaaaaa.jpg', 'receipt-2-bbbbbbbb.jpg', 'receipt-4-dddddddd.jpg'];
+  assert.deepStrictEqual(photosIn(backups), all);
+  assert.deepStrictEqual(photosIn(copyDir), all);
+  assert.strictEqual(fs.readFileSync(path.join(backups, 'photos', '2026', '11', 'receipt-1-aaaaaaaa.jpg'), 'utf8'), 'kept as it was copied');
+  assert.strictEqual(fs.readFileSync(path.join(copyDir, 'photos', '2027', '01', 'receipt-4-dddddddd.jpg'), 'utf8'), 'four');
+});
+
+test('a photo that fails to copy is a note, never a failed backup, and is tried again next time', () => {
+  const dir = freshDir('photofail');
+  const { dbFile, db } = makeDb(dir);
+  const backups = path.join(dir, 'backups');
+  addPhoto(dir, '2026/11/receipt-1-aaaaaaaa.jpg', 'one');
+  addPhoto(dir, '2026/11/receipt-2-bbbbbbbb.jpg', 'two');
+  const inTheWay = path.join(backups, 'photos', '2026', '11', 'receipt-1-aaaaaaaa.jpg.part');
+  fs.mkdirSync(inTheWay, { recursive: true });
+  const r = runBackup({ dbFile, dir: backups, now: NOW });
+  assert.deepStrictEqual(rowsOf(r.file), [10, 20]);
+  assert.strictEqual(r.photos, 1);
+  assert.match(r.notes.join(), /^1 photo was not copied to the backups: .+ The next backup tries again\.$/);
+  fs.rmdirSync(inTheWay);
+  const next = runBackup({ dbFile, dir: backups, now: new Date(2026, 10, 23, 15, 5) });
+  db.close();
+  assert.deepStrictEqual([next.photos, next.notes], [1, []]);
+  assert.deepStrictEqual(photosIn(backups), ['receipt-1-aaaaaaaa.jpg', 'receipt-2-bbbbbbbb.jpg']);
+});
+
+test('a restore never touches the photos', () => {
+  const dir = freshDir('photorestore');
+  const { dbFile, db } = makeDb(dir);
+  const backups = path.join(dir, 'backups');
+  const first = runBackup({ dbFile, dir: backups, now: NOW });
+  db.close();
+  addPhoto(dir, '2026/11/receipt-1-aaaaaaaa.jpg', 'one');
+  restoreBackup({ from: first.file, dbFile, backupsDir: backups, now: new Date(2026, 10, 23, 15, 5) });
+  assert.deepStrictEqual(photosIn(dir), ['receipt-1-aaaaaaaa.jpg']);
+});
+
 fs.rmSync(ROOT, { recursive: true, force: true });
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed > 0 ? 1 : 0);

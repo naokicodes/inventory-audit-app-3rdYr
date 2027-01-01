@@ -1,0 +1,634 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Purchases - Inventory Audit App</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/favicon-32.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="theme-color" content="#222121">
+  <style>
+    main { max-width: 40rem; }
+    /* The two views: one pill, the active part filled (as Order's restaurants). */
+    .pu-switch { display: flex; max-width: 26rem; margin: 0.5rem 0 0; border: 1px solid var(--accent); border-radius: 999px; overflow: hidden; }
+    .pu-switch[hidden] { display: none; }
+    .pu-switch button { flex: 1; min-height: 48px; padding: 0.4rem 0.6rem; border: 0; border-radius: 0; background: var(--card); color: var(--accent-ink); font-weight: 600; }
+    .pu-switch button[aria-pressed="true"] { background: var(--accent); color: var(--card); }
+    .pu-bar { display: flex; align-items: center; gap: 0.5rem; margin: 0.6rem 0; }
+    .pu-arrow { min-width: 3rem; min-height: 3rem; font-size: 1.25rem; line-height: 1; padding: 0.25rem 0.5rem; }
+    .pu-day { min-width: 9rem; text-align: center; font-size: 1.1rem; font-weight: 600; }
+    .pu-for { display: flex; align-items: center; gap: 0.5rem; margin: 0.6rem 0; }
+    .pu-for select { flex: 1; min-width: 0; max-width: 20rem; min-height: 48px; font-size: 1rem; padding: 0.4rem 0.5rem; }
+    .pu-who { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; margin: 0.6rem 0; }
+    .pu-who button { min-height: 48px; }
+    .pu-who strong { font-size: 1.15rem; overflow-wrap: anywhere; }
+    .pu-part { margin: 1.6rem 0 0; }
+    .pu-part h2 { margin: 0 0 0.4rem; font-size: 1.15rem; }
+    .pu-cash { display: flex; gap: 0.5rem; }
+    .pu-cash input { flex: 1; min-width: 0; max-width: 16rem; min-height: 56px; font-size: 1.5rem; font-weight: 600; text-align: right; padding: 0.3rem 0.7rem; }
+    .pu-cash button { min-height: 56px; }
+    .pu-big { font-size: 1.5rem; font-weight: 600; margin: 0; font-variant-numeric: tabular-nums; }
+    .pu-adds { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.6rem 0 0; }
+    .pu-adds button { min-height: 48px; }
+    button.main, .pu-pick[aria-pressed="true"] { background: var(--accent); color: var(--card); border-color: var(--accent); }
+    .pu-rows { list-style: none; margin: 0; padding: 0; }
+    .pu-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.2rem 0.5rem; border-top: 1px solid var(--line); }
+    .pu-row-open { flex: 1 1 12rem; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.8rem; min-height: 52px; padding: 0.4rem 0.3rem; text-align: left; background: transparent; border: 1px solid transparent; font: inherit; color: inherit; }
+    button.pu-row-open:hover { border-color: var(--line2); }
+    .pu-name { flex: 1 1 8rem; font-weight: 600; overflow-wrap: anywhere; }
+    .pu-amount { font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .pu-meta { flex-basis: 100%; color: var(--ink2); font-size: 0.9rem; overflow-wrap: anywhere; }
+    .pu-photo { min-width: 5.5rem; text-align: center; font-size: 0.9rem; }
+    button.pu-photo { min-height: 48px; padding: 0.3rem 0.6rem; }
+    .pu-none { color: var(--ink2); }
+    .pu-form { display: flex; flex-direction: column; gap: 0.8rem; margin: 0.6rem 0 1rem; padding: 0.8rem; border: 1px solid var(--line2); border-radius: 12px; background: var(--card); }
+    .pu-form label, .pu-field { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.9rem; color: var(--ink2); }
+    .pu-form input { font-size: 1.1rem; min-height: 48px; padding: 0.4rem 0.6rem; min-width: 0; }
+    .pu-form input.pu-total { font-size: 1.5rem; font-weight: 600; text-align: right; min-height: 56px; max-width: 16rem; }
+    .pu-picks { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+    .pu-picks button { min-height: 52px; flex: 1 1 8rem; overflow-wrap: anywhere; }
+    .pu-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+    .pu-actions button { min-height: 48px; }
+    .pu-actions .pu-away { margin-left: auto; }
+    .pu-picked { display: flex; align-items: center; gap: 0.6rem; }
+    .pu-picked strong { flex: 1; font-size: 1.1rem; color: var(--ink); overflow-wrap: anywhere; }
+    .pu-picked button { min-height: 48px; }
+    .pu-thumb { max-width: 6rem; max-height: 6rem; border-radius: 8px; border: 1px solid var(--line2); }
+    .pu-card { margin: 1.6rem 0 1rem; padding: 0.8rem 1rem; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+    .pu-card dl { margin: 0; }
+    .pu-card dl > div { display: flex; justify-content: space-between; gap: 1rem; padding: 0.2rem 0; }
+    .pu-card dt { overflow-wrap: anywhere; min-width: 0; }
+    .pu-card dd { margin: 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .pu-card .sub { padding-left: 1rem; color: var(--ink2); font-size: 0.95rem; }
+    .pu-card .group, .pu-card .total { font-weight: 600; border-top: 1px solid var(--line); margin-top: 0.3rem; padding-top: 0.4rem; }
+    .pu-short { display: inline-block; margin: 0.6rem 0 0; padding: 0.3rem 0.9rem; border-radius: 20px; font-size: 1.3rem; font-weight: 700; }
+    .pu-short.short { color: var(--danger); background: var(--danger-tint); }
+    .pu-short.over { color: var(--warn-ink); background: var(--warn-tint); }
+    .pu-short.even, .pu-pill.ok { color: var(--ok); background: var(--ok-tint); }
+    .pu-pill { display: inline-block; padding: 0.1rem 0.6rem; border-radius: 20px; font-size: 0.9rem; }
+    .pu-pill.warn { color: var(--warn-ink); background: var(--warn-tint); }
+    .pu-runs { display: grid; gap: 0.8rem; margin: 0.8rem 0; }
+    .pu-run { text-align: left; padding: 0.8rem 1rem; border-radius: 12px; border-color: var(--line2); font: inherit; }
+    .pu-run .pu-name { display: block; font-size: 1.15rem; }
+    .pu-run .pu-short { margin: 0; font-size: 1.1rem; }
+    .pu-facts { display: flex; flex-wrap: wrap; gap: 0.2rem 1.2rem; margin: 0.3rem 0 0.5rem; color: var(--ink2); }
+    .pu-facts b { color: var(--ink); font-variant-numeric: tabular-nums; }
+    .pu-marks { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+    .pu-check { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; margin: 1rem 0; }
+    .pu-check button { min-height: 48px; }
+    .pu-check button.main { min-height: 60px; flex: 1 1 100%; font-size: 1.25rem; font-weight: 700; }
+    .refusal { color: var(--danger); background: var(--danger-tint); border-radius: 6px; padding: 0.3rem 0.6rem; margin: 0.4rem 0 0; flex-basis: 100%; }
+    .refusal button { min-height: 44px; margin-left: 0.5rem; padding: 0.3rem 0.8rem; }
+    #status { min-height: 1.4em; margin: 0.4rem 0; }
+    #viewer { position: fixed; inset: 0; z-index: 50; background: var(--paper); overflow: auto; }
+    #viewer[hidden] { display: none; }
+    #viewer img { display: block; max-width: 100%; margin: 0 auto; }
+    #viewer button { position: fixed; top: 0.6rem; right: 0.6rem; min-height: 48px; z-index: 51; }
+  </style>
+</head>
+<body class="page-wide">
+  <nav></nav>
+  <script src="shell.js"></script>
+  <!-- Step purchaser-run (ADR-117, ADR-122, ADR-126): the purchaser's run, in
+       the logbook's order. It replaces the logbook page. Whoever checks runs
+       gets the day's runs as cards; the server decides who may do what. -->
+  <main>
+    <h1>Purchases</h1>
+    <div id="views" class="pu-switch" role="group" aria-label="View" hidden></div>
+    <div id="bar" class="pu-bar" hidden>
+      <button type="button" id="prev" class="pu-arrow" aria-label="Previous day">&lsaquo;</button>
+      <span id="day" class="pu-day"></span>
+      <button type="button" id="next" class="pu-arrow" aria-label="Next day">&rsaquo;</button>
+    </div>
+    <p id="status" class="status-message" role="status"></p>
+    <div id="content"></div>
+  </main>
+  <div id="viewer" role="dialog" aria-modal="true" aria-label="Photo" hidden></div>
+
+  <script>
+    const byId = (id) => document.getElementById(id);
+    const statusEl = byId('status');
+    const contentEl = byId('content');
+    const viewerEl = byId('viewer');
+
+    const KINDS = { FARE: 'Fare', TIP: 'Tip', OTHER: 'Other', CASH_OUT: 'Cash out' };
+    const PHOTO_SIDE = 1600;
+    const PHOTO_QUALITY = 0.7;
+    const TOP_STORES = 6;
+
+    let view = 'run';       // 'run' (typing one), 'day' (the cards), 'open' (one card, read only)
+    let date = null;        // the business day shown; null = today
+    let userId = null;      // whose run; null = mine
+    let data = null;        // GET /api/purchases, or /api/purchases/day on 'day'
+    let form = null;        // the open receipt or line form
+    let refusal = null;     // { key, text } shown beside what it is about
+    let saving = false;
+    let loadSeq = 0;
+    let savedTimer = null;
+    let cash = {};          // cash typed and not saved yet: { cash_given, cash_counted }
+    const unsent = new Map(); // receipt id -> { blob, why }: photos that did not go through
+
+    function el(tag, props, ...children) {
+      const node = document.createElement(tag);
+      Object.assign(node, props || {});
+      for (const child of children.flat()) {
+        if (child === null || child === undefined || child === false || child === '') continue;
+        node.append(child);
+      }
+      return node;
+    }
+    function button(text, onClick, cls) {
+      const b = el('button', { type: 'button', textContent: text, className: cls || '' });
+      b.addEventListener('click', onClick);
+      return b;
+    }
+    function say(text, kind) {
+      clearTimeout(savedTimer);
+      statusEl.textContent = text;
+      statusEl.className = 'status-message' + (kind ? ' ' + kind : '');
+    }
+    function saved() {
+      say('Saved', 'success');
+      savedTimer = setTimeout(() => say(''), 2500);
+    }
+    const sentence = (text) => String(text).replace(/[.\s]+$/, '');
+    const notSaved = (text) => `Not saved: ${sentence(text)}. Try again.`;
+    const refusalFor = (key) => (refusal && refusal.key === key
+      ? el('p', { className: 'refusal', role: 'alert', textContent: refusal.text }) : '');
+
+    // --- money and dates ---
+    const pesoFormat = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const peso = (cents) => (cents === null ? '-' : pesoFormat.format(cents / 100));
+    // Centavos as a person types them: 1250 or 1250.50.
+    const typedPeso = (cents) => (cents === null ? '' : cents % 100 === 0 ? String(cents / 100) : (cents / 100).toFixed(2));
+    // "Tue, Dec 15" - at UTC noon, so the calendar date never rolls over.
+    const dayText = (d) => new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' })
+      .format(new Date(d + 'T12:00:00Z'));
+    const timeText = (utc) => new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Manila', hour: 'numeric', minute: '2-digit' })
+      .format(new Date(utc.replace(' ', 'T') + 'Z'));
+    function addDays(d, n) {
+      const x = new Date(d + 'T00:00:00Z');
+      x.setUTCDate(x.getUTCDate() + n);
+      return x.toISOString().slice(0, 10);
+    }
+
+    // --- the server ---
+    async function call(method, url, body, type = 'application/json') {
+      let res;
+      try {
+        res = await fetch(url, { method, headers: body === undefined ? {} : { 'Content-Type': type }, body });
+      } catch (err) {
+        throw new Error('no answer from the server');
+      }
+      let out = {};
+      try { out = await res.json(); } catch (err) { /* keep {} */ }
+      if (!res.ok) throw Object.assign(new Error(out.error || 'the server could not save'), { status: res.status });
+      return out;
+    }
+
+    // Returns true when the page shows the fresh data.
+    async function load() {
+      const seq = ++loadSeq;
+      say('Loading...');
+      const q = new URLSearchParams();
+      if (date) q.set('date', date);
+      if (view !== 'day' && userId) q.set('user_id', userId);
+      try {
+        const fresh = await call('GET', `/api/purchases${view === 'day' ? '/day' : ''}?${q}`);
+        if (seq !== loadSeq) return false;
+        // Someone who only checks runs has none of their own: open the cards.
+        if (view === 'run' && !fresh.has_run) {
+          view = 'day';
+          return load();
+        }
+        data = fresh;
+        date = data.date;
+        say('');
+        render();
+        return true;
+      } catch (err) {
+        if (seq !== loadSeq) return false;
+        data = null;
+        say('');
+        byId('bar').hidden = !date;
+        if (date) byId('day').textContent = dayText(date);
+        contentEl.replaceChildren(err.status === 401
+          ? el('p', { className: 'refusal' }, 'Log in first. ', el('a', { href: 'login.html', textContent: 'Log in' }))
+          : el('p', { className: 'refusal' }, err.status ? err.message : `Could not load: ${sentence(err.message)}.`,
+            err.status === 403 ? '' : button('Try again', load)));
+        return false;
+      }
+    }
+
+    // One save at a time, then the run is read again (another phone may have
+    // changed it). A refusal keeps what was typed; a run checked meanwhile (409)
+    // is loaded again with the message.
+    async function change(key, work) {
+      if (saving) return;
+      saving = true;
+      refusal = null;
+      say('Saving...');
+      try {
+        await work();
+        if (await load()) saved();
+      } catch (err) {
+        if (err.status === 409) {
+          form = null; cash = {};
+          await load();
+          say(err.message, 'error');
+        } else {
+          say('');
+          refusal = { key, text: notSaved(err.message) };
+          render();
+        }
+      } finally {
+        saving = false;
+      }
+    }
+    const mine = (fields) => JSON.stringify({ user_id: data.person.id, date: data.date, ...fields });
+
+    function reset() {
+      form = null; refusal = null; cash = {};
+    }
+    function go(next, who) {
+      if (saving) return;
+      view = next; userId = who || null;
+      reset();
+      load();
+    }
+    function moveDay(n) {
+      if (saving || !date) return;
+      date = addDays(date, n);
+      reset();
+      load();
+    }
+    byId('prev').addEventListener('click', () => moveDay(-1));
+    byId('next').addEventListener('click', () => moveDay(1));
+
+    // --- photos ---
+    // Shrinks the picture before it is sent: the longest side 1600px, JPEG 0.7.
+    async function shrink(file) {
+      const url = URL.createObjectURL(file);
+      try {
+        const img = new Image();
+        await new Promise((resolve, reject) => {
+          img.onload = resolve;
+          img.onerror = () => reject(new Error('That is not a photo.'));
+          img.src = url;
+        });
+        const scale = Math.min(1, PHOTO_SIDE / Math.max(img.naturalWidth, img.naturalHeight));
+        const canvas = el('canvas', {
+          width: Math.max(1, Math.round(img.naturalWidth * scale)),
+          height: Math.max(1, Math.round(img.naturalHeight * scale)),
+        });
+        canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+        const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', PHOTO_QUALITY));
+        if (!blob) throw new Error('That is not a photo.');
+        return blob;
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    }
+    // A photo that fails keeps its receipt: the row says so and can send it again.
+    async function sendPhoto(id, blob) {
+      try {
+        await call('PUT', `/api/purchase-receipts/${id}/photo`, blob, 'image/jpeg');
+        unsent.delete(id);
+      } catch (err) {
+        if (err.status === 409) throw err;
+        unsent.set(id, { blob, why: err.status ? err.message : '' });
+      }
+    }
+    function showPhoto(url) {
+      const back = document.activeElement;
+      const close = button('Close', () => {
+        viewerEl.hidden = true;
+        viewerEl.replaceChildren();
+        if (back) back.focus();
+      });
+      const img = el('img', { src: url, alt: 'The receipt' });
+      img.addEventListener('error', () => img.replaceWith(el('p', { className: 'refusal', textContent: 'Could not load the photo.' })));
+      viewerEl.replaceChildren(close, img);
+      viewerEl.hidden = false;
+      close.focus();
+    }
+    viewerEl.addEventListener('keydown', (e) => { if (e.key === 'Escape') viewerEl.querySelector('button').click(); });
+
+    // --- the run ---
+    const siteName = (code) => (data.restaurants.find((r) => r.code === code) || {}).name || code;
+    const canWrite = () => view === 'run' && data.can_write;
+    const rows = (key) => (data.run ? data.run[key] : []);
+
+    function part(title, ...children) {
+      return el('section', { className: 'pu-part' }, el('h2', { textContent: title }), children);
+    }
+
+    function cashPart(title, field) {
+      const cents = data.run ? data.run[`${field}_cents`] : null;
+      if (!canWrite()) return part(title, el('p', { className: 'pu-big', textContent: peso(cents) }));
+      const now = typedPeso(cents);
+      const input = el('input', { type: 'text', inputMode: 'decimal', autocomplete: 'off', value: cash[field] ?? now });
+      input.setAttribute('aria-label', title);
+      const save = el('button', { type: 'submit', textContent: 'Save' });
+      const mark = () => { save.className = field in cash ? 'main' : ''; };
+      input.addEventListener('input', () => {
+        if (input.value.trim() === now) delete cash[field];
+        else cash[field] = input.value;
+        mark();
+      });
+      mark();
+      const box = el('form', { className: 'pu-cash' }, input, save);
+      box.addEventListener('submit', (e) => {
+        e.preventDefault();
+        change(field, async () => {
+          await call('PUT', '/api/purchases/cash', mine({ [field]: input.value }));
+          delete cash[field];
+        });
+      });
+      return part(title, box, refusalFor(field));
+    }
+
+    function photoMark(r) {
+      if (r.photo_url) return button('Photo', () => showPhoto(r.photo_url), 'pu-photo');
+      return el('span', { className: 'pu-photo pu-none', textContent: 'no photo' });
+    }
+    function rowButton(key, label, open, ...children) {
+      if (!canWrite()) return el('div', { className: 'pu-row-open' }, children);
+      const b = el('button', { type: 'button', className: 'pu-row-open' }, children);
+      b.setAttribute('aria-label', label);
+      b.addEventListener('click', () => { if (!saving) { form = open(); refusal = null; render(); } });
+      return b;
+    }
+    function receiptRow(r) {
+      const key = `receipt:${r.id}`;
+      if (form && form.key === key) return el('li', {}, receiptForm());
+      const wait = unsent.get(r.id);
+      return el('li', { className: 'pu-row' },
+        rowButton(key, `Edit ${r.store}, ${peso(r.total_cents)}`, () => ({
+          key, id: r.id, store: r.supplier_id ? { id: r.supplier_id, name: r.store } : { typed: r.store },
+          find: '', site: r.for_site, total: typedPeso(r.total_cents), photo: null, photoUrl: r.photo_url,
+        }),
+        el('span', { className: 'pu-name', textContent: r.store }),
+        el('span', { className: 'pu-amount', textContent: peso(r.total_cents) }),
+        el('span', { className: 'pu-meta', textContent: siteName(r.for_site) })),
+        photoMark(r),
+        wait && canWrite() ? el('p', { className: 'refusal', role: 'alert' }, `Photo not sent. Try again.${wait.why ? ' ' + wait.why : ''}`,
+          button('Try again', () => change(key, () => sendPhoto(r.id, wait.blob)))) : '');
+    }
+    function lineRow(l) {
+      const key = `line:${l.id}`;
+      if (form && form.key === key) return el('li', {}, lineForm());
+      const cashOut = l.kind === 'CASH_OUT';
+      const name = cashOut ? `Cash out: ${l.person}` : KINDS[l.kind];
+      return el('li', { className: 'pu-row' },
+        rowButton(key, `Edit ${name}, ${peso(l.amount_cents)}`, () => ({
+          key, id: l.id, kind: l.kind, site: l.for_site, amount: typedPeso(l.amount_cents), note: l.note || '', person: l.person || '',
+        }),
+        el('span', { className: 'pu-name', textContent: name }),
+        el('span', { className: 'pu-amount', textContent: peso(l.amount_cents) }),
+        el('span', { className: 'pu-meta', textContent: [cashOut ? '' : siteName(l.for_site), l.note].filter(Boolean).join(' - ') })));
+    }
+
+    // --- the forms ---
+    function sitePicks() {
+      const box = el('div', { className: 'pu-picks', role: 'group' });
+      box.setAttribute('aria-label', 'Restaurant');
+      for (const r of data.restaurants.filter((x) => x.active === 1 || x.code === form.site)) {
+        const b = button(r.name, () => { form.site = r.code; render(); }, 'pu-pick');
+        b.setAttribute('aria-pressed', String(form.site === r.code));
+        box.append(b);
+      }
+      return el('div', { className: 'pu-field' }, 'Restaurant', box);
+    }
+    function amountBox(label, field) {
+      const input = el('input', { type: 'text', inputMode: 'decimal', autocomplete: 'off', value: form[field], className: 'pu-total' });
+      input.addEventListener('input', () => { form[field] = input.value; });
+      return el('label', {}, label, input);
+    }
+    function storePicks() {
+      if (form.store) {
+        return el('div', { className: 'pu-field' }, 'Store', el('div', { className: 'pu-picked' },
+          el('strong', { textContent: form.store.name || form.store.typed }),
+          button('Change', () => { form.store = null; render(); })));
+      }
+      const pick = (store) => { form.store = store; form.find = ''; render(); };
+      const input = el('input', { type: 'search', value: form.find, placeholder: 'Find or type a store', autocomplete: 'off', maxLength: 60 });
+      input.setAttribute('aria-label', 'Find or type a store');
+      const picks = el('div', { className: 'pu-picks' });
+      // The most used first; once something is typed, what matches it.
+      function fill() {
+        form.find = input.value;
+        const text = input.value.trim().replace(/\s+/g, ' ');
+        const key = text.toLowerCase();
+        const found = data.stores.filter((s) => s.name.toLowerCase().includes(key)).slice(0, TOP_STORES);
+        const exact = data.stores.some((s) => s.name.toLowerCase() === key);
+        picks.replaceChildren(...found.map((s) => button(s.name, () => pick(s))),
+          ...(text && !exact ? [button(`Use '${text}'`, () => pick({ typed: text }))] : []));
+      }
+      input.addEventListener('input', fill);
+      // Enter here never saves the receipt with no store.
+      input.addEventListener('keydown', (e) => { if (e.key === 'Enter') e.preventDefault(); });
+      fill();
+      return el('div', { className: 'pu-field' }, 'Store', picks, input);
+    }
+    function photoPick() {
+      const file = el('input', { type: 'file', accept: 'image/*', hidden: true });
+      file.setAttribute('capture', 'environment');
+      const open = form;
+      file.addEventListener('change', async () => {
+        if (!file.files.length) return;
+        try {
+          open.photo = await shrink(file.files[0]);
+          refusal = null;
+        } catch (err) {
+          refusal = { key: open.key, text: err.message };
+        }
+        if (form === open) render();
+      });
+      const box = el('div', { className: 'pu-actions' });
+      if (form.photo) {
+        const thumb = el('img', { className: 'pu-thumb', alt: 'The new photo', src: URL.createObjectURL(form.photo) });
+        thumb.addEventListener('load', () => URL.revokeObjectURL(thumb.src));
+        box.append(thumb);
+      } else if (form.photoUrl) {
+        const url = form.photoUrl;
+        box.append(button('See photo', () => showPhoto(url)));
+      }
+      box.append(button(form.photo || form.photoUrl ? 'Change photo' : 'Add photo', () => file.click()), file);
+      return box;
+    }
+    // The form's frame: its fields, its refusal, and Save, Cancel and (on an
+    // edit) Remove, which asks first.
+    function frame(removeUrl, what, onSave, ...fields) {
+      const box = el('form', { className: 'pu-form' }, fields, refusalFor(form.key));
+      box.addEventListener('submit', (e) => { e.preventDefault(); change(form.key, onSave); });
+      const close = () => { form = null; refusal = null; render(); };
+      if (form.removing) {
+        box.append(el('div', { className: 'pu-actions' }, `Remove this ${what}?`,
+          button('Yes, remove', () => change(form.key, async () => { await call('DELETE', removeUrl); form = null; })),
+          button('No', () => { form.removing = false; render(); })));
+      } else {
+        box.append(el('div', { className: 'pu-actions' },
+          el('button', { type: 'submit', className: 'main', textContent: 'Save' }),
+          button('Cancel', () => { if (!saving) close(); }),
+          removeUrl ? button('Remove', () => { form.removing = true; render(); }, 'pu-away') : ''));
+      }
+      return box;
+    }
+    function receiptForm() {
+      const f = form;
+      const url = f.id ? `/api/purchases/receipts/${f.id}` : null;
+      return frame(url, 'receipt', async () => {
+        const fields = {
+          supplier_id: f.store && f.store.id ? f.store.id : null,
+          store_name: f.store ? f.store.typed || '' : '',
+          for_site: f.site, total: f.total,
+        };
+        const { receipt } = url
+          ? await call('PUT', url, JSON.stringify(fields))
+          : await call('POST', '/api/purchases/receipts', mine(fields));
+        form = null; // saved: from here only the photo can fail
+        if (f.photo) await sendPhoto(receipt.id, f.photo);
+      }, storePicks(), sitePicks(), amountBox('Total', 'total'), photoPick());
+    }
+    function lineForm() {
+      const f = form;
+      const url = f.id ? `/api/purchases/lines/${f.id}` : null;
+      const cashOut = f.kind === 'CASH_OUT';
+      const text = (label, field, max) => {
+        const input = el('input', { type: 'text', value: f[field], autocomplete: 'off' });
+        if (max) input.maxLength = max;
+        input.addEventListener('input', () => { f[field] = input.value; });
+        return [el('label', {}, label, input), input];
+      };
+      const fields = [el('strong', { textContent: KINDS[f.kind] })];
+      if (cashOut) {
+        const [label, input] = text('Who', 'person', 40);
+        input.setAttribute('list', 'pu-names');
+        fields.push(label, el('datalist', { id: 'pu-names' }, data.names.map((n) => el('option', { value: n }))));
+      }
+      fields.push(amountBox('Amount', 'amount'));
+      if (!cashOut) fields.push(sitePicks());
+      fields.push(text(cashOut ? 'What for (optional)' : 'Note (optional)', 'note')[0]);
+      return frame(url, 'line', async () => {
+        const sent = { amount: f.amount, note: f.note, ...(cashOut ? { person: f.person } : { for_site: f.site }) };
+        if (url) await call('PUT', url, JSON.stringify(sent));
+        else await call('POST', '/api/purchases/lines', mine({ kind: f.kind, ...sent }));
+        form = null;
+      }, ...fields);
+    }
+
+    // --- the summary card ---
+    function shortMark(cents) {
+      if (cents === null) return '';
+      const [cls, text] = cents > 0 ? ['short', `Short ${peso(cents)}`] : cents < 0 ? ['over', `Over ${peso(-cents)}`] : ['even', 'Even'];
+      return el('span', { className: `pu-short ${cls}`, textContent: text });
+    }
+    function summaryCard() {
+      const s = data.summary;
+      const row = (name, cents, cls) => el('div', { className: cls || '' }, el('dt', { textContent: name }), el('dd', { textContent: peso(cents) }));
+      const list = el('dl');
+      for (const r of data.restaurants.filter((x) => s.sites[x.code])) {
+        const t = s.sites[r.code];
+        list.append(row(r.name, t.subtotal, 'group'));
+        for (const [name, key] of [['Receipts', 'receipts'], ['Fares', 'fares'], ['Tips', 'tips'], ['Other', 'other']]) {
+          if (t[key]) list.append(row(name, t[key], 'sub'));
+        }
+      }
+      const outs = rows('lines').filter((l) => l.kind === 'CASH_OUT');
+      if (outs.length) {
+        list.append(row('Cash out', s.cash_out_cents, 'group'));
+        for (const l of outs) list.append(row(l.note ? `${l.person} - ${l.note}` : l.person, l.amount_cents, 'sub'));
+      }
+      list.append(row('Spent', s.spent_cents, 'total'), row('Cash left', s.left_cents), row('Cash counted', s.counted_cents));
+      return el('section', { className: 'pu-card' }, list, shortMark(s.short_cents),
+        canWrite() && data.run && s.counted_cents === null ? el('p', { className: 'pu-none', textContent: 'Type the cash counted at the end.' }) : '');
+    }
+
+    function checkPart() {
+      const { run } = data;
+      if (!run) return '';
+      const box = el('div', { className: 'pu-check' });
+      if (run.checked_by_name) {
+        box.append(el('span', { className: 'pu-pill ok', textContent: `Checked by ${run.checked_by_name} at ${timeText(run.checked_at)}` }));
+      }
+      if (view === 'open' && data.can_check) {
+        const act = (action) => () => change('check', () => call('POST', `/api/purchases/${run.id}/${action}`));
+        box.append(run.checked_by_name ? button('Uncheck', act('uncheck')) : button('Checked', act('check'), 'main'));
+      }
+      box.append(refusalFor('check'));
+      return box;
+    }
+
+    function renderRun() {
+      const write = canWrite();
+      const parts = [];
+      if (view === 'open') {
+        parts.push(el('div', { className: 'pu-who' }, button('Back', () => go('day')), el('strong', { textContent: data.person.name })));
+      } else if (data.people.length) {
+        const select = el('select', {}, data.people.map((p) => el('option', { value: p.id, textContent: p.name })));
+        select.value = String(data.person.id);
+        select.addEventListener('change', () => { userId = Number(select.value); reset(); load(); });
+        parts.push(el('label', { className: 'pu-for' }, 'For:', select));
+      }
+      if (data.run && data.run.checked_by_name) parts.push(checkPart());
+      if (!data.run) parts.push(el('p', { className: 'pu-none', textContent: data.date === data.today ? 'Nothing yet today' : 'Nothing yet' }));
+
+      const openForm = (fields) => () => { if (!saving) { form = fields; refusal = null; render(); } };
+      parts.push(cashPart('Cash given', 'cash_given'));
+      parts.push(part('Receipts',
+        el('ul', { className: 'pu-rows' }, rows('receipts').map(receiptRow)),
+        form && form.key === 'receipt:new' ? receiptForm() : write ? el('div', { className: 'pu-adds' },
+          button('+ Receipt', openForm({ key: 'receipt:new', store: null, find: '', site: null, total: '', photo: null }), form ? '' : 'main')) : ''));
+      parts.push(part('Fares and tips',
+        el('ul', { className: 'pu-rows' }, rows('lines').map(lineRow)),
+        form && form.key === 'line:new' ? lineForm() : write ? el('div', { className: 'pu-adds' },
+          Object.entries(KINDS).map(([kind, name]) => button(`+ ${name}`,
+            openForm({ key: 'line:new', kind, site: null, amount: '', note: '', person: '' })))) : ''));
+      parts.push(cashPart('Cash counted', 'cash_counted'));
+      parts.push(summaryCard());
+      if (data.run && !data.run.checked_by_name) parts.push(checkPart());
+      contentEl.replaceChildren(...parts);
+    }
+
+    // --- the day's cards ---
+    function renderDay() {
+      if (!data.runs.length) {
+        contentEl.replaceChildren(el('p', { className: 'pu-none', textContent: data.date === data.today ? 'Nothing yet today' : 'Nothing yet' }));
+        return;
+      }
+      const fact = (name, cents) => el('span', {}, `${name} `, el('b', { textContent: peso(cents) }));
+      contentEl.replaceChildren(el('div', { className: 'pu-runs' }, data.runs.map((r) => {
+        const card = el('button', { type: 'button', className: 'pu-run' },
+          el('span', { className: 'pu-name', textContent: r.user_name }),
+          el('span', { className: 'pu-facts' }, fact('Spent', r.spent_cents), fact('Cash left', r.left_cents), fact('Counted', r.counted_cents)),
+          el('span', { className: 'pu-marks' }, shortMark(r.short_cents),
+            r.no_photo ? el('span', { className: 'pu-pill warn', textContent: `${r.no_photo} no photo` }) : '',
+            r.checked_by_name ? el('span', { className: 'pu-pill ok', textContent: `Checked by ${r.checked_by_name}` }) : ''));
+        card.addEventListener('click', () => go('open', r.user_id));
+        return card;
+      })));
+    }
+
+    function render() {
+      if (!data) return;
+      byId('bar').hidden = false;
+      byId('day').textContent = dayText(data.date);
+      const views = byId('views');
+      const both = view === 'run' ? data.can_see_day : data.has_run;
+      views.hidden = !both;
+      views.replaceChildren(...[['run', 'Run'], ['day', 'Check runs']].map(([name, label]) => {
+        const b = button(label, () => { if (view !== name) go(name); });
+        b.setAttribute('aria-pressed', String((view === 'run') === (name === 'run')));
+        return b;
+      }));
+      if (view === 'day') renderDay();
+      else renderRun();
+    }
+
+    load();
+  </script>
+</body>
+</html>
